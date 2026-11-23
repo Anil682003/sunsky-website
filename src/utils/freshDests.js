@@ -5,13 +5,14 @@
 // copied from the Hotelbeds-sourced search at that moment ("Majorca", "Spain"). GeoData has since
 // been edited to the Dutch names ("Mallorca", "Spanje"), and that is what the site must say. The
 // CODE is the stable part; the names are looked up by it:
-//   city     → GeoData's current name, and its country in the reader's language
+//   city     → GeoData's current name, and its country as GeoData names it on a Dutch page
+//              (geoCountryName), in the reader's language otherwise
 //   country  → the country in the reader's language (countryName.js, by ISO code)
 // Until the lookup answers (one shared, cached request), the stored names are used as before.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fetchDestinationCountries } from '../api/filters';
-import { countryName } from './countryName';
+import { countryName, geoCountryName } from './countryName';
 
 /** PURE. `d` with its names refreshed from `byCode` (code → { name, countryCode, countryName }). */
 export function freshDest(d, byCode, language) {
@@ -22,7 +23,11 @@ export function freshDest(d, byCode, language) {
   return {
     ...d,
     name: geo.name || d.name,
-    countryName: countryName(geo.countryCode, language, geo.countryName || d.countryName),
+    // GeoData's own country name when the lookup has one; the CMS copy is stale ("Spain"),
+    // so it only ever goes through the browser's name.
+    countryName: geo.countryName
+      ? geoCountryName(geo.countryCode, language, geo.countryName)
+      : countryName(geo.countryCode, language, d.countryName),
   };
 }
 

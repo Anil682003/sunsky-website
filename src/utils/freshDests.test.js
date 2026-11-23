@@ -21,4 +21,10 @@ describe('freshDest', () => {
     expect(freshDest({ ...stored, code: 'XXX' }, byCode, 'nl')).toMatchObject({ name: 'Majorca', countryName: 'Spain' });
     expect(freshDest(stored, new Map(), 'nl')).toBe(stored);
   });
+  it('a city\'s country on a Dutch page is GeoData\'s own word, not the browser\'s', () => {
+    const maldives = new Map([['MLE', { code: 'MLE', name: 'Malé', countryCode: 'MV', countryName: 'Malediven' }]]);
+    const card = { type: 'city', code: 'MLE', name: 'Male', countryName: 'Maldives' };
+    expect(freshDest(card, maldives, 'nl').countryName).toBe('Malediven');   // the browser says "Maldiven"
+    expect(freshDest(card, maldives, 'en').countryName).toBe('Maldives');
+  });
 });

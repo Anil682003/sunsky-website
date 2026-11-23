@@ -1864,6 +1864,17 @@ export default function Results() {
     return t('hero.places', { count: parts.length, defaultValue: '{{count}} places' });
   }, [usingDefaultScope, allDestinations, urlLabel, scope, countryOptions, scopeCities, scopeZones, t, i18nInstance.language]);
 
+  // Geo Data's own country names by code, for the hotel cards: a card knows only its ISO code,
+  // and on a Dutch page the country must read as the dashboard names it (geoCountryName).
+  const geoCountryNames = useMemo(() => {
+    const m = new Map();
+    for (const c of countryOptions) {
+      if (!c?.name) continue;
+      for (const k of [c.code, c.isoCode]) if (k) m.set(String(k).toUpperCase(), c.name);
+    }
+    return m;
+  }, [countryOptions]);
+
   /**
    * The ONE place this search is scoped to, or '' when it is not one place (§5, UI-08).
    *
@@ -3728,7 +3739,9 @@ export default function Results() {
     if (leaves.countries.length) {
       const c = leaves.countries[0];
       const opt = countryOptions.find((o) => o.code === c);
-      return { name: (!urlHolidayType && urlLabel) || geoCountryName(c, i18nInstance.language, opt?.name || c), keys: [`country:${c}`] };
+      // Before the country list has loaded there is no Geo Data name, and geoCountryName would
+      // hand a Dutch page the bare code ("TR"); the browser's name covers that moment.
+      return { name: (!urlHolidayType && urlLabel) || (opt?.name ? geoCountryName(c, i18nInstance.language, opt.name) : countryName(c, i18nInstance.language, c)), keys: [`country:${c}`] };
     }
     if (leaves.destinations.length) {
       const d = leaves.destinations[0];
@@ -4217,9 +4230,12 @@ export default function Results() {
                 // display + flag lookup.
                 const cc = (info?.countryCode || '').toUpperCase();
                 // The country by its name in the reader's language ("Spanje", "Indonesië"):
-                // the approved card never shows the ISO code. The code stays the fallback for
-                // the odd record whose code the browser cannot name.
-                const countryDisp = countryName(cc, i18n.language, cc);
+                // the approved card never shows the ISO code. A country Geo Data names reads as
+                // the dashboard has it on a Dutch page ("Malediven", not the browser's
+                // "Maldiven"); the code stays the fallback for a record nobody can name.
+                const countryDisp = geoCountryNames.has(cc)
+                  ? geoCountryName(cc, i18n.language, geoCountryNames.get(cc))
+                  : countryName(cc, i18n.language, cc);
                 const cityDisp = info?.cityName || (info?.city ? toTitleCase(info.city) : '') || h.loc;
                 return (
                 <article key={h.id} className={styles.resultCard} style={{ animationDelay: `${Math.min(i % PAGE_SIZE, 8) * 0.06}s` }}>

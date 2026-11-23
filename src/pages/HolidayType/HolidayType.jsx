@@ -5,7 +5,7 @@ import styles from './HolidayType.module.css';
 import { useHolidayTypeCountries, useHolidayTypeScope, useHomepageConfig, useCountries, fetchCityImages } from '../../api';
 import { destsForHolidayType, destUrl, destLabel, sectionSearchUrl, holidayScopeSearchUrl, dateRangeForHolidayType } from '../../utils/cmsDestinations';
 import { entryOf } from '../../utils/entryRules';
-import { countryName } from '../../utils/countryName';
+import { countryName, geoCountryName } from '../../utils/countryName';
 import ShowAllLink from '../../components/ShowAllLink/ShowAllLink';
 import { withThemeRule } from '../../utils/themeRule';
 import { withThemeTicked } from '../../utils/holidayThemes';
@@ -137,7 +137,11 @@ export default function HolidayType() {
           key: `${d.type}:${d.code}`,
           name: d.name || d.code,
           desc: d.type === 'city'
-            ? (d.countryName ? countryName(parent?.isoCode, i18n.language, d.countryName) : t('holidayType:city', 'City'))
+            // The country as Geo Data names it when the city's country is a Geo Data row;
+            // the CMS copy of the name is only the fallback.
+            ? (parent
+                ? geoCountryName(parent.isoCode, i18n.language, parent.name)
+                : d.countryName ? countryName(undefined, i18n.language, d.countryName) : t('holidayType:city', 'City'))
             : parent?.description || null,
           // A city never wears its country's flag (client request): it is a city, and its own
           // photo, or a plain drawn card, says so better than Spain's flag on Barcelona.
@@ -157,7 +161,7 @@ export default function HolidayType() {
     // that has none by design, to every active country.
     const grid = countries.length ? countries : ((door || ruleOnly) ? (allCountries ?? []) : []);
     return grid.map((c) => {
-      const cName = countryName(c.isoCode, i18n.language, c.name);
+      const cName = geoCountryName(c.isoCode, i18n.language, c.name);
       // The results page matches Country.code (the Hotelbeds code), NOT the ISO
       // code — they diverge (Cyprus is NY, the UK is UK).
       const dest = { type: 'country', code: c.code || c.isoCode || '', name: cName };

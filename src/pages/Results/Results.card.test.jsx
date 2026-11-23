@@ -5,7 +5,7 @@
 //
 // (Dutch: `src/test/setup.js` loads the real i18n, which starts on the site's own language.)
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, within, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Results from './Results';
 
@@ -37,7 +37,8 @@ vi.mock('../../api/filters', () => ({
     included: { hotelCodes: false, attributes: false },
     facets: EMPTY_FACETS,
   })),
-  fetchCountries: vi.fn(() => Promise.resolve([{ code: 'TR', name: 'Turkey' }])),
+  // Geo Data's own names, which are the client's Dutch ones.
+  fetchCountries: vi.fn(() => Promise.resolve([{ code: 'TR', name: 'Turkije' }, { code: 'MV', isoCode: 'MV', name: 'Malediven' }])),
   fetchDestinations: vi.fn(() => Promise.resolve([])),
   fetchZones: vi.fn(() => Promise.resolve([])),
   fetchDestinationCountries: vi.fn(() => Promise.resolve([])),
@@ -203,6 +204,14 @@ describe('the hotel: board and accommodation chips, the facilities row', () => {
     expect(place.textContent).toBe('Terunyan·Bali·Indonesië');   // the dots are their own spans
     expect(card.querySelectorAll('[class*="rcFacts"] > span')).toHaveLength(5);
     expect(card.textContent).not.toMatch(/\+2 meer|\+\d+ more/);
+  });
+
+  it('names a Geo Data country as the dashboard has it, not as the browser translates it', async () => {
+    info.byCode['301'] = { countryCode: 'MV', cityName: 'Malé', zoneName: 'Noord-Malé-atol' };
+    answers.packages = [pkg('301', 1100.4)];
+    renderAt(PACKAGE);
+    const card = await cardOf('301');
+    await waitFor(() => expect(card.querySelector('[class*="rcPlace"]').textContent).toBe('Noord-Malé-atol·Malé·Malediven'));
   });
 
   it('keeps the facilities with their icons', async () => {

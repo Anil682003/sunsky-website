@@ -46,7 +46,7 @@ beforeEach(() => {
   typeData = {
     holidayType: { id: 1, name: 'Zonvakanties', slug: 'zonvakanties' },
     countries: [
-      { id: 7, code: 'TR', isoCode: 'TR', name: 'Turkey' },
+      { id: 7, code: 'TR', isoCode: 'TR', name: 'Turkije' },   // Geo Data's own name
       { id: 9, code: 'NY', isoCode: 'CY', name: 'Cyprus' },
     ],
   };
