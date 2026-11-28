@@ -73,7 +73,7 @@ describe('promotions at checkout', () => {
     expect(promoLine()).toHaveTextContent('Najaarsactie');
     expect(promoLine()).toHaveTextContent('−€ 30,00');
     // The total counts up to its new value.
-    await waitFor(() => expect(totalText()).toMatch(/570/));
+    await waitFor(() => expect(totalText()).toMatch(/570/), { timeout: 3000 });
     // Asked with the travel price and its cost, never with insurance or extras.
     const [, body] = quoteCalls().at(-1);
     expect(body).toMatchObject({ product: 'hotel', hotelCode: '300984', eligiblePrice: 600, eligibleCost: 520, travelDate: '2027-09-07' });
@@ -97,8 +97,9 @@ describe('promotions at checkout', () => {
     await user.click(within(summary()).getByRole('button', { name: /toepassen/i }));
     await waitFor(() => expect(promoLine()).toHaveTextContent('Zomeractie'));
     expect(promoLine()).toHaveTextContent('−€ 60,00');
-    expect(within(summary()).getByText(/code zomer25 toegepast/i)).toBeInTheDocument();
-    await waitFor(() => expect(totalText()).toMatch(/540/));
+    // The confirmation under the field follows the line by a render: wait for it.
+    expect(await within(summary()).findByText(/code zomer25 toegepast/i, {}, { timeout: 3000 })).toBeInTheDocument();
+    await waitFor(() => expect(totalText()).toMatch(/540/), { timeout: 3000 });
   });
 
   it('sends the promotion it showed with the booking, so SUNSKY can refuse a different one', async () => {

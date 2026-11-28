@@ -178,7 +178,9 @@ describe('the fare strip never invents a week', () => {
     calendarMode = [];
     renderPage();
     // The shared wording since UI-11; this page no longer phrases it its own way.
-    expect(await screen.findByText(/geen beschikbaar verblijf gevonden binnen de huidige zoekperiode/i)).toBeInTheDocument();
+    // The strip settles on "nothing in this period" only after its own lookups, and redraws that
+    // block on the way (the first node found can be replaced): look it up afresh until it stays.
+    await waitFor(() => expect(screen.getByText(/geen beschikbaar verblijf gevonden binnen de huidige zoekperiode/i)).toBeInTheDocument(), { timeout: 5000 });
     expect(screen.queryByRole('button', { name: /opnieuw proberen/i })).not.toBeInTheDocument();
   });
 

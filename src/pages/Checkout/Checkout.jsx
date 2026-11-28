@@ -421,10 +421,15 @@ function useCountUp(value, dur = 650) {
     const from = prev.current, to = value;
     if (from === to) return undefined;
     prev.current = to;
-    const t0 = performance.now();
+    // The clock starts at the first frame's own timestamp. A frame's timestamp can lie before a
+    // performance.now() taken when it was requested; a negative progress then drove the cubic
+    // ease far below zero and the total flashed millions (€ 2.537.026,00 in the test browser,
+    // a few euros' overshoot in a real one).
+    let t0 = null;
     let raf;
     const tick = (t) => {
-      const p = Math.min(1, (t - t0) / dur);
+      if (t0 === null) t0 = t;
+      const p = Math.min(1, Math.max(0, (t - t0) / dur));
       const e = 1 - Math.pow(1 - p, 3);
       setDisp(from + (to - from) * e);
       if (p < 1) raf = requestAnimationFrame(tick);
