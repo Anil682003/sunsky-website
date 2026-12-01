@@ -78,6 +78,10 @@ const FLEX_VALUES = [0, 1, 2, 3];
  * @param flex         ± days currently chosen; pass with onFlexChange to show the strip
  * @param onFlexChange (n) => void — omit to hide the flexible-dates strip entirely
  * @param onDone       called by the Done button and by picking a day when there is no strip
+ * @param reopenOnFirstAvailable  a chosen date that turned out to have no departure (or lies before
+ *                     `min`) counts as no date: the calendar opens on `earliestAvailable`, backwards
+ *                     too, and leaves the choice to the traveller (homepage, Levent 1 Dec 2026).
+ *                     A chosen date that still flies keeps its month, as always.
  */
 export default function DateCalendar({
   value,
@@ -91,6 +95,7 @@ export default function DateCalendar({
   flex,
   onFlexChange,
   onDone,
+  reopenOnFirstAvailable = false,
 }) {
   const { t } = useTranslation('common');
   // Month and weekday names come from the locale file rather than Intl, so the
@@ -124,12 +129,20 @@ export default function DateCalendar({
   // Adjusted during render rather than in an effect: React re-runs this component before it
   // paints, so the traveller never sees the wrong month flash past on its way to the right one.
   // Same pattern DestinationModal uses to follow its `open` prop.
-  if (earliestAvailable && earliestAvailable !== jumpedFor && !userMovedView && !selected) {
-    setJumpedFor(earliestAvailable);
+  const selectedInvalid = reopenOnFirstAvailable && !!selected
+    && ((!!min && value < min) || (typeof isUnavailable === 'function' && !!isUnavailable(value)));
+  const jumpKey = earliestAvailable && (!selected || selectedInvalid) ? `${earliestAvailable}|${selectedInvalid ? value : ''}` : null;
+  if (jumpKey && jumpKey !== jumpedFor && !userMovedView) {
+    setJumpedFor(jumpKey);
     const target = parseISO(earliestAvailable);
-    // Forward only, so an answer can never drag the view behind the floor.
     if (target) {
-      setView((v) => (target.y * 12 + target.m > v.y * 12 + v.m ? { y: target.y, m: target.m } : v));
+      const t = target.y * 12 + target.m;
+      const f = floor ? floor.y * 12 + floor.m : -Infinity;
+      setView((v) => (selectedInvalid
+        // A stale date: open where the first departure is, either way, never before the floor.
+        ? (t >= f ? { y: target.y, m: target.m } : v)
+        // Forward only, so an answer can never drag the view behind the floor.
+        : (t > v.y * 12 + v.m ? { y: target.y, m: target.m } : v)));
     }
   }
 

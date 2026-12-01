@@ -28,14 +28,9 @@ import { searchGate } from '../../../utils/searchGate';
 // Ticked airports checked one by one for destination greying; more than this greys nothing.
 const MAX_FEASIBILITY_ORIGINS = 6;
 
-// How far ahead the homepage calendar asks about flyable departure days. The endpoint answers
-// 31 days per request, so a quarter costs three and the full twelve-month horizon would cost
-// twelve every time the panel opens. Days beyond it stay selectable rather than greyed on no
-// evidence. Matches DEPARTURE_LOOKAHEAD_DAYS on Results and the hotel page.
-const HERO_DEPARTURE_LOOKAHEAD_DAYS = 92;
 // One definition of ISO date arithmetic, shared with the results page and the feasibility hooks.
 import { isoAddDays } from '../../Results/packageResults';
-import { earliestCheckInISO } from '../../../utils/leadTime';
+import { earliestCheckInISO, lastDepartureISO } from '../../../utils/leadTime';
 import { loadPax, savePax } from '../../../utils/paxStore';
 import { loadSearch, saveSearch } from '../../../utils/searchStore';
 import { navHeightPx } from '../../../utils/navHeight';
@@ -679,15 +674,21 @@ export default function Hero() {
    * least one: with nothing chosen there is no question to ask, and a calendar greyed on a
    * search nobody has described yet would be greyed on nothing.
    *
-   * A quarter ahead, like the other two, because the endpoint answers 31 days per request and a
-   * full year would be twelve of them every time the panel opens. `makeIsUnavailable` leaves
-   * days past the window selectable, since they were never judged.
+   * The whole 12-month search horizon (Levent, 1 Dec 2026: Mykonos in winter greyed, its summer
+   * selectable). The hook asks a quarter at a time, nearest first, so the first months grey as
+   * fast as before and the later ones follow; until a month is answered its days stay selectable
+   * (`makeIsUnavailable` judges only the answered range).
+   *
+   * Judged for the departure airport(s) and the trip length the traveller chose, the same ones
+   * the search will use: no airport chosen is every airport, no length is every length.
    */
   const heroDates = usePackageDepartureDates({
     enabled: transport === 'package' && destinationCodes.length > 0,
     destinations: destinationCodes,
+    origins: transport === 'package' ? chosenOrigins : [],
+    travelDays: checkTravelDays,
     from: todayISO,
-    to: isoAddDays(todayISO, HERO_DEPARTURE_LOOKAHEAD_DAYS),
+    to: lastDepartureISO(),
     adults: totalAdults,
     children: totalChildren,
   });
@@ -1723,6 +1724,7 @@ export default function Hero() {
             isUnavailable={departureUnavailable}
             earliestAvailable={heroSummary?.earliest ?? null}
             availableCount={heroSummary?.count ?? null}
+            reopenOnFirstAvailable
             flex={flexDays}
             onFlexChange={setFlexDays}
             onDone={() => setOpenField(null)}

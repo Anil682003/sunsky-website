@@ -60,4 +60,15 @@ export const departsTooSoon = (when, now = Date.now()) => {
   return t - now < MIN_LEAD_MS;
 };
 
-export default { MIN_LEAD_HOURS, brusselsDateISO, earliestCheckInISO, notBeforeEarliest, departsTooSoon };
+/**
+ * The last departure date the Flight + Hotel search covers: the Belgian date 12 months from today,
+ * minus one day. Mirrors the admin's horizonWindow (flightConstructions.service.js), which refuses
+ * a window starting after it, so a calendar asking up to this day never asks past the horizon.
+ */
+export const lastDepartureISO = (now = Date.now()) => {
+  const [y, m, d] = brusselsDateISO(new Date(now)).split('-').map(Number);
+  const last = new Date(Date.UTC(y, m - 1 + 12, d) - 24 * 60 * 60 * 1000);
+  return last.toISOString().slice(0, 10);
+};
+
+export default { MIN_LEAD_HOURS, brusselsDateISO, earliestCheckInISO, lastDepartureISO, notBeforeEarliest, departsTooSoon };

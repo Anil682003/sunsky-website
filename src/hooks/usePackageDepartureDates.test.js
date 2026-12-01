@@ -14,6 +14,7 @@ import {
   departureSummary,
   MAX_DESTINATIONS,
   WINDOW_DAYS,
+  BATCH_WINDOWS,
 } from './usePackageDepartureDates';
 
 const get = vi.fn();
@@ -232,6 +233,84 @@ describe('asking the endpoint', () => {
     await waitFor(() => expect(result.current.state).toBe('ok'));
     const [, opts] = get.mock.calls[0];
     expect(opts.params).toMatchObject({ adults: 3, children: 1, childAges: '8', travelDays: '8', origins: 'BRU' });
+  });
+});
+
+describe('the whole 12-month horizon, a quarter at a time (Levent, 1 Dec 2026)', () => {
+  beforeEach(() => get.mockReset());
+  const YEAR = { enabled: true, destinations: ['MKS'], from: '2026-12-02', to: '2027-11-30', adults: 2, children: 0 };
+  const FIRST_BATCH_TO = () => dateWindows(YEAR.from, YEAR.to)[BATCH_WINDOWS - 1].to;
+  // Mykonos, as the live cache answered on 1 Dec 2026: nothing until mid-May, summer flies.
+  const mykonos = (params) => ok(
+    ['2027-05-14', '2027-07-07', '2027-10-08'].filter((d) => d >= params.from && d <= params.to),
+    { arrivals: { JMK: { status: 'FEASIBLE', trips: 1 } } },
+  );
+  // Answers the feasibility calls with `answer(params)`; anything else gets an empty body.
+  const serve = (answer) => (url, opts) => (opts?.params?.from ? Promise.resolve(answer(opts.params)) : Promise.resolve({ data: {} }));
+  const inFirstBatch = (params) => params.from <= FIRST_BATCH_TO();
+
+  it('asks every window of the year, never more than one batch at once', async () => {
+    let inFlight = 0; let peak = 0;
+    get.mockImplementation(async (url, opts) => {
+      if (!opts?.params?.from) return { data: {} };
+      inFlight += 1; peak = Math.max(peak, inFlight);
+      await new Promise((r) => { setTimeout(r, 5); });
+      inFlight -= 1;
+      return mykonos(opts.params);
+    });
+    const { result } = renderHook(() => usePackageDepartureDates(YEAR));
+    await waitFor(() => expect(result.current.state).toBe('ok'));
+    expect(get.mock.calls.filter(([, o]) => o?.params?.from).length).toBe(dateWindows(YEAR.from, YEAR.to).length);
+    expect(peak).toBeLessThanOrEqual(BATCH_WINDOWS);
+  });
+
+  it('Mykonos: winter and 5 March greyed, the summer days selectable', async () => {
+    get.mockImplementation(serve(mykonos));
+    const { result } = renderHook(() => usePackageDepartureDates(YEAR));
+    await waitFor(() => expect(result.current.state).toBe('ok'));
+    expect(result.current.range).toEqual({ from: YEAR.from, to: YEAR.to });
+    const grey = makeIsUnavailable(result.current.dates, 0, result.current.range);
+    for (const d of ['2026-12-15', '2027-01-20', '2027-03-05', '2027-04-30']) expect(grey(d), d).toBe(true);
+    for (const d of ['2027-05-14', '2027-07-07', '2027-10-08']) expect(grey(d), d).toBe(false);
+    expect(departureSummary(result.current.dates).earliest).toBe('2027-05-14');
+  });
+
+  it('publishes the first quarter before the rest arrives; unanswered months stay selectable', async () => {
+    let release;
+    const later = new Promise((r) => { release = r; });
+    get.mockImplementation(serve((p) => (inFirstBatch(p) ? mykonos(p) : later.then(() => mykonos(p)))));
+    const { result } = renderHook(() => usePackageDepartureDates(YEAR));
+    await waitFor(() => expect(result.current.dates).not.toBeNull());
+    expect(result.current.state).toBe('loading');
+    expect(result.current.range).toEqual({ from: YEAR.from, to: FIRST_BATCH_TO() });
+    const grey = makeIsUnavailable(result.current.dates, 0, result.current.range);
+    expect(grey('2027-01-20')).toBe(true);   // answered: no flight
+    expect(grey('2027-07-07')).toBe(false);  // not answered yet: never greyed on no evidence
+    release();
+    await waitFor(() => expect(result.current.state).toBe('ok'));
+    expect(result.current.range.to).toBe(YEAR.to);
+  });
+
+  it('a later batch that fails keeps what the earlier ones proved and greys nothing past it', async () => {
+    get.mockImplementation(serve((p) => (inFirstBatch(p) ? mykonos(p) : { data: { success: false } })));
+    const { result } = renderHook(() => usePackageDepartureDates(YEAR));
+    await waitFor(() => expect(result.current.state).toBe('ok'));
+    expect(result.current.range).toEqual({ from: YEAR.from, to: FIRST_BATCH_TO() });
+    const grey = makeIsUnavailable(result.current.dates, 0, result.current.range);
+    expect(grey('2027-01-20')).toBe(true);
+    expect(grey('2027-06-01')).toBe(false);
+    // Lengths are only stated for a complete answer.
+    expect(result.current.durations).toBeNull();
+  });
+
+  it('a later batch with an UNKNOWN airport stops there too', async () => {
+    get.mockImplementation(serve((p) => (inFirstBatch(p)
+      ? mykonos(p)
+      : ok(['2027-06-01'], { arrivals: { JMK: { status: 'UNKNOWN', reason: 'NO_RETURN_FARES' } } }))));
+    const { result } = renderHook(() => usePackageDepartureDates(YEAR));
+    await waitFor(() => expect(result.current.state).toBe('ok'));
+    const grey = makeIsUnavailable(result.current.dates, 0, result.current.range);
+    expect(grey('2027-06-01')).toBe(false);
   });
 });
 

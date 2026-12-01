@@ -32,6 +32,9 @@ export const MAX_DESTINATIONS = 60;
 /** The endpoint refuses a window longer than this, so a range is asked in chunks. */
 export const WINDOW_DAYS = 31;
 
+/** Windows asked at once. A quarter (the first batch) is answered before the next is asked. */
+export const BATCH_WINDOWS = 3;
+
 /**
  * PURE. Split a date range into windows the endpoint will accept.
  * Inclusive of both ends; an empty or reversed range asks nothing.
@@ -202,18 +205,50 @@ export function usePackageDepartureDates(q) {
     if (q.childAges) base.childAges = q.childAges;
     if (q.routing) base.routing = q.routing;
 
-    // One failed window fails the whole answer. A partial union would grey the days of the month
-    // we never managed to ask about.
-    Promise.all(windows.map((w) => axiosInstance
+    const ask = (w) => axiosInstance
       .get('/flight-availability/feasibility', { params: { ...base, from: w.from, to: w.to }, signal: ctrl.signal })
       .then(({ data }) => {
         if (!data?.success) throw new Error('feasibility refused');
         return data;
-      })))
-      .then((answers) => {
-        setAnswer({ key, dates: mergeDepartureDates(answers), durations: mergeDurations(answers), state: 'ok' });
-      })
-      .catch(() => { if (!ctrl.signal.aborted) setAnswer({ key, dates: null, durations: null, state: 'error' }); });
+      });
+
+    // Asked BATCH_WINDOWS months at a time, nearest first (Levent, 1 Dec 2026: the homepage judges
+    // the whole 12-month horizon). The first batch is the quarter the calendar always judged, and
+    // it is published the moment it lands; each later batch widens the judged range (`to`) as it
+    // arrives. Never more than one batch in flight, so a year is not twelve cold requests at once
+    // on the server, and a changed question stops asking after the batch already sent.
+    //
+    // Inside a batch, one failed window still fails the batch: a partial union would grey the days
+    // of the month we never managed to ask about. A later batch that fails or cannot be judged
+    // stops the widening there and keeps what the earlier batches proved; days past it stay
+    // selectable. Durations are only stated for a complete answer: a length missing from the first
+    // months may well fly in the summer.
+    (async () => {
+      const answers = [];
+      for (let i = 0; i < windows.length; i += BATCH_WINDOWS) {
+        const batch = windows.slice(i, i + BATCH_WINDOWS);
+        let got;
+        try {
+          got = await Promise.all(batch.map(ask));
+        } catch {
+          if (ctrl.signal.aborted) return;
+          if (!answers.length) setAnswer({ key, dates: null, durations: null, to: null, state: 'error' });
+          else setAnswer((a) => ({ ...a, state: 'ok' }));
+          return;
+        }
+        if (ctrl.signal.aborted) return;
+        const dates = mergeDepartureDates([...answers, ...got]);
+        if (!dates) {
+          // Truncated or UNKNOWN: nothing in this batch can be judged.
+          if (!answers.length) setAnswer({ key, dates: null, durations: null, to: null, state: 'ok' });
+          else setAnswer((a) => ({ ...a, state: 'ok' }));
+          return;
+        }
+        answers.push(...got);
+        const done = i + BATCH_WINDOWS >= windows.length;
+        setAnswer({ key, dates, durations: done ? mergeDurations(answers) : null, to: batch[batch.length - 1].to, state: done ? 'ok' : 'loading' });
+      }
+    })();
 
     return () => ctrl.abort();
     // `key` names every input that changes the question.
@@ -223,8 +258,8 @@ export function usePackageDepartureDates(q) {
   const current = !!key && answer.key === key;
   return {
     dates: current ? answer.dates : null,
-    // The window the answer covers. Days outside it were never judged; see makeIsUnavailable.
-    range: current && answer.state === 'ok' ? { from: q.from, to: q.to } : null,
+    // The stretch the answer covers so far. Days outside it were never judged; see makeIsUnavailable.
+    range: current && answer.dates ? { from: q.from, to: answer.to } : null,
     // Which trip lengths have a package (UI-07). Withheld entirely when the caller fixed
     // `travelDays`, because the endpoint then answers about that length ALONE: taking it as the
     // full list would mark every other duration button sold out on the strength of a question

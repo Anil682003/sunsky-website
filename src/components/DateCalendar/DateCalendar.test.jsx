@@ -269,3 +269,52 @@ describe('DateCalendar: the earliest possible departure', () => {
     expect(screen.getByText('september 2026')).toBeInTheDocument();
   });
 });
+
+describe('homepage: a chosen date without flights counts as no date (Levent, 1 Dec 2026)', () => {
+  // Mykonos as the live cache answered on 1 Dec 2026: nothing until 14 May 2027.
+  const MYKONOS = new Set(['2027-05-14', '2027-05-19', '2027-07-07']);
+  const mykonos = (iso) => !MYKONOS.has(iso);
+
+  it('5 March has no flight: opens on May, 5 March greyed, summer days selectable', async () => {
+    const onChange = vi.fn();
+    render(
+      <DateCalendar value="2027-03-05" onChange={onChange} min="2026-12-02"
+        isUnavailable={mykonos} earliestAvailable="2027-05-14" reopenOnFirstAvailable />
+    );
+    expect(screen.getByText('mei 2027')).toBeInTheDocument();
+    expect(screen.queryByText('maart 2027')).not.toBeInTheDocument();
+    expect(dayIn('mei 2027', 13)).toBeDisabled();
+    expect(dayIn('mei 2027', 14)).not.toBeDisabled();
+    await userEvent.click(dayIn('mei 2027', 14));
+    expect(onChange).toHaveBeenCalledWith('2027-05-14');
+    // Paging back to March: 5 March is not available.
+    await userEvent.click(screen.getAllByRole('button', { name: /Vorige maand|Previous month/ })[0]);
+    await userEvent.click(screen.getAllByRole('button', { name: /Vorige maand|Previous month/ })[0]);
+    expect(dayIn('maart 2027', 5)).toBeDisabled();
+  });
+
+  it('a chosen date that still flies keeps its month and stays selected', () => {
+    render(
+      <DateCalendar value="2027-07-07" onChange={() => {}} min="2026-12-02"
+        isUnavailable={mykonos} earliestAvailable="2027-05-14" reopenOnFirstAvailable />
+    );
+    expect(screen.getByText('juli 2027')).toBeInTheDocument();
+    expect(dayIn('juli 2027', 7)).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('a stale date later in the year opens BACK on the first departure', () => {
+    render(
+      <DateCalendar value="2027-11-20" onChange={() => {}} min="2026-12-02"
+        isUnavailable={mykonos} earliestAvailable="2027-05-14" reopenOnFirstAvailable />
+    );
+    expect(screen.getByText('mei 2027')).toBeInTheDocument();
+  });
+
+  it('elsewhere (no flag) the chosen month is kept, as before', () => {
+    render(
+      <DateCalendar value="2027-03-05" onChange={() => {}} min="2026-12-02"
+        isUnavailable={mykonos} earliestAvailable="2027-05-14" />
+    );
+    expect(screen.getByText('maart 2027')).toBeInTheDocument();
+  });
+});
