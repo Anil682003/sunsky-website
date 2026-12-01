@@ -3433,8 +3433,9 @@ export default function Results() {
         </FilterSection>
       )}
 
-      {/* Price Range */}
-      <FilterSection title={t('filters.priceRange', 'Price Range')} defaultOpen>
+      {/* Price range on the total trip price (all travellers), also where cards show p.p. —
+          the label says so (Levent's status list, 30 Nov 2026). */}
+      <FilterSection title={t('filters.priceRange', 'Total trip price')} defaultOpen>
         {/* Typed bounds as well as the handles: a slider is fine for "roughly", useless for
             "under 900". Both write the same two filters, so they cannot disagree. Committed on
             blur and on Enter rather than per keystroke — mid-word a "9" of "900" is a real

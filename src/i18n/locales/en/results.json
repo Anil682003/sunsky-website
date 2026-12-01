@@ -120,7 +120,7 @@
     "travelTime": "Travel time",
     "days": "{{count}} days",
     "where": "Where",
-    "priceRange": "Price Range",
+    "priceRange": "Total trip price",
     "minPrice": "Minimum price",
     "maxPrice": "Maximum price",
     "transport": "Transport",

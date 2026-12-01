@@ -120,7 +120,7 @@
     "travelTime": "Reisduur",
     "days": "{{count}} dagen",
     "where": "Waarheen",
-    "priceRange": "Prijsklasse",
+    "priceRange": "Totale reisprijs",
     "minPrice": "Minimumprijs",
     "maxPrice": "Maximumprijs",
     "transport": "Vervoer",
