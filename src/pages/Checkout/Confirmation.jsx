@@ -207,8 +207,10 @@ export default function Confirmation({
           bookingDate: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' }),
           status: 'Confirmed',
           hotel: { name: booking.hotelName, stars: Math.min(booking.stars, 5), location: booking.loc },
-          checkIn: { date: stripDay(booking.flight?.outDate) || booking.dateLabel, time: '14:00' },
-          checkOut: { date: stripDay(booking.flight?.retDate) || '', time: '12:00' },
+          // No check-in / check-out time (Remarks Filter V1.2): the hotel's own times are only in the
+          // general hotel information; a SUNSKY default would be a promise the hotel never made.
+          checkIn: { date: stripDay(booking.flight?.outDate) || booking.dateLabel },
+          checkOut: { date: stripDay(booking.flight?.retDate) || '' },
           nights: booking.nights, roomCount: 1, guests: travellers.length,
           board: booking.meal || booking.board,
           travelers: travellers.map((t, i) => ({
@@ -232,7 +234,7 @@ export default function Confirmation({
             // Only data we actually have — no placeholder hotel phone/fax/email.
             address: [booking.loc],
           },
-          stay: { checkInTime: '14:00', checkOutTime: '12:00', earlyCheckIn: 'Subject to availability', lateCheckOut: 'Subject to availability' },
+          stay: { earlyCheckIn: 'Subject to availability', lateCheckOut: 'Subject to availability' },
           important: [
             'Deposit on arrival.',
             'Please note: if cancelled, modified or in case of no-show, the hotel price of the reservation will be charged.',

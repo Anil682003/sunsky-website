@@ -147,12 +147,12 @@ export default function HotelVoucher() {
             <div className="hv-stat">
               <span className="hv-stat-label">{ICON.cal} {t('voucher:summary.checkIn', 'Check-In')}</span>
               <span className="hv-stat-val">{v.checkIn.date}</span>
-              <span className="hv-stat-sub">{v.checkIn.time}</span>
+              {v.checkIn.time && <span className="hv-stat-sub">{v.checkIn.time}</span>}
             </div>
             <div className="hv-stat">
               <span className="hv-stat-label">{ICON.cal} {t('voucher:summary.checkOut', 'Check-Out')}</span>
               <span className="hv-stat-val">{v.checkOut.date}</span>
-              <span className="hv-stat-sub">{v.checkOut.time}</span>
+              {v.checkOut.time && <span className="hv-stat-sub">{v.checkOut.time}</span>}
             </div>
             <div className="hv-stat">
               <span className="hv-stat-label">{ICON.moon} {t('voucher:summary.nights', 'Nights')}</span>
@@ -287,14 +287,6 @@ export default function HotelVoucher() {
             </div>
             <div className="hv-info-col">
               <div className="hv-info-sub">{t('voucher:hotelInfo.stayInformation', 'Stay Information')}</div>
-              <div className="hv-srow">
-                <span className="hv-srow-ico">{ICON.clock}</span>
-                <span className="hv-srow-meta"><span className="hv-srow-label">{t('voucher:hotelInfo.checkInTime', 'Check-In Time')}</span><span className="hv-srow-val">{v.stay.checkInTime}</span></span>
-              </div>
-              <div className="hv-srow">
-                <span className="hv-srow-ico">{ICON.clock}</span>
-                <span className="hv-srow-meta"><span className="hv-srow-label">{t('voucher:hotelInfo.checkOutTime', 'Check-Out Time')}</span><span className="hv-srow-val">{v.stay.checkOutTime}</span></span>
-              </div>
               <div className="hv-srow">
                 <span className="hv-srow-ico">{ICON.clock}</span>
                 <span className="hv-srow-meta"><span className="hv-srow-label">{t('voucher:hotelInfo.earlyCheckIn', 'Early Check-In')}</span><span className="hv-srow-val">{v.stay.earlyCheckIn}</span></span>
