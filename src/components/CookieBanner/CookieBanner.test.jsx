@@ -146,9 +146,9 @@ describe('the settings screen', () => {
     await openSettings();
     expect(screen.getByText('Noodzakelijke cookies')).toBeInTheDocument();
     expect(screen.getByText('Altijd actief')).toBeInTheDocument();
-    // One toggle per OPTIONAL category in use (analytics, marketing, external media) and
-    // none for the necessary one, which is not a choice.
-    expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+    // One toggle per OPTIONAL category in use (functional, analytics, marketing, external
+    // media) and none for the necessary one, which is not a choice.
+    expect(screen.getAllByRole('checkbox')).toHaveLength(4);
   });
 
   it('starts every optional category off', async () => {
@@ -156,23 +156,30 @@ describe('the settings screen', () => {
     for (const box of screen.getAllByRole('checkbox')) expect(box).not.toBeChecked();
   });
 
-  /* "Do not display an empty category." The site has no analytics, tag manager or marketing
-     pixel, so those three categories must not be shown to anybody. */
   /**
-   * Analytics and marketing joined the list when the GTM container went live. `functional`
-   * is still dormant, and that is the assertion that keeps this test honest: the screen
-   * shows what the site USES, not every category that exists in the registry.
+   * The categories the first layer names are the ones the settings screen offers (cookie
+   * review, 2 Dec 2026): the banner said "functionele cookies" while there was no such toggle.
+   * Now the conveniences are a real category, and both layers agree.
    */
-  it('shows only the categories the site actually uses', async () => {
-    await openSettings();
-    expect(screen.getByText('Externe media')).toBeInTheDocument();
-    expect(screen.getByText('Analytische cookies')).toBeInTheDocument();
-    expect(screen.getByText('Marketingcookies')).toBeInTheDocument();
-    expect(screen.queryByText('Functionele cookies')).not.toBeInTheDocument();
+  it('offers a toggle for every category the first layer names', async () => {
+    renderBanner();
+    const first = banner().textContent;
+    for (const word of ['functionele', 'analytische', 'marketingcookies', 'externe media']) {
+      expect(first.toLowerCase()).toContain(word);
+    }
+    await userEvent.click(btn('Voorkeuren instellen'));
+    for (const label of ['Functionele cookies', 'Analytische cookies', 'Marketingcookies', 'Externe media']) {
+      expect(screen.getByRole('checkbox', { name: `${label} toestaan` })).not.toBeChecked();
+    }
   });
 
   it('lists what is stored, by whom and for how long', async () => {
     await openSettings();
+    expect(banner().textContent).toMatch(/_ga_X4N72FR2YL/);
+    expect(banner().textContent).toMatch(/Google Analytics/);
+    expect(banner().textContent).toMatch(/_gcl_aw/);
+    expect(banner().textContent).toMatch(/Google Ads/);
+    expect(banner().textContent).toMatch(/sunsky\.lastSearch/);
     expect(banner().textContent).toMatch(/TrustboxSplitTest/);
     expect(banner().textContent).toMatch(/Trustpilot/);
     expect(banner().textContent).toMatch(/sunsky_consent/);
@@ -181,8 +188,7 @@ describe('the settings screen', () => {
 
   it('changes nothing until Selectie opslaan is pressed', async () => {
     await openSettings();
-    // The toggles follow the registry order: analytics, marketing, external media.
-    const [analytics] = screen.getAllByRole('checkbox');
+    const analytics = screen.getByRole('checkbox', { name: 'Analytische cookies toestaan' });
     await userEvent.click(analytics);
     expect(readRecord()).toBeNull();
 
@@ -196,12 +202,12 @@ describe('the settings screen', () => {
    */
   it('saves only what was selected', async () => {
     await openSettings();
-    const [analytics] = screen.getAllByRole('checkbox');
-    await userEvent.click(analytics);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Analytische cookies toestaan' }));
     await userEvent.click(btn('Selectie opslaan'));
 
     const { cat } = readRecord();
     expect(cat.analytics).toBe(true);
+    expect(cat.functional).toBe(false);
     expect(cat.marketing).toBe(false);
     expect(cat.external_media).toBe(false);
   });

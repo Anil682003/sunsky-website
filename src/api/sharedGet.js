@@ -1,4 +1,5 @@
 import axiosInstance from '../services/axiosInstance';
+import { cacheStorage } from '../utils/deviceStorage';
 
 /**
  * One request for the same public lookup, however many components ask for it.
@@ -28,16 +29,17 @@ const keyOf = (url, params) => {
 const retryable = (err) => !err?.response || err.response.status >= 500;
 
 // The last good answer per key, kept in the browser between visits (public reference data only).
+// A cache, so only kept with functional consent (utils/deviceStorage).
 const COPY_PREFIX = 'sunsky.shared.v1:';
 function saveCopy(key, data) {
   try {
     const text = JSON.stringify(data);
-    if (text.length < 300_000) localStorage.setItem(COPY_PREFIX + key, text);
+    if (text.length < 300_000) cacheStorage()?.setItem(COPY_PREFIX + key, text);
   } catch { /* storage full or blocked: the copy is a nicety */ }
 }
 function readCopy(key) {
   try {
-    const text = localStorage.getItem(COPY_PREFIX + key);
+    const text = cacheStorage()?.getItem(COPY_PREFIX + key);
     return text == null ? undefined : JSON.parse(text);
   } catch { return undefined; }
 }

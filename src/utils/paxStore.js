@@ -32,6 +32,7 @@
  */
 
 import { ageAtCheckIn } from './childDob';
+import { preferenceStorage } from './deviceStorage';
 
 const KEY = 'sunsky.pax';
 
@@ -101,7 +102,7 @@ const normalise = (raw) => {
 /** Read the raw record, with its timestamp. Null if absent, unparseable or storage is blocked. */
 const readRaw = () => {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY));
+    const raw = JSON.parse(preferenceStorage()?.getItem(KEY) ?? null);
     return raw && typeof raw === 'object' ? raw : null;
   } catch { return null; }
 };
@@ -120,7 +121,7 @@ export const purgePax = () => {
   if (!raw) return false;
   const at = Number(raw.at);
   if (Number.isFinite(at) && Date.now() - at < PAX_TTL_MS) return false;
-  try { localStorage.removeItem(KEY); } catch { /* blocked storage: nothing to remove from */ }
+  try { preferenceStorage()?.removeItem(KEY); } catch { /* blocked storage: nothing to remove from */ }
   return true;
 };
 
@@ -145,14 +146,14 @@ export const savePax = (pax) => {
   const rec = normalise(pax);
   if (!rec) return null;
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...rec, at: Date.now() }));
+    preferenceStorage()?.setItem(KEY, JSON.stringify({ ...rec, at: Date.now() }));
   } catch { /* full or blocked — the party still stands for this session */ }
   return rec;
 };
 
 /** Forget the party outright. */
 export const clearPax = () => {
-  try { localStorage.removeItem(KEY); } catch { /* nothing to remove from */ }
+  try { preferenceStorage()?.removeItem(KEY); } catch { /* nothing to remove from */ }
 };
 
 /**

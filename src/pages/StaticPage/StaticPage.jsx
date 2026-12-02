@@ -9,6 +9,8 @@ import { slugifyHeading, resolveStaticPage, resolveAnchor } from './staticPageRo
 import RichText from '../../components/RichText/RichText';
 import DocumentCard from '../../components/DocumentCard/DocumentCard';
 import { sectionDocuments } from './sectionDocuments';
+import { isCookiePolicySection, splitAtCookieOverview } from './cookieSection';
+import CookieOverview from '../../components/CookieOverview/CookieOverview';
 
 // The CMS stores body/intro/bullets as PLAIN TEXT — blank lines separate
 // paragraphs, and a few markers add bullets, bold and highlight. RichText turns
@@ -483,6 +485,9 @@ export default function StaticPage() {
             const nth = sections.slice(0, i).filter((s) => s?.heading).length;
             const headingId = section?.heading ? sectionIndex[nth]?.id : undefined;
 
+            // The Cookiebeleid carries the cookie table from code, inside its own text.
+            const cookieParts = isCookiePolicySection(section) ? splitAtCookieOverview(section?.body) : null;
+
             const faqItems =
               section?.type === 'faq' && Array.isArray(section.items)
                 ? section.items.filter((it) => it?.q)
@@ -498,7 +503,17 @@ export default function StaticPage() {
                     <h2 id={headingId} className={styles.heading}>{section.heading}</h2>
                   </div>
                 )}
-                <RichText text={section?.body} paraClass={styles.para} listClass={styles.inlineList} />
+                {cookieParts ? (
+                  <>
+                    <RichText text={cookieParts.before} paraClass={styles.para} listClass={styles.inlineList} />
+                    <CookieOverview />
+                    {cookieParts.after && (
+                      <RichText text={cookieParts.after} paraClass={styles.para} listClass={styles.inlineList} />
+                    )}
+                  </>
+                ) : (
+                  <RichText text={section?.body} paraClass={styles.para} listClass={styles.inlineList} />
+                )}
                 {bullets.length > 0 && (
                   <ul className={styles.bullets}>
                     {bullets.map((b, j) => <li key={j}>{b}</li>)}

@@ -5,6 +5,7 @@ import { useConsent } from '../../context/ConsentContext';
 import { SITE_DOMAINS } from '../../utils/siteDomain';
 import { siteOfHost, siteToOffer } from './siteSwitchRules';
 import styles from './SiteSwitch.module.css';
+import { preferenceStorage } from '../../utils/deviceStorage';
 
 /**
  * "Would you like the Belgian website?" (Levent, 24 Nov 2026). A visitor from Belgium on
@@ -23,8 +24,10 @@ import styles from './SiteSwitch.module.css';
 const KEY = 'sunsky.siteSwitch';
 const NO_PROMPT = /^\/(checkout|booking|account|voucher|login|register|forgot-password)(\/|$)/;
 
-const remembered = () => { try { return window.localStorage.getItem(KEY); } catch { return null; } };
-const remember = (v) => { try { window.localStorage.setItem(KEY, v); } catch { /* private mode: asked again next visit */ } };
+// The answer is a preference: kept between visits only with functional consent, otherwise for
+// this visit (utils/deviceStorage), so a visitor who refused is not asked on every page.
+const remembered = () => { try { return preferenceStorage()?.getItem(KEY) ?? null; } catch { return null; } };
+const remember = (v) => { try { preferenceStorage()?.setItem(KEY, v); } catch { /* private mode: asked again next visit */ } };
 
 export default function SiteSwitch() {
   const { t } = useTranslation('common');

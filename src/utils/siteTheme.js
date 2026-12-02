@@ -3,6 +3,8 @@
 // missing token leaves the built-in colour from index.css alone. The keys must match the
 // admin's list (frontend/src/screens/CMS/Layout/HomepageSettings/themeColors.js).
 
+import { cacheStorage } from './deviceStorage';
+
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const STORAGE_KEY = 'sunsky.siteTheme';
 
@@ -117,12 +119,13 @@ export function applySiteTheme(theme, root = typeof document !== 'undefined' ? d
 }
 
 // The last theme seen, so the next visit paints in the right colours before the CMS answers.
+// A cache, so only kept with functional consent (utils/deviceStorage).
 export function rememberSiteTheme(theme) {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(theme || {})); } catch { /* storage off */ }
+  try { cacheStorage()?.setItem(STORAGE_KEY, JSON.stringify(theme || {})); } catch { /* storage off */ }
 }
 
 export function storedSiteTheme() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch { return null; }
+  try { return JSON.parse(cacheStorage()?.getItem(STORAGE_KEY) || 'null'); } catch { return null; }
 }
 
 // ── Preview of unsaved colours ───────────────────────────────────────────────────────────

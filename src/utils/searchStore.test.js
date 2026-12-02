@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { grantFunctional, clearConsent } from '../test/consent';
 import {
   saveSearch,
   loadSearch,
@@ -26,12 +27,16 @@ const A_TRIP = {
   origins: ['BRU', 'CRL'],
 };
 
+// These describe a visitor who accepted Functionele cookies (kept between visits); without that
+// consent the record lives in sessionStorage (utils/deviceStorage.test.js).
 beforeEach(() => {
   localStorage.clear();
+  grantFunctional();
   vi.useRealTimers();
 });
 
 afterEach(() => {
+  clearConsent();
   vi.useRealTimers();
 });
 

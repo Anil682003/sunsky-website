@@ -19,6 +19,7 @@ import HeaderMenu from './HeaderMenu';
 import HomeTopStrip from './HomeTopStrip';
 import LanguageSwitch from '../../components/LanguageSwitch/LanguageSwitch';
 import { useTranslation } from 'react-i18next';
+import { cacheStorage } from '../../utils/deviceStorage';
 
 const slugify = (s) =>
   String(s || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -166,12 +167,13 @@ function MobileMenuGroup({ menu, onClose }) {
 
 // The last header config this browser saw (see "NO FLASH" in Navbar). Wrapped: storage can be
 // unavailable (private mode, blocked), and then the bar simply waits for the live config.
+// A cache, so only kept with functional consent (utils/deviceStorage).
 const HEADER_STORE_KEY = 'sunsky.headerConfig.v1';
 function readStoredHeaderConfig() {
-  try { return JSON.parse(localStorage.getItem(HEADER_STORE_KEY) || 'null'); } catch { return null; }
+  try { return JSON.parse(cacheStorage()?.getItem(HEADER_STORE_KEY) || 'null'); } catch { return null; }
 }
 function storeHeaderConfig(cfg) {
-  try { localStorage.setItem(HEADER_STORE_KEY, JSON.stringify(cfg)); } catch { /* not stored: next visit waits */ }
+  try { cacheStorage()?.setItem(HEADER_STORE_KEY, JSON.stringify(cfg)); } catch { /* not stored: next visit waits */ }
 }
 
 export default function Navbar() {

@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { searchDestinationsAndHotels } from '../../api/filters';
+import { preferenceStorage } from '../../utils/deviceStorage';
 import styles from './DestinationSearch.module.css';
 import { useTranslation } from 'react-i18next';
 import { geoCountryName } from '../../utils/countryName';
@@ -108,7 +109,7 @@ const FlagTile = ({ flag, flagUrl }) => {
   return <span className={`${styles.itemIcon} ${styles.iconDest}`}><PinIcon /></span>;
 };
 
-// ── Recent searches (localStorage) ──────────────────────────────────────────
+// ── Recent searches (a preference: utils/deviceStorage) ──────────────────────────────────────────
 const RECENTS_KEY = 'sunsky.recentSearches';
 const RECENTS_MAX = 4;
 
@@ -125,7 +126,7 @@ const isUsableRecent = (r) =>
 
 const loadRecents = () => {
   try {
-    const raw = JSON.parse(localStorage.getItem(RECENTS_KEY));
+    const raw = JSON.parse(preferenceStorage()?.getItem(RECENTS_KEY) ?? null);
     return Array.isArray(raw) ? raw.filter(isUsableRecent).slice(0, RECENTS_MAX) : [];
   } catch { return []; }   // unparseable, or storage blocked (Safari private mode)
 };
@@ -139,7 +140,7 @@ const saveRecent = (item) => {
   const sameAs = (r) => r.kind === item.kind && identity(r) === identity(item);
   const next = [item, ...loadRecents().filter((r) => !sameAs(r))].slice(0, RECENTS_MAX);
   try {
-    localStorage.setItem(RECENTS_KEY, JSON.stringify(next));
+    preferenceStorage()?.setItem(RECENTS_KEY, JSON.stringify(next));
   } catch { /* storage full or blocked — the list still updates for this session */ }
   return next;
 };

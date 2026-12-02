@@ -1,11 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { loadPax, savePax, clearPax, purgePax, hasPaxParams, agesForCheckIn, PAX_TTL_MS } from './paxStore';
+import { grantFunctional, clearConsent } from '../test/consent';
 
 const KEY = 'sunsky.pax';
 const raw = () => JSON.parse(localStorage.getItem(KEY) || 'null');
 
-beforeEach(() => { localStorage.clear(); });
-afterEach(() => { vi.useRealTimers(); });
+// A visitor who accepted Functionele cookies: the party is kept between visits.
+beforeEach(() => { localStorage.clear(); grantFunctional(); });
+afterEach(() => { clearConsent(); vi.useRealTimers(); });
 
 describe('savePax / loadPax', () => {
   it('gives back the party it was handed', () => {

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, within, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -6,6 +6,12 @@ import { ConsentProvider } from '../../context/ConsentContext';
 import i18n from '../../i18n';
 import styles from './Navbar.module.css';
 import Navbar from './Navbar';
+import { grantFunctional, clearConsent } from '../../test/consent';
+
+// What this file seeds or reads in localStorage is kept between visits only with the
+// Functionele cookies consent (utils/deviceStorage), so these tests are that visitor.
+beforeEach(grantFunctional);
+afterEach(clearConsent);
 
 // The header is driven by CMS → Layout → Header. The backend serves `siteHeader` (version 2),
 // already normalised, with the holiday-type menu resolved to ACTIVE types and the announcement's

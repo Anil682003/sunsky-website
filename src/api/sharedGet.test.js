@@ -1,4 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { grantFunctional, clearConsent } from '../test/consent';
+
+// What this file seeds or reads in localStorage is kept between visits only with the
+// Functionele cookies consent (utils/deviceStorage), so these tests are that visitor.
+beforeEach(grantFunctional);
+afterEach(clearConsent);
 
 const get = vi.fn();
 vi.mock('../services/axiosInstance', () => ({ default: { get: (...a) => get(...a) } }));

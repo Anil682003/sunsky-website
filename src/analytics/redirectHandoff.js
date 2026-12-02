@@ -18,12 +18,16 @@
  * rather than sit around waiting to be attached to some later booking.
  */
 
+import { measurementAllowed } from '../utils/deviceStorage';
+
+// Only kept when the visitor accepted analytics or marketing: it exists for the purchase
+// event alone, which is never sent without that consent.
 const KEY = 'sunsky_pending_purchase';
 
 /** Written just before handing control to Stripe. */
 export function stashPurchaseContext(bookingId, context) {
   try {
-    if (!bookingId || !context) return false;
+    if (!bookingId || !context || !measurementAllowed()) return false;
     window.sessionStorage.setItem(KEY, JSON.stringify({ bookingId: String(bookingId), context }));
     return true;
   } catch {
