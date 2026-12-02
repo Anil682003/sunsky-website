@@ -388,8 +388,9 @@ export default function Navbar() {
   // reach the page they had already asked for.
   //
   // A destination is genuinely a many-results query, so that still opens the results list.
-  // Either way the dates default to today+30/+37, 2 adults, 1 room, and the target page
-  // live-prices from there.
+  // Either way the dates default to today+30/+37 and the target page live-prices from there.
+  // The hotel link carries no party: the hotel page uses the one the traveller saved
+  // (utils/paxStore), else 2 adults, 1 room.
   const goToSearchResult = (item) => {
     if (!item) return;
     if (item.type === 'hotel' && item.hotelCode) {

@@ -44,7 +44,7 @@ import { fromFailure, isRetryable, messageKey } from '../../utils/availability';
 import { dobsMatchAges, ageAtCheckIn, allDobsValid } from '../../utils/childDob';
 import DateCalendar from '../../components/DateCalendar/DateCalendar';
 import DobPicker from '../../components/DobPicker/DobPicker';
-import { loadPax, savePax, hasPaxParams } from '../../utils/paxStore';
+import { loadPax, savePax, hasPaxParams, validOccupancy, roomsFromOccupancy } from '../../utils/paxStore';
 import { earliestCheckInISO, lastDateFor } from '../../utils/leadTime';
 import { normaliseOrigin, parseOrigins, airportCity } from '../../utils/airports';
 import { useDepartureAirports } from '../../hooks/useDepartureAirports';
@@ -796,7 +796,7 @@ export default function Results() {
     if (n == null) return stayCheckOut(initCheckIn, 8) || defaultCheckOut;
     return withinStayNightLimit(n) ? asked : stayCheckOut(initCheckIn, MAX_TRAVEL_DAYS);
   })();
-  // The party last committed anywhere on the site, kept for 48 hours (utils/paxStore), used
+  // The party last committed anywhere on the site, kept for 8 days (utils/paxStore), used
   // only when the link itself does not say who is travelling — a results URL that carries an
   // occupancy is a search someone chose, whether they built it here or were sent it.
   const storedPax = hasPaxParams(params) ? null : loadPax();
@@ -812,6 +812,12 @@ export default function Results() {
   // the checkout, which book on the date. Handed on ONLY while the two still agree (see
   // `dobsMatchAges`): a stale date next to an edited age is worse than no date at all.
   const childDobs    = params.get('childDobs') || storedPax?.childDobs || '';
+  // Who sleeps in which room ("2-1,1-0"), from the link or the stored party; '' when unknown or
+  // when it does not add up to the party above, and the rooms are then spread as before.
+  const initOccupancy = validOccupancy(
+    hasPaxParams(params) ? params.get('occupancy') : storedPax?.occupancy,
+    parseInt(initAdults, 10) || 0, parseInt(initChildren, 10) || 0, Math.max(1, parseInt(initRooms, 10) || 1),
+  );
 
   // Travel-time (duration) filter — the day-range band chosen on the home page (e.g. "6-10 days")
   // plus its night bounds, so the results page can offer each individual length within the band
@@ -902,6 +908,12 @@ export default function Results() {
     const nChildren = Math.max(0, parseInt(initChildren, 10) || 0);
     const dobs = childDobs ? childDobs.split(',').map((d) => d.trim()).filter(Boolean) : [];
     const ages = childAges ? childAges.split(',').map((a) => parseInt(a, 10)).filter((a) => Number.isFinite(a)) : [];
+    // The rooms as the traveller arranged them, when that is known (Levent, 2 Dec 2026).
+    const arranged = roomsFromOccupancy(initOccupancy, dobs.join(','));
+    if (arranged && arranged.length <= 5) {
+      let k = 0;
+      return arranged.map((r) => ({ ...r, ages: r.dobs.map(() => ages[k++] ?? CHILD_AGE_DEFAULT) }));
+    }
     const rooms = Array.from({ length: nRooms }, () => ({ adults: 0, children: 0, dobs: [], ages: [] }));
     for (let i = 0; i < nAdults; i++) rooms[i % nRooms].adults++;
     let ci = 0;
@@ -950,10 +962,17 @@ export default function Results() {
   const removeRoom = (i) => setRoomsConfig((rc) => (rc.length > 1 ? rc.filter((_, idx) => idx !== i) : rc));
 
   // Committed params that drive the API fetch
-  const [fetchParams, setFetchParams] = useState({
+  const [fetchParams, setFetchParams] = useState(() => ({
     checkIn: initCheckIn, checkOut: initCheckOut,
     adults: initAdults, children: initChildren, rooms: initRooms,
-  });
+    // A known room allocation is priced as arranged from the first search, exactly as
+    // "Update search" sends it, so the results match the rooms the panel shows.
+    ...(initOccupancy && roomsConfig.length > 1 ? {
+      occupancy: initOccupancy,
+      maxAdultsPerRoom: String(Math.max(1, ...roomsConfig.map((r) => r.adults))),
+      maxChildrenPerRoom: String(Math.max(0, ...roomsConfig.map((r) => r.children))),
+    } : {}),
+  }));
 
   // Filters can arrive in the URL — the homepage vacation-type cards link into pre-filtered
   // searches, one query param per sidebar filter:
@@ -2679,6 +2698,8 @@ export default function Results() {
     if (ages) qs.set('childAges', ages);
     const dobs = fetchParams.childDobs ?? childDobsRef.current;
     if (dobs && dobsMatchAges(dobs, ages, fetchParams.checkIn)) qs.set('childDobs', dobs);
+    // Who sleeps in which room, so the hotel page shows the rooms as arranged here.
+    if (Number(fetchParams.rooms) > 1 && fetchParams.occupancy) qs.set('occupancy', fetchParams.occupancy);
     // How the traveller gets there, decided HERE and honoured on the hotel page: own
     // transport → the hotel page runs no flight search at all; incl. flight → it prices
     // flights from this airport first. Read from `filters` (the instant copy), not
@@ -2920,13 +2941,14 @@ export default function Results() {
       // real party (Master Step 19/20) instead of N copies of the fullest room.
       occupancy:          roomsConfig.map((r) => `${r.adults}-${r.children}`).join(','),
     }));
-    // Committed, so it is worth remembering for the next visit (48 hours, utils/paxStore).
+    // Committed, so it is worth remembering for the next visit (8 days, utils/paxStore).
     // Only here, on the traveller's own "Update search" — arriving on a link somebody else
     // built is not a statement about who WE are travelling with.
     savePax({
       adults: String(totalAdults),
       children: String(totalChildren),
       rooms: String(roomsN),
+      occupancy: roomsConfig.map((r) => `${r.adults}-${r.children}`).join(','),
       childAges: allChildAges.join(','),
       // Positional, blanks kept — unlike the search params above, which drop the whole list
       // unless every child has a date. Here a child still being asked for should come back as

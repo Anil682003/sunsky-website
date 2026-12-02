@@ -24,6 +24,7 @@ import { parseConsent } from './consentStore';
 export const PREFERENCE_KEYS = Object.freeze([
   'sunsky.lastSearch',
   'sunsky.pax',
+  'sunsky.travellers',
   'sunsky.recentSearches',
   'sunsky:favDestCodes',
   'sunsky.siteSwitch',

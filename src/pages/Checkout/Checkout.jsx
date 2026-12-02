@@ -4,6 +4,7 @@ import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import { logout } from '../../store/slices/authSlice';
 import { loadDraft, saveDraft, clearDraft } from '../../utils/checkoutDraft';
+import { loadTravellers, saveTravellers, prefillTravellers } from '../../utils/travellerStore';
 import { registerCheckoutSignIn } from '../../utils/checkoutSignIn';
 import { useToast } from '../../context/ToastContext';
 import { useTranslation, Trans } from 'react-i18next';
@@ -814,7 +815,9 @@ function CheckoutContent({ stripe, elements }) {
     primaryContactRole: '', preferredLanguage: visitorLanguage(),
   }));
   const [travellers, setTravellers] = useState(() => {
-    const seeded = seedTravellers(booking, user);
+    // The names this browser remembers from an earlier checkout (utils/travellerStore, 8 days):
+    // filled into the empty fields only, children matched by their date of birth.
+    const seeded = prefillTravellers(seedTravellers(booking, user), hasBooking ? loadTravellers() : []);
     // A draft with a different number of travellers belongs to a different party; the search
     // fixes the party, so it is not this trip's typing and is ignored as a whole.
     if (!Array.isArray(draft?.travellers) || draft.travellers.length !== seeded.length) return seeded;
@@ -2329,6 +2332,12 @@ function CheckoutContent({ stripe, elements }) {
   const confirmReview = () => {
     if (!allReviewed) return;
     setReviewOpen(false);
+    // The names are confirmed: remember them with their dates of birth for the next checkout
+    // (Levent, 2 Dec 2026; utils/travellerStore, 8 days). The whole group replaces the last one,
+    // so a traveller no longer in it is forgotten.
+    saveTravellers(travellers.map((tr) => ({
+      firstName: tr.firstName, lastName: tr.lastName, dateOfBirth: tr.dateOfBirth, child: !!tr.isSearchChild,
+    })));
     advance();
   };
   const back = () => { setDir(-1); setStep((s) => nextVisible(s, -1)); };

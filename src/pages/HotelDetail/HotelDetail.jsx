@@ -52,7 +52,7 @@ import ShareSheet from '../../components/ShareSheet/ShareSheet';
 import StayBar from '../../components/StayBar/StayBar';
 import { ratingLabel } from '../../utils/rating';
 import { dobsMatchAges } from '../../utils/childDob';
-import { loadPax, savePax, hasPaxParams, agesForCheckIn } from '../../utils/paxStore';
+import { loadPax, savePax, hasPaxParams, agesForCheckIn, validOccupancy } from '../../utils/paxStore';
 import { earliestCheckInISO, departsTooSoon, MIN_LEAD_HOURS } from '../../utils/leadTime';
 import {
   categoriseFacilities, popularFacilities, nearbyDistances, glanceFacts,
@@ -1910,7 +1910,7 @@ export default function HotelDetail() {
   const baseCheckOut = (ovr.checkIn != null || ovr.nights != null || checkInWasPast)
     ? (baseCheckIn ? addDaysISO(baseCheckIn, nights) : paramCheckOut)
     : paramCheckOut;
-  // The party last committed anywhere on the site, kept for 48 hours (utils/paxStore). It is
+  // The party last committed anywhere on the site, kept for 8 days (utils/paxStore). It is
   // consulted ONLY when neither the router state nor the address bar says who is travelling —
   // a shared or favourited link states its own occupancy and must keep it, or opening someone
   // else's "2 adults" hotel would re-price it for the visitor's own family. `hasPaxParams`
@@ -1931,7 +1931,7 @@ export default function HotelDetail() {
   const availRooms    = Number(sRooms)    || 1;
   // children's ages (csv) — HotelBeds requires an age per child for availability.
   // A restored party contributes ages RECOMPUTED for the date being searched rather than the
-  // ones filed 48 hours ago: the stored figure was true for whatever departure was open then,
+  // ones filed days ago: the stored figure was true for whatever departure was open then,
   // and a child who has had a birthday since is a year older to the hotel.
   const storedChildAges = storedPax ? agesForCheckIn(storedPax, baseCheckIn) : '';
   const paramChildAges = String(ovr.childAges ?? state?.childAges ?? (qp('childAges') || storedChildAges));
@@ -1954,16 +1954,23 @@ export default function HotelDetail() {
     if (dobs.length !== n) return '';
     return dobsMatchAges(dobs.join(','), sChildAges, baseCheckIn) ? dobs.join(',') : '';
   })();
+  // Who sleeps in which room ("2-1,1-0"): the search bar shows the rooms as arranged. Kept only
+  // while it adds up to the party above; otherwise the bar spreads the totals, as before. The
+  // supplier search itself still takes the totals and the room count.
+  const sOccupancy = validOccupancy(
+    ovr.occupancy ?? state?.occupancy ?? (qp('occupancy') || storedPax?.occupancy || ''),
+    Number(sAdults) || 0, Number(sChildren) || 0, roomsCount,
+  );
   // Remember the party for the next visit — but only once it has been EDITED here (`ovr`),
   // never on arrival. A hotel link opened from a share, a favourite or a crawler carries
   // somebody else's occupancy, and writing that on sight would overwrite the visitor's own
   // family with two strangers and throw their children's birthdays away.
   const paxEdited = ovr.adults != null || ovr.children != null || ovr.rooms != null
-    || ovr.childAges != null || ovr.childDobs != null;
+    || ovr.childAges != null || ovr.childDobs != null || ovr.occupancy != null;
   useEffect(() => {
     if (!paxEdited) return;
-    savePax({ adults: sAdults, children: sChildren, rooms: sRooms, childAges: sChildAges, childDobs: sChildDobs });
-  }, [paxEdited, sAdults, sChildren, sRooms, sChildAges, sChildDobs]);
+    savePax({ adults: sAdults, children: sChildren, rooms: sRooms, occupancy: sOccupancy, childAges: sChildAges, childDobs: sChildDobs });
+  }, [paxEdited, sAdults, sChildren, sRooms, sOccupancy, sChildAges, sChildDobs]);
   // A confirmed "no" answers ONE question: this departure day, for this length of stay and this
   // party. Keyed on all of it, so a day or a duration a supplier has confirmed as empty never
   // starts another live check, while any other combination on the same day still can.
@@ -3028,6 +3035,9 @@ export default function HotelDetail() {
     // stop matching the ages being priced — a stale date is worse than none (see childDob.js).
     if (sChildDobs) url.searchParams.set('childDobs', sChildDobs);
     else url.searchParams.delete('childDobs');
+    // Who sleeps in which room (several rooms only), so a refresh keeps the rooms as arranged.
+    if (Number(sRooms) > 1 && sOccupancy) url.searchParams.set('occupancy', sOccupancy);
+    else url.searchParams.delete('occupancy');
     // The card's package belongs to its own stay: a stay edited away from it leaves the link, so a
     // refresh never asks that package's flights for another stay.
     if (urlPkg && (urlCheckIn !== urlPkg.checkin || urlCheckOut !== urlPkg.checkout)) {
@@ -3038,7 +3048,7 @@ export default function HotelDetail() {
     // price for a date the card never priced.
     if (urlCheckIn !== paramCheckIn || urlCheckOut !== paramCheckOut) url.searchParams.delete('total');
     if (url.toString() !== window.location.href) window.history.replaceState(window.history.state, '', url);
-  }, [filtersTouched, selectedISO, urlCheckIn, urlCheckOut, paramCheckIn, paramCheckOut, sAdults, sChildren, sRooms, sChildAges, sChildDobs, nights, transport, origin, urlPkg, holdCardAirport, cardFrom]);
+  }, [filtersTouched, selectedISO, urlCheckIn, urlCheckOut, paramCheckIn, paramCheckOut, sAdults, sChildren, sRooms, sOccupancy, sChildAges, sChildDobs, nights, transport, origin, urlPkg, holdCardAirport, cardFrom]);
 
   // Only a REAL "from" figure goes in the message; `stayFrom` already refuses the €0 the price
   // cache returns for an uncosted day and the total of a search that has since been edited.
@@ -4656,6 +4666,7 @@ export default function HotelDetail() {
                 adults={Number(sAdults) || 1} children={Number(sChildren) || 0} childAges={sChildAges}
                 childDobs={sChildDobs}
                 rooms={Number(sRooms) || 1}
+                occupancy={sOccupancy}
                 board={boardPref} boardOptions={boardOptions}
                 boardHint={boardsKnown
                   ? t('prices.boardHintKnown', 'Meal plans this hotel offers on the dates you checked.')

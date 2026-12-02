@@ -343,11 +343,11 @@ export const COOKIE_INVENTORY = Object.freeze([
   }),
   Object.freeze({
     category: 'functional',
-    name: 'sunsky.pax',
+    name: 'sunsky.pax, sunsky.travellers',
     party: 'SUNSKY',
     type: 'Local storage',
-    purpose: 'Onthoudt je reisgezelschap (aantal reizigers en leeftijden van kinderen).',
-    duration: '48 uur (zonder toestemming: tot je het tabblad sluit)',
+    purpose: 'Onthoudt je reisgezelschap (aantal reizigers, kamerverdeling en geboortedata van kinderen) en de namen en geboortedata die je bij het boeken bevestigde, zodat je ze niet opnieuw hoeft in te vullen.',
+    duration: '8 dagen (zonder toestemming: tot je het tabblad sluit)',
   }),
   Object.freeze({
     category: 'functional',

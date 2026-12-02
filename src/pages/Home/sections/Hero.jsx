@@ -31,7 +31,7 @@ const MAX_FEASIBILITY_ORIGINS = 6;
 // One definition of ISO date arithmetic, shared with the results page and the feasibility hooks.
 import { isoAddDays } from '../../Results/packageResults';
 import { earliestCheckInISO, lastDepartureISO, lastDateFor } from '../../../utils/leadTime';
-import { loadPax, savePax } from '../../../utils/paxStore';
+import { loadPax, savePax, occupancyOf, roomsFromOccupancy } from '../../../utils/paxStore';
 import { loadSearch, saveSearch } from '../../../utils/searchStore';
 import { navHeightPx } from '../../../utils/navHeight';
 
@@ -50,17 +50,20 @@ const MAX_ROOMS = 8;
 
 /**
  * The rooms this search starts with: the party last committed anywhere on the site if it is
- * still within its 48 hours (utils/paxStore), otherwise the two adults this has always
+ * still within its 8 days (utils/paxStore), otherwise the two adults this has always
  * assumed. Nothing arrives by link here — the home page carries no occupancy in its URL — so
  * the store is the only thing that can answer, and a traveller who searched yesterday should
  * not have to re-enter their children's birthdays to search again.
  *
- * The totals are spread back across the rooms the same way the results page spreads them,
- * biggest first, since only the counts were stored and not which child sat in which room.
+ * The rooms come back exactly as they were arranged when the party carries its allocation
+ * (Levent, 2 Dec 2026). An older record has only the counts, which are spread back across the
+ * rooms the same way the results page spreads them, biggest first.
  */
 const initialRooms = () => {
   const pax = loadPax();
   if (!pax) return [{ adults: 2, children: 0, dobs: [] }];
+  const arranged = roomsFromOccupancy(pax.occupancy, pax.childDobs);
+  if (arranged && arranged.length <= MAX_ROOMS) return arranged;
   const nRooms = Math.max(1, Math.min(MAX_ROOMS, parseInt(pax.rooms, 10) || 1));
   const nAdults = Math.max(1, parseInt(pax.adults, 10) || 2);
   const nChildren = Math.max(0, parseInt(pax.children, 10) || 0);
@@ -813,6 +816,32 @@ export default function Hero() {
     return a >= 0 ? a : 0;
   };
 
+  // Remember the party as it stands in the panel (utils/paxStore): who travels, which room each
+  // is in, and the children's dates. Positional, blanks kept: the store pairs dates and ages by
+  // index, so a first child with no birthday must not take the second child's age.
+  // 8 is the pages' CHILD_AGE_DEFAULT, used for the same reason: a price needs an age.
+  const commitPax = (list = roomsList) => {
+    const dobs = list.flatMap((r) => r.dobs);
+    savePax({
+      adults: String(list.reduce((n, r) => n + r.adults, 0)),
+      children: String(list.reduce((n, r) => n + r.children, 0)),
+      rooms: String(list.length),
+      occupancy: occupancyOf(list),
+      childAges: dobs.map((d) => ageFromDob(d) ?? 8).join(','),
+      childDobs: dobs.join(','),
+    });
+  };
+
+  // The travellers panel's Save (or closing it by clicking away) commits the party, not only
+  // the Search button: Levent (2 Dec 2026) saved his family here, then went to a hotel by its
+  // name and the hotel page had nothing, because nothing had been stored.
+  const travelersWasOpen = useRef(false);
+  useEffect(() => {
+    if (openField === 'travelers') { travelersWasOpen.current = true; return; }
+    if (travelersWasOpen.current) { travelersWasOpen.current = false; commitPax(); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openField]);
+
   // Params common to every search (dates, occupancy, duration band). `sel` is the destination
   // being searched, which is the committed one unless a held UI-06 pick goes through with it.
   const buildBaseParams = (sel = destSelection) => {
@@ -854,21 +883,11 @@ export default function Hero() {
     if (childAges.length) qs.set('childAges', childAges.join(','));
     if (childDobs.length) qs.set('childDobs', childDobs.join(','));
     // The traveller has just pressed search, so this party is their answer, not a draft:
-    // remember it for 48 hours (utils/paxStore) so returning to the site does not start them
-    // back at two adults with their children's birthdays to type out again. Every search
-    // handler on this page routes through here, so there is one place this can be forgotten.
-    // Both lists are POSITIONAL here — one entry per child, blanks kept — where the query
-    // string above drops the gaps. The store pairs the two by index, so a first child with no
-    // birthday and a second with one would otherwise file the second child's age against the
-    // first. 8 is the pages' CHILD_AGE_DEFAULT, used for the same reason: a price needs an age.
-    const paxDobs = roomsList.flatMap((r) => r.dobs);
-    savePax({
-      adults: String(totalAdults),
-      children: String(totalChildren),
-      rooms: String(roomsList.length),
-      childAges: paxDobs.map((d) => ageFromDob(d) ?? 8).join(','),
-      childDobs: paxDobs.join(','),
-    });
+    // remember it for 8 days (utils/paxStore). Every search handler on this page routes
+    // through here, so there is one place this can be forgotten.
+    commitPax();
+    // Who sleeps in which room travels with the search (several rooms only).
+    if (roomsList.length > 1) qs.set('occupancy', occupancyOf(roomsList));
     // The transport decision, carried to the results sidebar and on into every hotel
     // page's flight search. Origin rides even in own-transport mode so flipping to
     // "incl. flight" later starts from the airport picked here, not from the default.
@@ -882,8 +901,8 @@ export default function Hero() {
 
     // The trip itself, kept for a week (utils/searchStore) so a holiday shopped over several
     // visits does not start from an empty form each time. The party is deliberately NOT
-    // included: it lives in paxStore on a 48-hour window because it carries children's dates
-    // of birth, and folding it in here would stretch that window without anyone deciding to.
+    // included: it lives in paxStore on its own 8-day window because it carries children's
+    // dates of birth, and folding it in here would tie the two windows together.
     saveSearch({
       mode: 'package',
       countries: sel.countries,

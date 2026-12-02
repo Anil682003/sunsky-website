@@ -14,8 +14,8 @@
  *    "2 adults" hotel link would silently re-price it for the visitor's own three-and-a-child
  *    and quote a holiday nobody asked for. Callers enforce this; see `hasPaxParams`.
  *
- * 2. IT EXPIRES AFTER 48 HOURS. A child's date of birth is personal data belonging to someone
- *    who cannot consent, so it is not kept indefinitely on the strength of being convenient.
+ * 2. IT EXPIRES AFTER 8 DAYS (Levent, 2 Dec 2026; it was 48 hours). A child's date of birth is
+ *    personal data, so it is not kept indefinitely on the strength of being convenient.
  *    Past the window the whole record — dates included — is deleted from the browser rather
  *    than merely ignored, which is why `purgePax()` runs when this module is first imported:
  *    any page of the site, even one that never asks for an occupancy, clears an expired record
@@ -33,11 +33,12 @@
 
 import { ageAtCheckIn } from './childDob';
 import { preferenceStorage } from './deviceStorage';
+import { reconcileTravellers } from './travellerStore';
 
 const KEY = 'sunsky.pax';
 
-/** How long a stored party survives without being re-saved. */
-export const PAX_TTL_MS = 48 * 60 * 60 * 1000;
+/** How long a stored party survives without being re-saved: 8 days (Levent, 2 Dec 2026). */
+export const PAX_TTL_MS = 8 * 24 * 60 * 60 * 1000;
 
 /** Matches CHILD_AGE_DEFAULT on the pages: HotelBeds rejects a child with no age at all. */
 const DEFAULT_CHILD_AGE = 8;
@@ -60,6 +61,43 @@ const int = (v, fallback) => {
  * be priced as a four-year-old. The blank is the answer "not given yet" and has to survive.
  */
 const slots = (v) => String(v ?? '').split(',').map((s) => s.trim());
+
+/**
+ * The room allocation, "adults-children" per room ("2-1,1-0"), or '' when it does not describe
+ * exactly this party: one entry per room, at least one adult in each, and the same totals.
+ */
+export const validOccupancy = (occupancy, adults, children, rooms) => {
+  const parts = String(occupancy ?? '').split(',').map((x) => x.trim());
+  if (!/^\d+-\d+(,\d+-\d+)*$/.test(parts.join(','))) return '';
+  const list = parts.map((x) => x.split('-').map(Number));
+  if (list.length !== Number(rooms)) return '';
+  if (list.some(([a]) => a < 1)) return '';
+  const sumA = list.reduce((n, [a]) => n + a, 0);
+  const sumC = list.reduce((n, [, c]) => n + c, 0);
+  return sumA === Number(adults) && sumC === Number(children) ? parts.join(',') : '';
+};
+
+/** "adults-children" per room from a page's room list ({ adults, children } each). */
+export const occupancyOf = (rooms) => (Array.isArray(rooms) ? rooms : [])
+  .map((r) => `${Number(r.adults) || 0}-${Number(r.children) || 0}`).join(',');
+
+/**
+ * The rooms as the traveller arranged them, with each child's date of birth in its room, or null
+ * when no valid allocation is known (the page then spreads the totals itself, as before).
+ * Dates are positional across the rooms in order, the same order every page flattens them in.
+ *
+ * @returns {{adults:number, children:number, dobs:string[]}[]|null}
+ */
+export const roomsFromOccupancy = (occupancy, childDobs = '') => {
+  if (!occupancy) return null;
+  const dobs = slots(childDobs);
+  let ci = 0;
+  return String(occupancy).split(',').map((x) => {
+    const [a, c] = x.split('-').map(Number);
+    const own = Array.from({ length: c }, () => dobs[ci++] || '');
+    return { adults: a, children: c, dobs: own };
+  });
+};
 
 /**
  * Normalise whatever was stored (or is about to be) into a record the pages can trust.
@@ -88,10 +126,13 @@ const normalise = (raw) => {
     return Number.isFinite(a) && a >= 0 && a < 18 ? String(a) : String(DEFAULT_CHILD_AGE);
   });
 
+  const occupancy = validOccupancy(raw.occupancy, adults, children, nRooms);
   return {
     adults: String(adults),
     children: String(children),
     rooms: String(nRooms),
+    // Who sleeps in which room, kept only while it matches the counts (Levent, 2 Dec 2026).
+    ...(occupancy ? { occupancy } : {}),
     // Empty rather than a string of commas when nothing was typed — every consumer tests
     // this value for truthiness before splitting it.
     childDobs: childDobs.some(Boolean) ? childDobs.join(',') : '',
@@ -110,7 +151,7 @@ const readRaw = () => {
 /**
  * Delete an expired record.
  *
- * Runs on import as well as on every read, so the 48 hours are enforced by the clock rather
+ * Runs on import as well as on every read, so the 8 days are enforced by the clock rather
  * than by someone happening to open the occupancy panel. Returns true if something was
  * removed. A record with no timestamp is treated as expired: it predates this format and its
  * age cannot be established, and guessing in favour of keeping personal data is the wrong way
@@ -136,7 +177,8 @@ export const loadPax = () => {
 };
 
 /**
- * Remember this party, and restart the 48 hours.
+ * Remember this party, and restart the 8 days. The remembered traveller names follow it: those
+ * no longer in the party are deleted (utils/travellerStore).
  *
  * Called with the values a page has just COMMITTED — not with a draft the traveller is still
  * typing, and not with a page's own defaults, which would keep a record alive (and its dates
@@ -148,6 +190,7 @@ export const savePax = (pax) => {
   try {
     preferenceStorage()?.setItem(KEY, JSON.stringify({ ...rec, at: Date.now() }));
   } catch { /* full or blocked — the party still stands for this session */ }
+  reconcileTravellers(rec);
   return rec;
 };
 
