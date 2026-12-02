@@ -65,10 +65,29 @@ export const departsTooSoon = (when, now = Date.now()) => {
  * minus one day. Mirrors the admin's horizonWindow (flightConstructions.service.js), which refuses
  * a window starting after it, so a calendar asking up to this day never asks past the horizon.
  */
-export const lastDepartureISO = (now = Date.now()) => {
-  const [y, m, d] = brusselsDateISO(new Date(now)).split('-').map(Number);
-  const last = new Date(Date.UTC(y, m - 1 + 12, d) - 24 * 60 * 60 * 1000);
-  return last.toISOString().slice(0, 10);
-};
+export const lastDepartureISO = (now = Date.now()) => lastBookableISO(PACKAGE_HORIZON_MONTHS, now);
 
-export default { MIN_LEAD_HOURS, brusselsDateISO, earliestCheckInISO, lastDepartureISO, notBeforeEarliest, departsTooSoon };
+/**
+ * How far ahead each product can be booked (Levent, 2 Dec 2026: the calendar must not offer dates
+ * outside our range). Flight + Hotel: the 12-month package search horizon (the admin refuses
+ * later dates). Flight only: 16 months. Hotel only: 16 months, like Flight only (no separate
+ * figure given; change HOTEL_ONLY_HORIZON_MONTHS if one comes).
+ */
+export const PACKAGE_HORIZON_MONTHS = 12;
+export const FLIGHT_ONLY_HORIZON_MONTHS = 16;
+export const HOTEL_ONLY_HORIZON_MONTHS = 16;
+
+/** The last bookable date N months ahead: the Belgian date N months from today, minus one day. */
+export function lastBookableISO(months, now = Date.now()) {
+  const [y, m, d] = brusselsDateISO(new Date(now)).split('-').map(Number);
+  const last = new Date(Date.UTC(y, m - 1 + months, d) - 24 * 60 * 60 * 1000);
+  return last.toISOString().slice(0, 10);
+}
+
+/** The last date the calendar offers for 'package' | 'hotel' | 'flight'. */
+export const lastDateFor = (product, now = Date.now()) => lastBookableISO(
+  product === 'package' ? PACKAGE_HORIZON_MONTHS : product === 'flight' ? FLIGHT_ONLY_HORIZON_MONTHS : HOTEL_ONLY_HORIZON_MONTHS,
+  now,
+);
+
+export default { MIN_LEAD_HOURS, brusselsDateISO, earliestCheckInISO, lastDepartureISO, lastBookableISO, lastDateFor, notBeforeEarliest, departsTooSoon };

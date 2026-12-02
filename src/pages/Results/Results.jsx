@@ -45,7 +45,7 @@ import { dobsMatchAges, ageAtCheckIn, allDobsValid } from '../../utils/childDob'
 import DateCalendar from '../../components/DateCalendar/DateCalendar';
 import DobPicker from '../../components/DobPicker/DobPicker';
 import { loadPax, savePax, hasPaxParams } from '../../utils/paxStore';
-import { earliestCheckInISO } from '../../utils/leadTime';
+import { earliestCheckInISO, lastDateFor } from '../../utils/leadTime';
 import { normaliseOrigin, parseOrigins, airportCity } from '../../utils/airports';
 import { useDepartureAirports } from '../../hooks/useDepartureAirports';
 import { usePackageAirports } from '../../hooks/usePackageAirports';
@@ -3211,6 +3211,7 @@ export default function Results() {
         value={localCheckIn}
         onChange={(iso) => { applyDeparture(iso); setBarOpen(null); }}
         min={earliestCheckInISO()}
+        max={lastDateFor(filters.transport === 'package' ? 'package' : 'hotel')}
         months={1}
         legend
         isUnavailable={departureUnavailable}

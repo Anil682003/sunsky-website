@@ -30,7 +30,7 @@ const MAX_FEASIBILITY_ORIGINS = 6;
 
 // One definition of ISO date arithmetic, shared with the results page and the feasibility hooks.
 import { isoAddDays } from '../../Results/packageResults';
-import { earliestCheckInISO, lastDepartureISO } from '../../../utils/leadTime';
+import { earliestCheckInISO, lastDepartureISO, lastDateFor } from '../../../utils/leadTime';
 import { loadPax, savePax } from '../../../utils/paxStore';
 import { loadSearch, saveSearch } from '../../../utils/searchStore';
 import { navHeightPx } from '../../../utils/navHeight';
@@ -597,6 +597,17 @@ export default function Hero() {
   // Not today: the earliest departure anyone may pick is 24 hours out, in Belgian time
   // (utils/leadTime.js). The name stays for the calendar code that reads it as "the floor".
   const todayISO = earliestCheckInISO();
+  // The last date each calendar offers (Levent, 2 Dec 2026): Flight + Hotel the 12-month search
+  // horizon, Hotel only and Flight only 16 months. A remembered date past it is dropped, not kept.
+  const stayMaxDate = lastDateFor(transport === 'package' ? 'package' : 'hotel');
+  const flightMaxDate = lastDateFor('flight');
+  useEffect(() => {
+    if (date && date > stayMaxDate) setDate('');
+  }, [date, stayMaxDate]);
+  useEffect(() => {
+    if (flightDate && flightDate > flightMaxDate) setFlightDate('');
+    if (flightReturnDate && flightReturnDate > flightMaxDate) setFlightReturnDate('');
+  }, [flightDate, flightReturnDate, flightMaxDate]);
 
   const totalAdults   = roomsList.reduce((n, r) => n + r.adults, 0);
   const totalChildren = roomsList.reduce((n, r) => n + r.children, 0);
@@ -1720,6 +1731,7 @@ export default function Hero() {
             value={date}
             onChange={setDate}
             min={todayISO}
+            max={stayMaxDate}
             months={2}
             isUnavailable={departureUnavailable}
             earliestAvailable={heroSummary?.earliest ?? null}
@@ -2150,6 +2162,7 @@ export default function Hero() {
                 value={datePanel.value}
                 onChange={datePanel.onChange}
                 min={datePanel.min}
+                max={flightMaxDate}
                 months={2}
                 onDone={() => setOpenField(null)}
               />

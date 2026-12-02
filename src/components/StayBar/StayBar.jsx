@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from './StayBar.module.css';
 import DateCalendar from '../DateCalendar/DateCalendar';
-import { earliestCheckInISO } from '../../utils/leadTime';
+import { earliestCheckInISO, lastDateFor } from '../../utils/leadTime';
 import { DURATION_BANDS, bandByLabel, bandForNights, bandForTravelDays, daysInBand, stayDaysToNights } from '../../utils/durations';
 
 // The "edit my search" bar on the hotel page: departure date, who's travelling, board,
@@ -258,6 +258,7 @@ export default function StayBar({
             value={checkIn || ''}
             onChange={(iso) => { onChange({ checkIn: iso }); close(); }}
             min={earliest}
+            max={lastDateFor(transport === 'package' ? 'package' : 'hotel')}
             months={1}
             legend
             isUnavailable={isUnavailable}

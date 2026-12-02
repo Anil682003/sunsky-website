@@ -78,8 +78,10 @@ const FLEX_VALUES = [0, 1, 2, 3];
  * @param flex         ± days currently chosen; pass with onFlexChange to show the strip
  * @param onFlexChange (n) => void — omit to hide the flexible-dates strip entirely
  * @param onDone       called by the Done button and by picking a day when there is no strip
+ * @param max          last selectable date, ISO — days after it are shown but dead and the calendar
+ *                     does not page past its month (Levent 2 Dec 2026: no dates outside our range)
  * @param reopenOnFirstAvailable  a chosen date that turned out to have no departure (or lies before
- *                     `min`) counts as no date: the calendar opens on `earliestAvailable`, backwards
+ *                     `min` or after `max`) counts as no date: the calendar opens on `earliestAvailable`, backwards
  *                     too, and leaves the choice to the traveller (homepage, Levent 1 Dec 2026).
  *                     A chosen date that still flies keeps its month, as always.
  */
@@ -87,6 +89,7 @@ export default function DateCalendar({
   value,
   onChange,
   min,
+  max,
   isUnavailable,
   earliestAvailable = null,
   availableCount = null,
@@ -104,6 +107,8 @@ export default function DateCalendar({
   const WEEKDAYS = t('calendar.weekdays', WEEKDAYS_EN).split(',');
   const selected = parseISO(value);
   const floor = parseISO(min);
+  const ceil = parseISO(max);
+  const ceilIndex = ceil ? ceil.y * 12 + ceil.m : Infinity;
   const today = new Date();
   const todayISO = toISO(today.getFullYear(), today.getMonth(), today.getDate());
 
@@ -111,6 +116,9 @@ export default function DateCalendar({
   // earliest one they're allowed to pick, else this month.
   const [view, setView] = useState(() => {
     const start = selected || floor || { y: today.getFullYear(), m: today.getMonth() };
+    // Never open beyond the last month that can be picked (a remembered date past it).
+    const last = ceilIndex - (months - 1);
+    if (start.y * 12 + start.m > last) return { y: Math.floor(last / 12), m: last % 12 };
     return { y: start.y, m: start.m };
   });
 
@@ -130,7 +138,7 @@ export default function DateCalendar({
   // paints, so the traveller never sees the wrong month flash past on its way to the right one.
   // Same pattern DestinationModal uses to follow its `open` prop.
   const selectedInvalid = reopenOnFirstAvailable && !!selected
-    && ((!!min && value < min) || (typeof isUnavailable === 'function' && !!isUnavailable(value)));
+    && ((!!min && value < min) || (!!max && value > max) || (typeof isUnavailable === 'function' && !!isUnavailable(value)));
   const jumpKey = earliestAvailable && (!selected || selectedInvalid) ? `${earliestAvailable}|${selectedInvalid ? value : ''}` : null;
   if (jumpKey && jumpKey !== jumpedFor && !userMovedView) {
     setJumpedFor(jumpKey);
@@ -148,8 +156,11 @@ export default function DateCalendar({
 
   // Nothing before the month the floor sits in — paging back to empty months is a dead end.
   const canGoBack = !floor || view.y * 12 + view.m > floor.y * 12 + floor.m;
+  // Nothing after the month the last bookable day sits in.
+  const canGoForward = view.y * 12 + view.m + (months - 1) < ceilIndex;
   const shift = (delta) => {
     if (delta < 0 && !canGoBack) return;
+    if (delta > 0 && !canGoForward) return;
     // From here the view is the traveller's; the feasibility answer stops moving it.
     setUserMovedView(true);
     setView((v) => addMonths(v, delta));
@@ -184,7 +195,7 @@ export default function DateCalendar({
                   {chevron('prev')}
                 </button>
                 <span className={styles.monthName}>{MONTH_NAMES[m]} {y}</span>
-                <button type="button" className={styles.navBtn}
+                <button type="button" className={styles.navBtn} disabled={!canGoForward}
                   onClick={() => shift(1)} aria-label={t('calendar.nextMonth', 'Next month')}>
                   {chevron('next')}
                 </button>
@@ -199,7 +210,8 @@ export default function DateCalendar({
                   if (d === null) return <span key={`b${idx}`} className={styles.blank} />;
                   const iso = toISO(y, m, d);
                   const tooEarly = min ? iso < min : false;
-                  const infeasible = !tooEarly && typeof isUnavailable === 'function' && isUnavailable(iso);
+                  const tooLate = max ? iso > max : false;
+                  const infeasible = !tooEarly && (tooLate || (typeof isUnavailable === 'function' && isUnavailable(iso)));
                   const isSelected = value === iso;
                   // A date the traveller explicitly chose, which another change has since made
                   // impossible, STAYS ON SCREEN and says so. Dropping it or quietly moving it
@@ -218,7 +230,7 @@ export default function DateCalendar({
                         infeasible && !isSelected ? styles.dayUnavailable : '',
                         iso === todayISO ? styles.dayToday : '',
                       ].filter(Boolean).join(' ')}
-                      disabled={tooEarly || infeasible}
+                      disabled={tooEarly || tooLate || infeasible}
                       aria-pressed={isSelected}
                       aria-label={`${d} ${MONTH_NAMES[m]} ${y}${infeasible ? `, ${t('calendar.notAvailable', 'not available')}` : ''}`}
                       onClick={() => pick(iso)}

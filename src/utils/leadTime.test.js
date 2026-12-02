@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { earliestCheckInISO, notBeforeEarliest, departsTooSoon, brusselsDateISO, lastDepartureISO } from './leadTime';
+import { earliestCheckInISO, notBeforeEarliest, departsTooSoon, brusselsDateISO, lastDepartureISO, lastDateFor } from './leadTime';
 
 // Nothing may depart or check in within 24 hours: a same-day booking cannot reach the
 // supplier, come back confirmed and reach the traveller as documents in time.
@@ -56,5 +56,18 @@ describe('the 12-month search horizon', () => {
     // 23:30 UTC on 31 Dec is already 1 Jan in Brussels.
     expect(lastDepartureISO(at('2026-12-31T23:30:00Z'))).toBe('2027-12-31');
     expect(lastDepartureISO(at('2027-03-01T12:00:00+01:00'))).toBe('2028-02-29');
+  });
+});
+
+describe('the last date each calendar offers (Levent, 2 Dec 2026)', () => {
+  const now = at('2026-12-02T16:00:00+01:00');
+  it('Flight + Hotel: the 12-month package horizon', () => {
+    expect(lastDateFor('package', now)).toBe('2027-12-01');
+  });
+  it('Flight only: 16 months', () => {
+    expect(lastDateFor('flight', now)).toBe('2028-04-01');
+  });
+  it('Hotel only: 16 months, like Flight only', () => {
+    expect(lastDateFor('hotel', now)).toBe('2028-04-01');
   });
 });

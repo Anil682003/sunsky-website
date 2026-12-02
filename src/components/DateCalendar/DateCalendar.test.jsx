@@ -318,3 +318,25 @@ describe('homepage: a chosen date without flights counts as no date (Levent, 1 D
     expect(screen.getByText('maart 2027')).toBeInTheDocument();
   });
 });
+
+describe('no dates outside our range (Levent, 2 Dec 2026)', () => {
+  it('days after max are disabled and the calendar does not page past its month', async () => {
+    render(<DateCalendar value="2028-03-27" onChange={() => {}} min="2026-12-03" max="2028-04-01" months={2} />);
+    // Opens on the chosen month; the last bookable month is next to it.
+    expect(screen.getByText('maart 2028')).toBeInTheDocument();
+    expect(dayIn('april 2028', 1)).not.toBeDisabled();
+    expect(dayIn('april 2028', 2)).toBeDisabled();
+    for (const b of screen.getAllByRole('button', { name: /Volgende maand|Next month/ })) expect(b).toBeDisabled();
+  });
+
+  it('a remembered date past max opens on the last bookable month, not on Oct 2029', () => {
+    render(<DateCalendar value="2029-10-15" onChange={() => {}} min="2026-12-03" max="2028-04-01" months={2} />);
+    expect(screen.queryByText('oktober 2029')).not.toBeInTheDocument();
+    expect(screen.getByText('april 2028')).toBeInTheDocument();
+  });
+
+  it('without max nothing changes', () => {
+    render(<DateCalendar value="2029-10-15" onChange={() => {}} min="2026-12-03" />);
+    expect(screen.getByText('oktober 2029')).toBeInTheDocument();
+  });
+});
