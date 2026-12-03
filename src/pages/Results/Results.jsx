@@ -1660,8 +1660,10 @@ export default function Results() {
         setPriceScope({
           destinations: dests,
           // A specific hotel (typeahead) pins the result to just that hotel. Otherwise restrict
-          // the cache to the resolved hotelCodes only when a content facet is active.
-          hotelCodes: urlHotelCode ? [urlHotelCode] : (needCodes ? (r.hotelCodes || []) : null),
+          // the cache to the resolved hotelCodes when a content facet is active, or when the
+          // admin says this search must be priced by hotel (restrictToHotelCodes: Cyprus and
+          // Noord-Cyprus, where three North Cyprus hotels are filed under Cyprus; admin geoMoves.js).
+          hotelCodes: urlHotelCode ? [urlHotelCode] : ((needCodes || r.restrictToHotelCodes) ? (r.hotelCodes || []) : null),
           // Every search prices both sources. The empty search was external-only while a combined
           // search ran its slow half live; both are answered from the snapshots now.
           source: 'combined',
@@ -2053,7 +2055,7 @@ export default function Results() {
         excludeAdultsOnly: sel.excludeAdultsOnly,
       };
       const r = await fetchFacets(searchScope, content, { codes: needCodes2, attrs: false, counts: false, signal: ctrl.signal });
-      const hotelCodes = urlHotelCode ? [urlHotelCode] : (needCodes2 ? (r.hotelCodes || []) : null);
+      const hotelCodes = urlHotelCode ? [urlHotelCode] : ((needCodes2 || r.restrictToHotelCodes) ? (r.hotelCodes || []) : null);
       const dests = (r.matchedDestinations && r.matchedDestinations.length) ? r.matchedDestinations : scope.destinations;
       let codes = [];
       if (applied.transport === 'package') {

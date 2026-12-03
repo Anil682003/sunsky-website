@@ -30,6 +30,8 @@ const NO_FACETS = {
   accommodation: [], kids: [], beachDistance: [], centreDistance: [], review: [],
 };
 let facetLists = NO_FACETS;
+// Extra fields the admin adds to a facets answer (restrictToHotelCodes + hotelCodes for Noord-Cyprus).
+let facetExtra = () => ({});
 // What a country-wide scope resolves to. Deliberately wider than any one airport serves,
 // so narrowing by arrival airport has something to remove.
 const COUNTRY_DESTINATIONS = ['AYT', 'DLM', 'FET', 'BJV'];
@@ -58,6 +60,7 @@ vi.mock('../../api/filters', () => ({
       included: { hotelCodes: Boolean(opts.codes), attributes: Boolean(opts.codes && opts.attrs) },
       ...(opts.codes ? { hotelCodes: [] } : {}),
       facets: facetLists,
+      ...facetExtra(scope, opts),
     });
   }),
   fetchCountries: vi.fn(() => Promise.resolve([{ code: 'TR', name: 'Turkey' }])),
@@ -209,6 +212,7 @@ beforeEach(() => {
   destinationsResponse = () => Promise.resolve({ ok: true, json: () => Promise.resolve({ count: ALL_DESTINATIONS.length, destinations: ALL_DESTINATIONS.map((code) => ({ code })) }) });
   facetCalls.length = 0;
   facetLists = NO_FACETS;
+  facetExtra = () => ({});
   latency = () => 0;
   internalSource = () => false;
   globalThis.fetch = vi.fn((url, opts) => {
@@ -1175,6 +1179,23 @@ describe('content-facet payload opt-ins', () => {
     await settled();
     expect(lastFacetCall().opts.codes).toBe(true);
     expect(lastFacetCall().scope.zones).toEqual(['AYT:15']);
+  });
+
+  // Noord-Cyprus (s33): three of its hotels are filed by Hotelbeds under Cyprus (PA). The admin
+  // then answers restrictToHotelCodes with the exact list, and the cache must price just those,
+  // even though no content facet is ticked (else it would price the whole of PA).
+  it('prices only the admin hotel list when it says restrictToHotelCodes', async () => {
+    facetExtra = () => ({ restrictToHotelCodes: true, hotelCodes: ['1113568', '1105823', '777'], matchedDestinations: ['NC', 'PA'] });
+    renderResults('?destinations=NC&destinationLabel=Noord-Cyprus&checkIn=2026-08-15&checkOut=2026-08-18&adults=2&children=0&rooms=1');
+    await settled();
+    expect(lastFacetCall().opts.codes).toBe(false);
+    await waitFor(() => expect(lastCall().get('hotelCodes')).toBe('1113568,1105823,777'));
+  });
+
+  it('leaves the cache unrestricted on a plain search without restrictToHotelCodes', async () => {
+    renderResults();
+    await settled();
+    expect(lastCall().get('hotelCodes')).toBeNull();
   });
 
   it('asks for attributes only when a distance sort is chosen', async () => {
