@@ -3844,8 +3844,6 @@ export default function HotelDetail() {
     });
   };
 
-  // Set by a live check started without an airport named by the traveller (see probeAlternatives).
-  const autoAirportRef = useRef(false);
   const fetchFlights = (checkin, checkout, fromOverride = null) => {
     if (!destination) { invalidateFlights(); setLiveFlights(null); return; }
     // `fromOverride` exists because `origin` is read from this render's closure — the
@@ -3910,7 +3908,7 @@ export default function HotelDetail() {
           return;
         }
         setLiveFlights({ av, flights: [], from, checkin, checkout, probing: true, alternatives: null, unprobed: [], noStayMatch, ...pkgInfo });
-        probeAlternatives(from, checkin, checkout, seq, { noFlightHere: true });
+        probeAlternatives(from, checkin, checkout, seq);
         return;
       }
       // Found flights — and the traveller still deserves to know what the airport an hour up
@@ -3944,18 +3942,11 @@ export default function HotelDetail() {
     });
   };
 
-
-  // Airports the traveller ticked on Results, if any: an automatic airport is one of THESE.
-  const tickedAllows = (code) => {
-    const ticked = String(qp('origins') || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
-    return !ticked.length || ticked.includes(String(code).toUpperCase());
-  };
-
   // ── the smart fallback: price the other eligible airports in parallel ──
   // Bounded (the airports with a package to this hotel, or the popular ones), allSettled so one
   // dead airport can't sink the rest, seq-guarded so
   // a probe for abandoned dates can never paint, and cached so applying a result is free.
-  const probeAlternatives = (from, checkin, checkout, seq, { noFlightHere = false } = {}) => {
+  const probeAlternatives = (from, checkin, checkout, seq) => {
     // The live registry, read at the moment of probing: once the dashboard's master list has
     // loaded, an airport the team deactivated is not asked about at all.
     // Every active airport with a package to this hotel when that is known (usePackageAirports):
@@ -4008,34 +3999,15 @@ export default function HotelDetail() {
       const unprobed = getDepartureAirports().map((a) => a.code).filter((c) => !ruledOut.has(c));
       // Lands on the result set it was started for, whether that set was empty or full — the
       // `from` and seq checks are what stop a probe for abandoned dates from painting.
-      // No airport named by the traveller: "No preference" means any airport that flies, so the
-      // cheapest one that does is taken at once instead of a "no flight" dead end.
-      // Airports the traveller ticked on Results (if any) still bound the choice: the cheapest
-      // of THOSE, never one they excluded.
-      const autoPick = alternatives.find((a) => tickedAllows(a.code));
-      // When THIS airport has no flight for the stay: with no airport named, the cheapest airport
-      // that has one is what the traveller gets. (Another airport that is merely cheaper is
-      // decided once the room is in, on the complete package price: see the effect after
-      // `altPackageDiff`.)
-      if (autoAirportRef.current && noFlightHere && autoPick) {
-        autoAirportRef.current = false;
-        setOvr((p) => ({ ...p, origin: autoPick.code }));
-        fetchFlights(checkin, checkout, autoPick.code);
-        return;
-      }
+      // The airport is never changed here, not even when this one has no flight for the stay
+      // (Levent, 3 Dec 2026: "Change the airport only when the customer selects that
+      // alternative."). The other airports are listed, cheapest first, for the traveller to pick.
       setLiveFlights((prev) => (
         prev && prev.from === from && seq === flightSeqRef.current
           ? { ...prev, probing: false, alternatives, unprobed, probeUnknown: unknown }
           : prev
       ));
     });
-  };
-
-  // The page's own airport choice ("No preference"): the airport shown follows, and its flights
-  // are searched. Not `originPicked`: the traveller named nothing, so the strip still compares all.
-  const adoptAirport = (code, checkin, checkout) => {
-    setOvr((p) => ({ ...p, origin: code }));
-    fetchFlights(checkin, checkout, code);
   };
 
   // One click on a priced alternative: adopt that airport and show its flights. The raw
@@ -4244,12 +4216,9 @@ export default function HotelDetail() {
         : holdCardAirport ? cardFrom
           : (ownPkg?.from || pickedEntry?.from || matrixByDate[checkin]?.from || null);
       if (dayFrom && dayFrom !== origin) setOvr((p) => ({ ...p, origin: dayFrom }));
-      // No airport named by the traveller: whatever airport this day started from (its package's
-      // own included), if it has no flight live, the cheapest airport that does is taken. Levent,
-      // 5 Nov 2026: Best Nobel 23 Nov, package from CRL, CRL had no flight live and the page
-      // stopped at "no flights from Charleroi" while DUS flew at €112.
-      // Never for a card's airport (Levent, 26 Nov 2026): cheaper or flying, the others are offered.
-      autoAirportRef.current = !ovr.originPicked && !holdCardAirport;
+      // The live check asks the airport this day's offer shows, and keeps it: a cheaper airport,
+      // or one that flies when this one no longer does, is listed below for the traveller to pick
+      // (Levent, 3 Dec 2026; replaces the 5 Nov automatic switch).
       fetchFlights(checkin, checkout, dayFrom);
     }
   };
@@ -4581,33 +4550,6 @@ export default function HotelDetail() {
     const heldFare = Number(liveFlights?.flights?.[selectedFlight]?.totalPrice ?? cheapestFare);
     return { complete: false, diff: heldFare > 0 ? roundSelling(alt.total) - roundSelling(heldFare) : null };
   };
-
-  // "No preference" after the live check (Levent, 3 Dec 2026, rule 1; Frontend Logic Master §5):
-  // the eligible airport with the lowest complete package price payable to SUNSKY. Every airport
-  // is compared on the same hotel stay, room, board and travellers, with only flights that make
-  // that stay, so the comparison waits for the room. A cheaper complete package elsewhere is
-  // taken once; the others stay listed underneath, cheapest first, with their difference. An
-  // airport the traveller named, a flight they picked, or a results card's airport (Levent,
-  // 26 Nov 2026) is never replaced: `autoAirportRef` is only set for a check with none of those.
-  useEffect(() => {
-    if (!autoAirportRef.current || transport !== 'package') return;
-    if (!liveFlights || liveFlights.probing || !liveFlights.alternatives) return;
-    if (pick) { autoAirportRef.current = false; return; }
-    // Nothing to compare until this airport's complete package is priced.
-    if (!liveFlight || liveTotal == null) return;
-    let best = null;
-    for (const alt of shownAlternatives) {
-      if (!tickedAllows(alt.code)) continue;
-      const d = altPackageDiff(alt);
-      if (!d.complete || !(d.diff < 0)) continue;
-      if (!best || d.diff < best.diff) best = { code: alt.code, diff: d.diff };
-    }
-    autoAirportRef.current = false;
-    if (best) adoptAirport(best.code, liveFlights.checkin, liveFlights.checkout);
-  // Decided when the probe's answer or the package total moves; everything else it reads is
-  // derived from those in this same render.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [liveFlights, liveTotal, pick, transport]);
 
   // The page's ONE headline flight card, for whichever flight the page is holding. The banner
   // says whose choice it is: the page's own default says it was picked automatically, and only

@@ -715,13 +715,18 @@ describe('the results card\'s airport is kept for the live check (Levent, 26 Nov
     expect(document.body.textContent).toMatch(/Live tarieven vanaf .*Frankfurt|vanaf Frankfurt/i);
   });
 
-  it('without a card (no package in the link), a cheaper airport for the same dates is still taken (24 Nov 2026)', async () => {
+  // Levent, 3 Dec 2026: the live check keeps the airport the dated offer shows; a cheaper one is
+  // listed below and the airport changes only when the customer picks it.
+  it('without a card (no package in the link), a cheaper airport is offered, never taken by itself', async () => {
     withAms();
     const user = userEvent.setup();
     const { container } = renderPage('');
     await runCheck(user);
-    await waitFor(() => expect(total(container)).toBe('€\u00A01.200,00'));   // 500 + 700
-    expect(flightSearches().some(([, b]) => b.from === 'AMS')).toBe(true);
+    await waitFor(() => expect(amsChip(container)).toBeTruthy());
+    await new Promise((r) => setTimeout(r, 150));
+    expect(total(container)).toBe('€ 1.500,00');   // 500 + FRA's 1000, still
+    await user.click(amsChip(container));
+    await waitFor(() => expect(total(container)).toBe('€ 1.200,00'));   // 500 + 700
   });
 
   // Levent, 3 Dec 2026, rule 1: with "No preference", the eligible airport with the lowest
@@ -739,14 +744,19 @@ describe('the results card\'s airport is kept for the live check (Levent, 26 Nov
       : base(url, body)));
   };
 
-  it('No preference: an airport that is not one of the popular ones is compared too, and taken when cheaper', async () => {
+  it('No preference: an airport that is not one of the popular ones is compared too, and offered when cheaper', async () => {
     // Liège is not a popular airport; it has a package to this hotel, so it is eligible.
     withAirport('LGG', fare(700, { ...PKG_OUT, from: 'LGG' }, { ...PKG_BACK, to: 'LGG' }, 'k-lgg'));
+    const lggChip = (c) => [...c.querySelectorAll('.alt-chip')].find((b) => /LGG/.test(b.textContent));
     const user = userEvent.setup();
     const { container } = renderPage('');
     await runCheck(user);
-    await waitFor(() => expect(total(container)).toBe('€ 1.200,00'));   // 500 + 700
+    await waitFor(() => expect(lggChip(container)).toBeTruthy());
     expect(flightSearches().some(([, b]) => b.from === 'LGG')).toBe(true);
+    await new Promise((r) => setTimeout(r, 150));
+    expect(total(container)).toBe('€ 1.500,00');   // FRA kept
+    await user.click(lggChip(container));
+    await waitFor(() => expect(total(container)).toBe('€ 1.200,00'));   // 500 + 700
   });
 
   it('No preference: a cheaper airport whose flight lands the day before the check-in is not eligible', async () => {
