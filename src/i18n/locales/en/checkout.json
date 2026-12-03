@@ -88,6 +88,7 @@
     "supplierUnreachable": "We could not reach the supplier.",
     "repriceFailed": "We could not re-check the price just now.",
     "recheckingPrice": "We are re-checking your price — one moment.",
+    "stayMismatch": "The flight times do not match the hotel dates of this trip. Go back to the hotel page and choose your trip again.",
     "reviewUpdatedPrice": "Please review the updated price for your booking before paying.",
     "bookingNotCreated": "Booking could not be created",
     "paymentNotCompleted": "Payment was not completed",

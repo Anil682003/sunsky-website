@@ -5,6 +5,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { Provider } from 'react-redux';
 import { configureStore, createSlice } from '@reduxjs/toolkit';
 import HotelDetail from './HotelDetail';
+import { onAskedDates } from './flightTestDates';
 
 // WHAT THE TRAVELLER CHOSE STAYS CHOSEN, AND WHAT NOBODY PRICED IS NEVER BOOKABLE.
 //
@@ -101,7 +102,8 @@ beforeEach(() => {
   post.mockImplementation((url, body) => {
     const u = String(url);
     if (u.includes('hotel-availability')) return hotelReply(body);
-    if (u.includes('flight-availability')) return flightReply(body);
+    // On the dates asked: the page offers only flights that make the stay it prices.
+    if (u.includes('flight-availability')) return Promise.resolve(flightReply(body)).then((r) => onAskedDates(r, CHECK_IN, body));
     return Promise.resolve({ data: {} });
   });
   get.mockImplementation((url) => (String(url).includes('departure-airports')

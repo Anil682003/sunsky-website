@@ -15,7 +15,8 @@ import { rememberBookingToken } from '../../services/bookingAccess';
 import { ENDPOINTS } from '../../api/endpoints';
 import { ageAtCheckIn } from '../../utils/childDob';
 import { cancellationState, parseRateKey, boardInfo } from '../../utils/rateDetails';
-import { DEFAULT_PRICING, priceInsurance, priceBasisLabel, insuredDays, computeDeposit, depositKind, tripStartDate } from '../../utils/checkoutPricing';
+import { splitBookedLegs, stayOfFlight } from '../../utils/packageHandoff';
+import { DEFAULT_PRICING, priceInsurance, priceBasisLabel, insuredDays, insuredTripDays, computeDeposit, depositKind, tripStartDate } from '../../utils/checkoutPricing';
 import { useCheckoutConfig } from '../../api';
 import { countryName } from '../../utils/countryName';
 import i18n from '../../i18n';
@@ -1226,6 +1227,22 @@ function CheckoutContent({ stripe, elements }) {
   // or when the corrected party has no holiday to book.
   const repriceBlocks = !!reprice && ['checking', 'changed', 'unavailable', 'error'].includes(reprice.status);
 
+  // The flight's own times against the hotel dates being booked, checked again here (Levent,
+  // 3 Dec 2026: "Revalidate the selected flight and hotel dates in checkout"; Frontend Logic
+  // Master §2): check-in is the outbound's local landing date, check-out the return's local
+  // departure date, the day before when it leaves before 04:00. A flight whose times make another
+  // stay is not booked with these hotel dates. Only a proven difference stops the booking: legs
+  // whose dates cannot be read are left to the supplier checks, as before.
+  const stayMismatch = (() => {
+    const f = booking.api?.flight;
+    const h = booking.api?.hotel;
+    if (!f || !h?.checkin || !h?.checkout) return false;
+    const split = splitBookedLegs(f);
+    const s = split ? stayOfFlight(split) : null;
+    return !!s && (s.checkin !== h.checkin || s.checkout !== h.checkout);
+  })();
+  const stayMismatchMsg = t('checkout:errors.stayMismatch', 'The flight times do not match the hotel dates of this trip. Go back to the hotel page and choose your trip again.');
+
   // Refundability of the rate CURRENTLY quoted — after an accepted re-price that is the new
   // room's, not the one the traveller arrived with.
   const nonRefundable = isNonRefundableStay(booking.api?.hotel && {
@@ -1760,6 +1777,10 @@ function CheckoutContent({ stripe, elements }) {
   // holiday than the one chosen (Levent, 3 Dec 2026). Without a flight the stay is the trip.
   const trip = booking.trip?.from && booking.trip?.to && Number(booking.trip?.days) > 0 ? booking.trip : null;
   const travelDays = trip ? Number(trip.days) : Number(booking.nights) > 0 ? Number(booking.nights) + 1 : null;
+  // The days a duration-based insurance premium counts (Levent, 3 Dec 2026): the whole trip in
+  // calendar days, from the day the flight leaves to the day it lands back home, both included;
+  // without a flight, the stay (check-in to check-out inclusive). The server counts the same.
+  const insuranceDays = insuredTripDays({ legs: booking.api?.flight?.legs, nights: booking.nights });
   const hotelPeriod = (() => {
     const a = dmy(srch.checkin || booking.api?.hotel?.checkin);
     const b = dmy(srch.checkout || booking.api?.hotel?.checkout);
@@ -1878,9 +1899,9 @@ function CheckoutContent({ stripe, elements }) {
   // Each policy is one paid line (after its traveller count): up to a whole euro when the
   // whole-euro rules are on, as the server charges it.
   const cancelAmount = (cancelIns && cancelOption)
-    ? extraLine(priceInsurance(cancelOption, { pax, nights: booking.nights, baseSubtotal: insuranceBase })) : 0;
+    ? extraLine(priceInsurance(cancelOption, { pax, nights: insuranceDays, baseSubtotal: insuranceBase })) : 0;
   const travelAmount = (travelCount && travelOption)
-    ? extraLine(priceInsurance(travelOption, { pax: travelCount, nights: booking.nights, baseSubtotal: insuranceBase })) : 0;
+    ? extraLine(priceInsurance(travelOption, { pax: travelCount, nights: insuranceDays, baseSubtotal: insuranceBase })) : 0;
   const insAmount = cancelAmount + travelAmount;
 
   /* ── Garantie en voorwaarden (checkout T&C spec V1.3) ──
@@ -2352,6 +2373,7 @@ function CheckoutContent({ stripe, elements }) {
 
   /* Booking flow: create → Stripe PaymentIntent → confirm card → record payment → supplier confirm. */
   const pay = async () => {
+    if (stayMismatch) { setErrors({ submit: stayMismatchMsg }); return; }
     // "During this check, the customer must not be able to complete the booking/payment."
     // Belt and braces: the button is already disabled, this is the path a stray Enter takes.
     if (repriceBlocks) {
@@ -2822,7 +2844,7 @@ function CheckoutContent({ stripe, elements }) {
   // One rule for every way forward (button, mobile bar): an outstanding re-check, an
   // unaccepted new price or an unavailable party stops the traveller here, at the panel that
   // explains why, rather than at the payment sheet.
-  const ctaBlocked = paying || repriceBlocks || (step === STEP.PAYMENT && !agree);
+  const ctaBlocked = paying || repriceBlocks || stayMismatch || (step === STEP.PAYMENT && !agree);
 
   // "Belangrijke informatie van het hotel" (V1.1 + V1.2, 27 Nov 2026): this rate's local charges,
   // the hotel's transfer notice and deposit. Shown only when the admin has switched the box on.
@@ -3200,6 +3222,9 @@ function CheckoutContent({ stripe, elements }) {
           {/* ═══ LEFT — STEP PANES ═══ */}
           <div className="ck-col" ref={paneRef}>
             <div key={step} className={`ck-pane ${dir === 1 ? 'ck-fwd' : 'ck-back'}`}>
+              {stayMismatch && (
+                <div className="ck-submit-err" role="alert">{ICON.ban} {stayMismatchMsg}</div>
+              )}
 
               {/* ──────── STEP 1 : INFO ──────── */}
               {step === STEP.INFO && (
@@ -3950,7 +3975,7 @@ function CheckoutContent({ stripe, elements }) {
                       </span>
                       <span className="ck-tr-price">
                         <small>{t('checkout:transfer.total', 'total')}</small>
-                        {money(extraLine(priceInsurance(cancelOption, { pax, nights: booking.nights, baseSubtotal: insuranceBase })))}
+                        {money(extraLine(priceInsurance(cancelOption, { pax, nights: insuranceDays, baseSubtotal: insuranceBase })))}
                       </span>
                     </button>
                     <button type="button" className={`ck-tr${cancelIns === false ? ' act' : ''}`}
@@ -4008,7 +4033,7 @@ function CheckoutContent({ stripe, elements }) {
                         {/* The days the cover is CHARGED for, not the hotel nights. A one-way
                             flight has no nights, and "0 reisdagen" beside a EUR 4 total read
                             as a bug even though the price was right. */}
-                        <span className="ck-kind-chip">{ICON.cal} {t('checkout:duration.travelDays', { count: insuredDays(booking.nights), defaultValue_one: '{{count}} travel day', defaultValue_other: '{{count}} travel days' })}</span>
+                        <span className="ck-kind-chip">{ICON.cal} {t('checkout:duration.travelDays', { count: insuredDays(insuranceDays), defaultValue_one: '{{count}} travel day', defaultValue_other: '{{count}} travel days' })}</span>
                         <span className="ck-kind-chip">{ICON.shieldCheck} {priceBasisLabel(travelOption, ccy)}</span>
                       </span>
                       <span className="ck-kind-note">{t('checkout:insurance.eachTravellerDifferentChoice', 'Each traveller can make a different choice.')}</span>
@@ -4016,7 +4041,7 @@ function CheckoutContent({ stripe, elements }) {
                   </div>
 
                   {travellers.map((trav, i) => {
-                    const each = priceInsurance(travelOption, { pax: 1, nights: booking.nights, baseSubtotal: insuranceBase });
+                    const each = priceInsurance(travelOption, { pax: 1, nights: insuranceDays, baseSubtotal: insuranceBase });
                     return (
                       <div className="ck-bagtrav" key={i}>
                         <div className="ck-bagtrav-head">
@@ -4031,7 +4056,7 @@ function CheckoutContent({ stripe, elements }) {
                             <span className="ck-tr-radio">{travelIns[i] === true && <i />}</span>
                             <span className="ck-tr-main">
                               <span className="ck-tr-name hd">{travelOption.label}</span>
-                              <span className="ck-tr-sub">{priceBasisLabel(travelOption, ccy)} × {t('checkout:duration.days', { count: insuredDays(booking.nights), defaultValue_one: '{{count}} day', defaultValue_other: '{{count}} days' })}</span>
+                              <span className="ck-tr-sub">{priceBasisLabel(travelOption, ccy)} × {t('checkout:duration.days', { count: insuredDays(insuranceDays), defaultValue_one: '{{count}} day', defaultValue_other: '{{count}} days' })}</span>
                               {travelOption.provider && <span className="ck-ins-by">{t('checkout:insurance.providedBy', { provider: travelOption.provider, defaultValue: 'Provided by {{provider}}' })}</span>}
                             </span>
                             <span className="ck-tr-price"><small>{t('checkout:transfer.total', 'total')}</small>{money(each)}</span>

@@ -367,9 +367,10 @@ describe('the two insurance decisions', () => {
     await user.click(travellerBlocks[0].querySelectorAll('.ck-tr')[0]);   // yes
     await user.click(travellerBlocks[1].querySelectorAll('.ck-tr')[1]);   // no
 
-    // €4 per traveller per day × 7 days × ONE traveller.
+    // €4 per traveller per day × 8 days × ONE traveller: the trip in calendar days, 7 to 14
+    // September with both days counted (Levent, 3 Dec 2026), not the 7 hotel nights.
     await waitFor(() => expect(sumRow('travel insurance')).toBeTruthy());
-    expect(sumRow('travel insurance')).toHaveTextContent('€ 28,00');
+    expect(sumRow('travel insurance')).toHaveTextContent('€ 32,00');
 
     // "Controleer je boeking" sits between the extras and the payment sheet, so the
     // way out of the extras leads there first.
@@ -386,7 +387,7 @@ describe('the two insurance decisions', () => {
     // One line per policy, each with the count it was sold for — the server re-prices from it.
     const travelLine = body.insurances.find((i) => i.type === 'travel');
     const cancelLine = body.insurances.find((i) => i.type === 'cancel');
-    expect(travelLine).toMatchObject({ pax: 1, price: 28 });
+    expect(travelLine).toMatchObject({ pax: 1, price: 32 });
     expect(cancelLine).toMatchObject({ pax: 2 });
     expect(cancelLine.price).toBeGreaterThan(0);
   });

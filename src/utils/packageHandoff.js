@@ -290,3 +290,41 @@ export function stayFlights(flights, checkin, checkout) {
   const fit = stayFitIndexes(flights, checkin, checkout);
   return fit ? flights.filter((_, i) => fit.has(i)) : (flights || []);
 }
+
+/**
+ * PURE. Whether a flight's own times make exactly this hotel stay (Levent, 3 Dec 2026: "For a
+ * fixed hotel stay, offer only flight combinations that match both hotel dates"). A flight whose
+ * landing or return date cannot be read is not shown to match. The times are the airports' own
+ * local times as the supplier sends them, so a long-haul flight that lands two calendar days later,
+ * or one that crosses the date line, is read on the date it really lands.
+ */
+export function flightMatchesStay(f, checkin, checkout) {
+  const s = stayOfFlight(f);
+  return !!s && !!checkin && !!checkout && s.checkin === checkin && s.checkout === checkout;
+}
+
+/**
+ * PURE. Only the flights that match this hotel stay (flightMatchesStay). Without a stay to match
+ * (no check-in or check-out) the list is returned as it is.
+ */
+export function matchStayFlights(flights, checkin, checkout) {
+  const list = Array.isArray(flights) ? flights : [];
+  if (!checkin || !checkout) return list;
+  return list.filter((f) => flightMatchesStay(f, checkin, checkout));
+}
+
+/**
+ * PURE. The flight construction of the checkout's booking (`api.flight`: one flat `legs` list,
+ * out then back) split back into the page's shape. `outCount` (the number of legs out, sent by
+ * the hotel page) decides; without it, the way out ends with the first leg that lands at `to`
+ * (the destination airport). Null when the legs cannot be split.
+ */
+export function splitBookedLegs(flight) {
+  const legs = Array.isArray(flight?.legs) ? flight.legs : [];
+  const n = Number(flight?.outCount);
+  if (Number.isInteger(n) && n > 0 && n < legs.length) return { outLegs: legs.slice(0, n), retLegs: legs.slice(n) };
+  const to = up(flight?.to);
+  const end = to ? legs.findIndex((l) => up(l?.to) === to) : -1;
+  if (end < 0 || end === legs.length - 1) return null;
+  return { outLegs: legs.slice(0, end + 1), retLegs: legs.slice(end + 1) };
+}

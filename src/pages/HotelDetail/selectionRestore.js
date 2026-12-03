@@ -17,7 +17,9 @@
 // has changed something on the page opens what the address bar says, not the old selection.
 
 const KEY = 'hdRestore';
-const VERSION = 1;
+// 2 (3 Dec 2026): flight lists hold only flights matching the hotel stay; a version-1 record,
+// saved before that, is not restored (the page simply opens fresh).
+const VERSION = 2;
 /** Older than this, only the question (day, length, airport) is restored, not the live answers. */
 export const LIVE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 

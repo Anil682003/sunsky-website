@@ -88,6 +88,7 @@
     "supplierUnreachable": "We konden de leverancier niet bereiken.",
     "repriceFailed": "We konden de prijs nu niet opnieuw controleren.",
     "recheckingPrice": "We controleren je prijs opnieuw — een moment geduld.",
+    "stayMismatch": "De vluchttijden passen niet bij de hoteldata van deze reis. Ga terug naar de hotelpagina en kies je reis opnieuw.",
     "reviewUpdatedPrice": "Bekijk de bijgewerkte prijs voor je boeking voordat je betaalt.",
     "bookingNotCreated": "De boeking kon niet worden aangemaakt",
     "paymentNotCompleted": "De betaling is niet voltooid",

@@ -1,6 +1,8 @@
 // The stay a flight's own times give, and which flights fit a package's stay (Levent, 3 Dec 2026).
 import { describe, it, expect } from 'vitest';
-import { stayOfFlight, stayFitIndexes, stayFlights } from './packageHandoff';
+import {
+  stayOfFlight, stayFitIndexes, stayFlights, flightMatchesStay, matchStayFlights, splitBookedLegs,
+} from './packageHandoff';
 
 // Jasmine Palace, 5 Apr 2027 from CGN, 9 days: the package's own flight (VF via SAW, lands
 // 6 Apr 01:30; home 13 Apr 02:50) makes the stay 6 → 12 Apr.
@@ -57,5 +59,68 @@ describe('stayFitIndexes / stayFlights', () => {
     expect(stayFitIndexes([PC, VF], null, '2027-04-12')).toBe(null);
     expect(stayFlights([PC, VF], undefined, undefined)).toEqual([PC, VF]);
     expect(stayFlights(undefined, '2027-04-06', '2027-04-12')).toEqual([]);
+  });
+});
+
+// Levent, 3 Dec 2026: "For a fixed hotel stay, offer only flight combinations that match both
+// hotel dates", by the local dates and times at the destination airport (Frontend Logic Master §2).
+describe('flightMatchesStay / matchStayFlights: only flights that make exactly the hotel stay', () => {
+  it('the April example: the VF landing 6 Apr 01:30 matches check-in 6 Apr; the Pegasus landing 5 Apr does not', () => {
+    expect(flightMatchesStay(VF, '2027-04-06', '2027-04-12')).toBe(true);
+    expect(flightMatchesStay(PC, '2027-04-06', '2027-04-12')).toBe(false);
+    expect(matchStayFlights([PC, VF], '2027-04-06', '2027-04-12')).toEqual([VF]);
+    // The same Pegasus for a stay that does start on 5 Apr.
+    expect(matchStayFlights([PC, VF], '2027-04-05', '2027-04-12')).toEqual([PC]);
+  });
+
+  it('a return at 03:59 checks out the day before, at 04:00 the same day', () => {
+    const back = (t) => ({ ...PC, retLegs: [{ from: 'HRG', to: 'CGN', departure: `2027-04-13T${t}`, arrival: '2027-04-13T12:10' }] });
+    expect(flightMatchesStay(back('03:59'), '2027-04-05', '2027-04-12')).toBe(true);
+    expect(flightMatchesStay(back('03:59'), '2027-04-05', '2027-04-13')).toBe(false);
+    expect(flightMatchesStay(back('04:00'), '2027-04-05', '2027-04-13')).toBe(true);
+    expect(flightMatchesStay(back('04:00'), '2027-04-05', '2027-04-12')).toBe(false);
+  });
+
+  it('long haul over the date line: the local landing date two calendar days later is the check-in', () => {
+    // BRU 5 Apr 10:00 → SIN 6 Apr 06:00 → AKL 7 Apr 09:00 (local). Home AKL 20 Apr 03:30, the day
+    // before (19 Apr) is the check-out; it lands in Brussels on 20 Apr, the same calendar day.
+    const LH = {
+      totalPrice: 5200,
+      outLegs: [
+        { from: 'BRU', to: 'SIN', departure: '2027-04-05T10:00', arrival: '2027-04-06T06:00' },
+        { from: 'SIN', to: 'AKL', departure: '2027-04-06T08:30', arrival: '2027-04-07T09:00' },
+      ],
+      retLegs: [
+        { from: 'AKL', to: 'SIN', departure: '2027-04-20T03:30', arrival: '2027-04-20T10:30' },
+        { from: 'SIN', to: 'BRU', departure: '2027-04-20T12:00', arrival: '2027-04-20T19:00' },
+      ],
+    };
+    expect(stayOfFlight(LH)).toEqual({ checkin: '2027-04-07', checkout: '2027-04-19' });
+    expect(flightMatchesStay(LH, '2027-04-07', '2027-04-19')).toBe(true);
+    expect(flightMatchesStay(LH, '2027-04-06', '2027-04-19')).toBe(false);
+    expect(flightMatchesStay(LH, '2027-04-07', '2027-04-20')).toBe(false);
+  });
+
+  it('a flight whose dates cannot be read never matches; no stay to match keeps the list', () => {
+    expect(flightMatchesStay({ outLegs: [{ departure: '2027-04-05T01:50' }], retLegs: PC.retLegs }, '2027-04-05', '2027-04-12')).toBe(false);
+    expect(matchStayFlights([PC, VF], null, '2027-04-12')).toEqual([PC, VF]);
+    expect(matchStayFlights(undefined, '2027-04-06', '2027-04-12')).toEqual([]);
+  });
+});
+
+describe('splitBookedLegs: the checkout booking flight back into out / return', () => {
+  const legs = [...VF.outLegs, ...VF.retLegs];
+  it('by outCount from the hotel page', () => {
+    expect(splitBookedLegs({ legs, outCount: 2, to: 'HRG' })).toEqual({ outLegs: VF.outLegs, retLegs: VF.retLegs });
+    expect(stayOfFlight(splitBookedLegs({ legs, outCount: 2 }))).toEqual({ checkin: '2027-04-06', checkout: '2027-04-12' });
+  });
+  it('without outCount: the way out ends at the first leg landing at the destination airport', () => {
+    expect(splitBookedLegs({ legs, to: 'HRG' })).toEqual({ outLegs: VF.outLegs, retLegs: VF.retLegs });
+  });
+  it('nothing to split: null', () => {
+    expect(splitBookedLegs({ legs: VF.outLegs, to: 'HRG' })).toBe(null);
+    expect(splitBookedLegs({ legs, to: 'AYT' })).toBe(null);
+    expect(splitBookedLegs({ legs, outCount: 4 })).toBe(null);
+    expect(splitBookedLegs(null)).toBe(null);
   });
 });

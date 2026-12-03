@@ -22,6 +22,7 @@ import HotelDetail from './HotelDetail';
 //    €1,128. Two of them did not differ even in price. Nothing on the card told them apart,
 //    because nothing about them WAS different.
 
+import { onAskedDates } from './flightTestDates';
 const post = vi.fn();
 const showToast = vi.fn();
 vi.mock('../../services/axiosInstance', () => ({
@@ -70,6 +71,8 @@ const fare = (totalPrice, out, key) => ({
 });
 
 // Four fare classes on the 17:40 (what the screenshot showed), plus one real alternative.
+// The stay's first day the flights below were written for (see onAskedDates).
+let WRITTEN_FOR = CHECK_IN;
 let FLIGHTS = [
   fare(1112, OUT_1740, 'k-1112'),
   fare(1120, OUT_1740, 'k-1120a'),
@@ -81,13 +84,14 @@ let FLIGHTS = [
 beforeEach(() => {
   post.mockReset();
   showToast.mockReset();
-  post.mockImplementation((url) => {
+  post.mockImplementation((url, body) => {
     const u = String(url);
     if (u.includes('hotel-availability')) {
       return Promise.resolve({ data: { results: { hotelbeds: { rooms: RATES } } } });
     }
     if (u.includes('flight-availability')) {
-      return Promise.resolve({ data: { results: { airtuerk: { flights: FLIGHTS } } } });
+      // On the dates asked: the page offers only flights that make the stay it prices.
+      return Promise.resolve({ data: { results: { airtuerk: { flights: onAskedDates(FLIGHTS, WRITTEN_FOR, body) } } } });
     }
     return Promise.resolve({ data: {} });
   });
@@ -321,6 +325,9 @@ describe('a card says what switching to it costs, and offers the switch', () => 
 describe('an overnight arrival says which day it lands', () => {
   const ORIGINAL_FLIGHTS = FLIGHTS;
   beforeEach(() => {
+    // It lands at 01:50 on the stay's first day (iso(31)), having left the afternoon before: the
+    // only stay it is offered for (Levent, 3 Dec 2026). Home on the stay's last day.
+    WRITTEN_FOR = iso(31);
     FLIGHTS = [{
       totalPrice: 1121, currency: 'EUR', flightKeys: ['red-eye'],
       baggage: { checkedKg: 25, checkedPieces: 0, handKg: 0 },
@@ -328,10 +335,10 @@ describe('an overnight arrival says which day it lands', () => {
         { from: 'BRU', to: 'SAW', airline: 'TK', flightNumber: '1942', departure: `${CHECK_IN}T12:35:00`, arrival: `${CHECK_IN}T17:20:00`, duration: 285 },
         { from: 'SAW', to: 'ADB', airline: 'TK', flightNumber: '2318', departure: `${CHECK_IN}T23:40:00`, arrival: `${iso(31)}T01:50:00`, duration: 70 },
       ] },
-      inbound: { legs: [RET_1125] },
+      inbound: { legs: [{ ...RET_1125, departure: `${iso(38)}T11:25:00`, arrival: `${iso(38)}T14:05:00` }] },
     }];
   });
-  afterEach(() => { FLIGHTS = ORIGINAL_FLIGHTS; });
+  afterEach(() => { FLIGHTS = ORIGINAL_FLIGHTS; WRITTEN_FOR = CHECK_IN; });
 
   it('marks the arrival "+1 day"', async () => {
     const user = userEvent.setup();
@@ -347,6 +354,7 @@ describe('an overnight arrival says which day it lands', () => {
   });
 
   it('says nothing on a flight that lands the same day', async () => {
+    WRITTEN_FOR = CHECK_IN;
     FLIGHTS = [fare(1112, OUT_1740, 'same-day')];
     const user = userEvent.setup();
     const { container } = renderPage();

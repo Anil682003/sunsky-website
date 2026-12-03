@@ -5,6 +5,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { Provider } from 'react-redux';
 import { configureStore, createSlice } from '@reduxjs/toolkit';
 import HotelDetail from './HotelDetail';
+import { onAskedDates } from './flightTestDates';
 
 // ONE RULE, TESTED FROM EVERY SIDE: a failure is never shown as unavailability.
 //
@@ -69,13 +70,14 @@ const FLIGHT = {
 
 /** Answer the hotel search with `hotel` and the flight search with `flight`. */
 const serve = ({ hotel, flight = { data: {} } } = {}) => {
-  post.mockImplementation((url) => {
+  post.mockImplementation((url, body) => {
     const u = String(url);
     if (u.includes('hotel-availability')) {
       return typeof hotel === 'function' ? hotel() : Promise.resolve(hotel ?? { data: {} });
     }
     if (u.includes('flight-availability')) {
-      return typeof flight === 'function' ? flight() : Promise.resolve(flight);
+      // On the dates asked: the page offers only flights that make the stay it prices.
+      return (typeof flight === 'function' ? flight() : Promise.resolve(flight)).then((r) => onAskedDates(r, CHECK_IN, body));
     }
     return Promise.resolve({ data: {} });
   });

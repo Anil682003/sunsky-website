@@ -57,6 +57,35 @@ export const DEFAULT_PRICING = {
  */
 export const insuredDays = (nights) => Math.max(1, Number(nights) || 1);
 
+const isoDay = (v) => {
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(v ?? '').trim());
+  return m && !Number.isNaN(Date.parse(`${m[1]}T00:00:00Z`)) ? m[1] : null;
+};
+
+/**
+ * The days a duration-based insurance premium is charged for (Levent, 3 Dec 2026): the FULL trip
+ * in calendar days, the departure date and the date the traveller lands back home both counted.
+ * 5 → 13 April is 9 days; a return that lands home after midnight on the 14th makes it 10.
+ *
+ * With flights: the first leg's departure date to the last leg's arrival date, as the airports
+ * write them (local). Without flights (or with legs whose dates cannot be read): the stay, check-in
+ * to check-out inclusive, which is the hotel nights plus one (Frontend Logic Master ch. 1, stay
+ * days). The result is what `priceInsurance` takes as its day count (`nights`).
+ *
+ * MIRRORED on the server (priceValidation.service.js insuredTripDays): the two must agree or the
+ * booking is rejected for a price mismatch.
+ */
+export function insuredTripDays({ legs, nights } = {}) {
+  const list = Array.isArray(legs) ? legs.filter(Boolean) : [];
+  if (list.length) {
+    const start = isoDay(list[0].departure);
+    const end = isoDay(list[list.length - 1].arrival) || isoDay(list[list.length - 1].departure);
+    if (start && end && end >= start) return Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1;
+  }
+  const n = Number(nights);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) + 1 : 1;
+}
+
 export const priceInsurance = (option, { pax = 1, nights = 1, baseSubtotal = 0 } = {}) => {
   if (!option || option.enabled === false) return 0;
   const value = Number(option.value) || 0;
@@ -171,4 +200,4 @@ export const computeDeposit = (pricing, grandTotal, departureDate, opts = {}) =>
   };
 };
 
-export default { DEFAULT_PRICING, priceInsurance, priceBasisLabel, computeDeposit, depositKind, insuredDays };
+export default { DEFAULT_PRICING, priceInsurance, priceBasisLabel, computeDeposit, depositKind, insuredDays, insuredTripDays };

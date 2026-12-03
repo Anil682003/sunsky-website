@@ -75,7 +75,7 @@ import { roomDelta } from './roomDelta';
 import { readRestore, makeRestore, saveRestore, consumeRestore } from './selectionRestore';
 import {
   packageFromParams, packageApplies, flightQuestion, confirmBody, mergePackageFlight, PACKAGE_FLIGHT,
-  stayFitIndexes, stayFlights,
+  stayFitIndexes, matchStayFlights,
 } from '../../utils/packageHandoff';
 import { usePackageMatrix, sevenColumns } from './usePackageMatrix';
 import { usePackageAirports } from '../../hooks/usePackageAirports';
@@ -3879,7 +3879,14 @@ export default function HotelDetail() {
       const data = searched.status === 'fulfilled' ? searched.value : { results: { airtuerk: { flights: [] } } };
       console.log('[Detail] flight-availability response', data?.results);
       const merged = pkgHere ? mergePackageFlight(transformFlights(data, from), confFlights, pkgHere, flightSig, conf?.status ?? null) : null;
-      const flights = merged ? merged.flights : transformFlights(data, from);
+      const answered = merged ? merged.flights : transformFlights(data, from);
+      // Only flights whose own times make exactly this hotel stay (Levent, 3 Dec 2026: "For a
+      // fixed hotel stay, offer only flight combinations that match both hotel dates"; Frontend
+      // Logic Master §2). A flight landing a day before the check-in, or leaving home a night
+      // after the check-out, is not offered, neither as the default nor in the list.
+      const flights = matchStayFlights(answered, checkin, checkout);
+      // The supplier did fly these dates, only never on times that make this stay.
+      const noStayMatch = answered.length > 0 && !flights.length;
       const pkgInfo = merged ? { pkgSig: merged.pkgSig, pkgStatus: merged.status } : {};
       // Nothing is selected here any more. The default used to be written into the selection
       // on every answer, which silently replaced a flight the traveller had explicitly chosen
@@ -3892,7 +3899,9 @@ export default function HotelDetail() {
         // answer that carried no flight block at all (an outage that replied 200) and an answer
         // whose every fare arrived without a price. Only a supplier that really sent a list
         // with nothing bookable in it has told us "none". The rest we simply do not know.
-        const av = emptyFlightAnswer(data);
+        const av = noStayMatch
+          ? unavailable({ confirmedBy: ['airtuerk'], detail: 'no-flight-for-stay' })
+          : emptyFlightAnswer(data);
         // No alternative probe on a failure, for the same reason the catch block below skips
         // it: a supplier that is down is down for every airport. Both honest negatives DO get
         // the probe: the airport an hour up the motorway is exactly what comes next.
@@ -3900,7 +3909,7 @@ export default function HotelDetail() {
           setLiveFlights({ av, serverMsg: null, flights: [], from, checkin, checkout });
           return;
         }
-        setLiveFlights({ av, flights: [], from, checkin, checkout, probing: true, alternatives: null, unprobed: [], ...pkgInfo });
+        setLiveFlights({ av, flights: [], from, checkin, checkout, probing: true, alternatives: null, unprobed: [], noStayMatch, ...pkgInfo });
         probeAlternatives(from, checkin, checkout, seq, { noFlightHere: true });
         return;
       }
@@ -3918,8 +3927,8 @@ export default function HotelDetail() {
         flights, cheapest: data?.results?.cheapest || null, from,
         checkin, checkout, probing: true, alternatives: null, ...pkgInfo,
       });
-      // The flight this airport is held with: the cheapest that fits the stay when any does (autoIdx).
-      probeAlternatives(from, checkin, checkout, seq, { hereBest: pickPriorityFlight(stayFlights(flights, checkin, checkout))?.totalPrice ?? null });
+      // Every flight in the list makes the stay, so each airport is compared on the same one.
+      probeAlternatives(from, checkin, checkout, seq);
     }).catch((e) => {
       // NO alternative probe on error: a supplier that's down is down for every airport,
       // and multiplying a failing call by four would only hammer it. Retry is offered.
@@ -3936,15 +3945,25 @@ export default function HotelDetail() {
   };
 
 
-  // ── the smart fallback: price the popular alternatives in parallel ──
-  // Bounded (3-4 calls), allSettled so one dead airport can't sink the rest, seq-guarded so
+  // Airports the traveller ticked on Results, if any: an automatic airport is one of THESE.
+  const tickedAllows = (code) => {
+    const ticked = String(qp('origins') || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
+    return !ticked.length || ticked.includes(String(code).toUpperCase());
+  };
+
+  // ── the smart fallback: price the other eligible airports in parallel ──
+  // Bounded (the airports with a package to this hotel, or the popular ones), allSettled so one
+  // dead airport can't sink the rest, seq-guarded so
   // a probe for abandoned dates can never paint, and cached so applying a result is free.
-  const probeAlternatives = (from, checkin, checkout, seq, { noFlightHere = false, hereBest = null } = {}) => {
+  const probeAlternatives = (from, checkin, checkout, seq, { noFlightHere = false } = {}) => {
     // The live registry, read at the moment of probing: once the dashboard's master list has
     // loaded, an airport the team deactivated is not asked about at all.
-    // Only airports with a package to this hotel, when that is known (usePackageAirports).
+    // Every active airport with a package to this hotel when that is known (usePackageAirports):
+    // "No preference" compares the ELIGIBLE airports (Levent, 3 Dec 2026), not only the popular
+    // ones. Unknown: the popular ones, as before, so the probe stays bounded.
+    const known = pkgAirportsAround.origins;
     const candidates = getDepartureAirports()
-      .filter((a) => a.popular && a.code !== from && (!pkgAirportsAround.origins || pkgAirportsAround.origins.has(a.code)))
+      .filter((a) => a.code !== from && (known ? known.has(a.code) : a.popular))
       .map((a) => a.code);
     const pax = (Number(sAdults) || 2) + (Number(sChildren) || 0);
     Promise.allSettled(
@@ -3960,17 +3979,20 @@ export default function HotelDetail() {
       settled.forEach((s, i) => {
         if (s.status !== 'fulfilled') { unknown.push(candidates[i]); return; } // failed probe: unknown, stays offerable
         const { code, data } = s.value;
-        const flights = transformFlights(data, code);
+        const answered = transformFlights(data, code);
+        // Eligible flights only: the ones that make this same hotel stay (see fetchFlights).
+        const flights = matchStayFlights(answered, checkin, checkout);
         if (!flights.length) {
           // Only a supplier that really answered "none" rules an airport out. An outage that
           // replied 200, or fares with no price, used to be filed as "probed empty" here too.
-          if (emptyFlightAnswer(data).state === AVAILABILITY.UNAVAILABLE) ruledOut.add(code);
+          // Flights that never make this stay are a real answer too: not eligible for it.
+          if (answered.length || emptyFlightAnswer(data).state === AVAILABILITY.UNAVAILABLE) ruledOut.add(code);
           else unknown.push(code);
           return;
         }
         // The flight this airport would be held with (the same default as the airport searched),
         // so the difference shown is the difference the traveller gets on picking it.
-        const best = pickPriorityFlight(stayFlights(flights, checkin, checkout)) || flights[0];
+        const best = pickPriorityFlight(flights) || flights[0];
         alternatives.push({
           code,
           total: best.totalPrice,
@@ -3990,16 +4012,12 @@ export default function HotelDetail() {
       // cheapest one that does is taken at once instead of a "no flight" dead end.
       // Airports the traveller ticked on Results (if any) still bound the choice: the cheapest
       // of THOSE, never one they excluded.
-      const ticked = new Set(String(qp('origins') || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean));
-      const autoPick = alternatives.find((a) => !ticked.size || ticked.has(a.code));
-      // When THIS airport has no flight, or (Levent, 24 Nov 2026) another airport flies the same
-      // dates for less: with no airport named, the cheapest is what the traveller gets. The
-      // package card's airport was the cheapest when the night priced it; fares move during the
-      // day (Antalya 18 Apr 2027: the card's Cologne, Düsseldorf €35 p.p. cheaper live).
-      // Same dates, so the same hotel price: the cheapest flight is the cheapest package.
-      const hereFare = Number(hereBest);
-      const cheaperElsewhere = !!autoPick && Number.isFinite(hereFare) && autoPick.total < hereFare - 0.5;
-      if (autoAirportRef.current && (noFlightHere || cheaperElsewhere) && autoPick) {
+      const autoPick = alternatives.find((a) => tickedAllows(a.code));
+      // When THIS airport has no flight for the stay: with no airport named, the cheapest airport
+      // that has one is what the traveller gets. (Another airport that is merely cheaper is
+      // decided once the room is in, on the complete package price: see the effect after
+      // `altPackageDiff`.)
+      if (autoAirportRef.current && noFlightHere && autoPick) {
         autoAirportRef.current = false;
         setOvr((p) => ({ ...p, origin: autoPick.code }));
         fetchFlights(checkin, checkout, autoPick.code);
@@ -4011,6 +4029,13 @@ export default function HotelDetail() {
           : prev
       ));
     });
+  };
+
+  // The page's own airport choice ("No preference"): the airport shown follows, and its flights
+  // are searched. Not `originPicked`: the traveller named nothing, so the strip still compares all.
+  const adoptAirport = (code, checkin, checkout) => {
+    setOvr((p) => ({ ...p, origin: code }));
+    fetchFlights(checkin, checkout, code);
   };
 
   // One click on a priced alternative: adopt that airport and show its flights. The raw
@@ -4495,6 +4520,9 @@ export default function HotelDetail() {
                   // Brussels, so a booking flown from Eindhoven was recorded as ex-BRU.
                   from: liveFlights?.from || origin, to: fq.to, depdate: fq.depdate, retdate: fq.retdate,
                   price: liveFlight.totalPrice, currency: ccy, legs: allLegs,
+                  // How many of `legs` are the way out: the checkout re-checks the hotel dates
+                  // against the flight's own times with it (utils/packageHandoff splitBookedLegs).
+                  outCount: outLg.length,
                   cost: Number(liveFlight.netPrice ?? liveFlight.totalPrice) || null,
                   fareBreakdown: liveFlight.fareBreakdown || [],
                   // Opaque Airtuerk bookable keys — REQUIRED for live re-pricing
@@ -4537,6 +4565,49 @@ export default function HotelDetail() {
   // What the other-airport probe found, read against the CURRENT registry: the master list can
   // land after a probe has run, and an airport it has since switched off is not offered again.
   const shownAlternatives = (liveFlights?.alternatives || []).filter((a) => activeAirports.has(a.code));
+
+  // What another airport's package costs against the one on screen, for the whole party: the
+  // same room with that airport's flight, margin and rounding included, minus the total shown
+  // (Levent, 26 Nov 2026). `complete` is false while the room is not in: then the fares' own
+  // difference stands in, for the chip only.
+  const altPackageDiff = (alt) => {
+    const altTotal = packageTotalWith(alt.total);
+    if (altTotal != null && liveTotal != null) {
+      return {
+        complete: true,
+        diff: partyOn && ovTotal != null ? baseForParty(altTotal - ovPromoAmt, ovPax) - ovTotal : altTotal - liveTotal,
+      };
+    }
+    const heldFare = Number(liveFlights?.flights?.[selectedFlight]?.totalPrice ?? cheapestFare);
+    return { complete: false, diff: heldFare > 0 ? roundSelling(alt.total) - roundSelling(heldFare) : null };
+  };
+
+  // "No preference" after the live check (Levent, 3 Dec 2026, rule 1; Frontend Logic Master §5):
+  // the eligible airport with the lowest complete package price payable to SUNSKY. Every airport
+  // is compared on the same hotel stay, room, board and travellers, with only flights that make
+  // that stay, so the comparison waits for the room. A cheaper complete package elsewhere is
+  // taken once; the others stay listed underneath, cheapest first, with their difference. An
+  // airport the traveller named, a flight they picked, or a results card's airport (Levent,
+  // 26 Nov 2026) is never replaced: `autoAirportRef` is only set for a check with none of those.
+  useEffect(() => {
+    if (!autoAirportRef.current || transport !== 'package') return;
+    if (!liveFlights || liveFlights.probing || !liveFlights.alternatives) return;
+    if (pick) { autoAirportRef.current = false; return; }
+    // Nothing to compare until this airport's complete package is priced.
+    if (!liveFlight || liveTotal == null) return;
+    let best = null;
+    for (const alt of shownAlternatives) {
+      if (!tickedAllows(alt.code)) continue;
+      const d = altPackageDiff(alt);
+      if (!d.complete || !(d.diff < 0)) continue;
+      if (!best || d.diff < best.diff) best = { code: alt.code, diff: d.diff };
+    }
+    autoAirportRef.current = false;
+    if (best) adoptAirport(best.code, liveFlights.checkin, liveFlights.checkout);
+  // Decided when the probe's answer or the package total moves; everything else it reads is
+  // derived from those in this same render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveFlights, liveTotal, pick, transport]);
 
   // The page's ONE headline flight card, for whichever flight the page is holding. The banner
   // says whose choice it is: the page's own default says it was picked automatically, and only
@@ -5498,12 +5569,8 @@ export default function HotelDetail() {
                               // rounding included, minus the total shown. Before the room is in,
                               // the fares' difference stands in.
                               const altPax = Math.max(1, (Number(sAdults) || 2) + (Number(sChildren) || 0));
-                              const altTotal = packageTotalWith(alt.total);
-                              const heldFare = Number(liveFlights.flights[selectedFlight]?.totalPrice ?? cheapestFare);
                               // With the whole-euro rules on, as charged: each total rounded for the party.
-                              const diff = (altTotal != null && liveTotal != null)
-                                ? (partyOn && ovTotal != null ? baseForParty(altTotal - ovPromoAmt, ovPax) - ovTotal : altTotal - liveTotal)
-                                : heldFare > 0 ? roundSelling(alt.total) - roundSelling(heldFare) : null;
+                              const { diff } = altPackageDiff(alt);
                               const delta = diff == null ? null : Math.round((diff / altPax) * 100) / 100;
                               return (
                                 <button type="button" key={alt.code} className="alt-chip alt-chip-priced"
@@ -5541,6 +5608,9 @@ export default function HotelDetail() {
                           ? t('flights.faresWithoutPrice', { airport: airportName(liveFlights.from || origin), defaultValue: `Flights from ${airportName(liveFlights.from || origin)} came back without a price. Try the check again, or compare another airport.` })
                           : (holdCardAirport && (liveFlights.from || origin) === cardFrom)
                             ? t('flights.cardAirportGone', { airport: airportName(cardFrom), defaultValue: `The offer from ${airportName(cardFrom)} is no longer available for these dates. Choose another airport below.` })
+                            // Flights exist, only none with times that make this hotel stay.
+                            : liveFlights.noStayMatch
+                              ? t('flights.noStayMatchFrom', { airport: airportName(liveFlights.from || origin), defaultValue: `No flight from ${airportName(liveFlights.from || origin)} matches the dates of this hotel stay.` })
                             : t('flights.noFlightsFrom', { airport: airportName(liveFlights.from || origin), defaultValue: `No flights from ${airportName(liveFlights.from || origin)} for these dates.` })}
                       </div>
                       {liveFlights.probing ? (
@@ -5577,7 +5647,10 @@ export default function HotelDetail() {
                         // do not know that, so the sentence is not ours to print.
                         <div className="alt-airports">
                           <div className="alt-airports-label">
-                            {t('flights.noneFlyThisRoute', 'None of our departure airports fly this route on these dates. Try different dates — or continue with the hotel only.')}
+                            {/* Flights exist here, only not on times that make this stay: say that. */}
+                            {liveFlights.noStayMatch
+                              ? t('flights.noneMatchStay', 'None of our departure airports has a flight that matches the dates of this hotel stay. Try different dates — or continue with the hotel only.')
+                              : t('flights.noneFlyThisRoute', 'None of our departure airports fly this route on these dates. Try different dates — or continue with the hotel only.')}
                           </div>
                           <button type="button" className="own-transport-add"
                             onClick={() => applyFilter({ transport: 'hotel_only' })}>

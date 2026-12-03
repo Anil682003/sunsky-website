@@ -46,6 +46,10 @@ const TK_FARE = fare(900, TK_OUT, TK_BACK, 'k-tk');
 // The same other flight when it costs MORE than the package's: the package flight is then still
 // the cheapest and is held (Levent, 24 Nov 2026: with no choice made, the cheapest is held).
 const TK_DEAR = fare(1100, TK_OUT, TK_BACK, 'k-tk');
+// Another flight for the SAME stay: it lands on the check-in day and flies home on the check-out
+// day. TK_FARE / TK_DEAR land the day before the check-in, so they never match this stay and are
+// not offered (Levent, 3 Dec 2026).
+const TK_NIGHT = fare(900, { ...TK_OUT, departure: `${DEP}T22:00:00`, arrival: `${CHECK_IN}T02:00:00` }, TK_BACK, 'k-tk');
 
 const ROOMS = [{ roomName: 'Double Room', roomCode: 'DBL', boardName: 'ROOM ONLY', boardCode: 'RO', sellingRate: 500, currency: 'EUR', rateKey: 'r1', cancellationPolicies: [] }];
 
@@ -302,8 +306,6 @@ describe('the live check asks about the package the card priced', () => {
   });
 
   it('a flight cheaper than the package\'s since the night is the one held (Levent, 24 Nov 2026)', async () => {
-    // For the same stay: it lands on the check-in day and flies home on the check-out day.
-    const TK_NIGHT = fare(900, { ...TK_OUT, departure: `${DEP}T22:00:00`, arrival: `${CHECK_IN}T02:00:00` }, TK_BACK, 'k-tk');
     SEARCH = [TK_NIGHT, PKG_FARE];
     const user = userEvent.setup();
     const { container } = renderPage();
@@ -353,7 +355,7 @@ describe('the live check asks about the package the card priced', () => {
   });
 
   it('gone: the best alternative is held at its live price, and the page says why', async () => {
-    SEARCH = [TK_FARE];
+    SEARCH = [TK_NIGHT];
     CONFIRM = { status: 200, data: { success: true, status: 'NOT_AVAILABLE', reason: 'OUTBOUND_NOT_FOUND' } };
     const user = userEvent.setup();
     renderPage();
@@ -362,8 +364,21 @@ describe('the live check asks about the package the card priced', () => {
     await waitFor(() => expect(screen.getAllByText(/€\s1\.400/).length).toBeGreaterThan(0));     // 500 + 900
   });
 
-  it('a confirm that failed is never "sold out"', async () => {
+  it('gone, and the only other flight lands the day before the check-in: nothing is offered, and the page says why', async () => {
     SEARCH = [TK_FARE];
+    CONFIRM = { status: 200, data: { success: true, status: 'NOT_AVAILABLE', reason: 'OUTBOUND_NOT_FOUND' } };
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    await runCheck(user);
+    // The card's airport: its offer is gone; and no airport has a flight that makes this stay.
+    expect(await screen.findByText(/het aanbod vanaf frankfurt is niet meer beschikbaar/i)).toBeInTheDocument();
+    expect(await screen.findByText(/geen van onze vertrekluchthavens heeft een vlucht die past bij de data van dit hotelverblijf/i)).toBeInTheDocument();
+    expect(container.querySelector('.overview-total-val').textContent).not.toMatch(/\d/);
+    expect(seen).not.toHaveBeenCalled();
+  });
+
+  it('a confirm that failed is never "sold out"', async () => {
+    SEARCH = [TK_NIGHT];
     CONFIRM = { status: 502, data: { success: false, status: 'SOURCE_ERROR', message: 'supplier down' } };
     const user = userEvent.setup();
     renderPage();
@@ -709,6 +724,44 @@ describe('the results card\'s airport is kept for the live check (Levent, 26 Nov
     expect(flightSearches().some(([, b]) => b.from === 'AMS')).toBe(true);
   });
 
+  // Levent, 3 Dec 2026, rule 1: with "No preference", the eligible airport with the lowest
+  // complete package price, compared on the same hotel stay with only flights that make it.
+  const withAirport = (code, flight) => {
+    get.mockImplementation((url) => {
+      const u = String(url);
+      if (u.includes('package-matrix')) return Promise.resolve({ data: MATRIX });
+      if (u.includes('/feasibility')) return Promise.resolve({ data: { success: true, origins: ['FRA', code], arrivals: { AYT: { status: 'FEASIBLE', trips: 3 } } } });
+      return Promise.resolve({ data: {} });
+    });
+    const base = post.getMockImplementation();
+    post.mockImplementation((url, body) => (String(url).includes('flight-availability/search') && body?.from === code
+      ? Promise.resolve({ data: { results: { airtuerk: { flights: [flight] } } } })
+      : base(url, body)));
+  };
+
+  it('No preference: an airport that is not one of the popular ones is compared too, and taken when cheaper', async () => {
+    // Liège is not a popular airport; it has a package to this hotel, so it is eligible.
+    withAirport('LGG', fare(700, { ...PKG_OUT, from: 'LGG' }, { ...PKG_BACK, to: 'LGG' }, 'k-lgg'));
+    const user = userEvent.setup();
+    const { container } = renderPage('');
+    await runCheck(user);
+    await waitFor(() => expect(total(container)).toBe('€ 1.200,00'));   // 500 + 700
+    expect(flightSearches().some(([, b]) => b.from === 'LGG')).toBe(true);
+  });
+
+  it('No preference: a cheaper airport whose flight lands the day before the check-in is not eligible', async () => {
+    // €700 from AMS, landing a day early: another stay, so not compared, not offered.
+    withAirport('AMS', fare(700, { ...TK_OUT, from: 'AMS' }, { ...TK_BACK, to: 'AMS' }, 'k-ams-early'));
+    const user = userEvent.setup();
+    const { container } = renderPage('');
+    await runCheck(user);
+    await waitFor(() => expect(total(container)).toBe('€ 1.500,00'));   // 500 + FRA's 1000
+    await waitFor(() => expect(flightSearches().some(([, b]) => b.from === 'AMS')).toBe(true));
+    await new Promise((r) => setTimeout(r, 150));
+    expect(total(container)).toBe('€ 1.500,00');
+    expect(amsChip(container)).toBeFalsy();
+  });
+
   it('an airport the traveller chose is kept, cheaper airports are only shown', async () => {
     const AMS_CHEAP = fare(700, { ...PKG_OUT, from: 'AMS' }, { ...PKG_BACK, to: 'AMS' }, 'k-ams');
     const base = post.getMockImplementation();
@@ -904,6 +957,8 @@ describe('the date on screen is checked as ITS package, also when it was never c
 
   it('live-checks the 5-night stay and the return flight of the 7-day package, and says 7 days', async () => {
     MATRIX = { success: true, status: 'AVAILABLE', prev: null, next: null, cells: [overnight7()] };
+    // The 7-day package's own flight: home on OUT5, the day the 5-night stay ends.
+    SEARCH = [fare(800, PKG_OUT, { ...PKG_BACK, departure: `${OUT5}T09:15:00`, arrival: `${OUT5}T12:05:00` }, 'k-7')];
     const user = userEvent.setup();
     const { container } = renderSixNights();
     await runCheck(user);
