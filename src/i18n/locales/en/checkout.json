@@ -507,6 +507,7 @@
     "tripOverview": "Travel overview",
     "travelPeriod": "Travel period",
     "travelDuration": "Travel duration",
+    "hotelStay": "Hotel stay",
     "party": "Travel party",
     "roomsCount_one": "{{count}} room",
     "roomsCount_other": "{{count}} rooms",

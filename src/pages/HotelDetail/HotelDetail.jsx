@@ -72,8 +72,10 @@ import { useToast } from '../../context/ToastContext';
 import { fetchUnpricedHotels } from '../../api/unpricedHotels';
 import { splitFareTypes } from '../../utils/fareTypes';
 import { roomDelta } from './roomDelta';
+import { readRestore, makeRestore, saveRestore, consumeRestore } from './selectionRestore';
 import {
   packageFromParams, packageApplies, flightQuestion, confirmBody, mergePackageFlight, PACKAGE_FLIGHT,
+  stayFitIndexes, stayFlights,
 } from '../../utils/packageHandoff';
 import { usePackageMatrix, sevenColumns } from './usePackageMatrix';
 import { usePackageAirports } from '../../hooks/usePackageAirports';
@@ -1720,6 +1722,11 @@ export default function HotelDetail() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const pageRef = useRef(null);
+  // Back from the checkout: the selection as it was handed over (selectionRestore.js), read once
+  // when the page opens. `live` is null when there is none or it is too old to quote.
+  const [restored] = useState(() => readRestore(state, hotelCode));
+  const restoredLive = restored?.live || null;
+  useEffect(() => { if (restored) consumeRestore(); }, [restored]);
 
   // The results card opens this page in a NEW TAB, which cannot carry react-router's
   // in-memory `state` — so every field falls back to a URL query param. `qp` reads those.
@@ -1820,7 +1827,7 @@ export default function HotelDetail() {
   // Every field starts at what the traveller searched (router state → URL param) and
   // an entry in `ovr` overrides it. Keeping the override separate means an untouched
   // filter still reflects the original search, and "reset" is just clearing the key.
-  const [ovr, setOvr] = useState({});
+  const [ovr, setOvr] = useState(() => restored?.ovr || {});
   // Stay length: the searched check-in/check-out dates are the source of truth (a "7 day" search
   // is checkOut − checkIn = 6 nights). Only when no dates are present do we fall back to an
   // explicit nights value, then to 6 (a one-week "7 day" default). This stops the page inventing
@@ -1999,7 +2006,7 @@ export default function HotelDetail() {
   // check asks about exactly that package when its stay is the one being checked; any other stay
   // asks the stay dates, as before. Own transport has no package.
   const urlPkg = useMemo(() => packageFromParams((k) => searchParams.get(k)), [searchParams]);
-  const [pkgPick, setPkgPick] = useState(null);
+  const [pkgPick, setPkgPick] = useState(() => restored?.pkgPick ?? null);
   const pkgMode = transport === 'package';
   // The airport on the results card the traveller opened (Levent, 26 Nov 2026). With no airport
   // chosen, Results may pick the cheapest one; once a card is opened, ITS airport is the offer.
@@ -2107,11 +2114,11 @@ export default function HotelDetail() {
   // The chosen departure DAY, held as an ISO date rather than a strip index. The strip pages a
   // week at a time now, so position 3 means a different date after every page — only the date
   // itself survives paging, and it stays selected even when it scrolls out of view.
-  const [selectedISO, setSelectedISO] = useState(null);
+  const [selectedISO, setSelectedISO] = useState(() => restored?.selectedISO ?? null);
   // The picked strip day's DEPARTURE date: two departures can share one check-in (an evening flight
   // landing after midnight), so the check-in alone cannot say which bar was picked.
-  const [selectedDep, setSelectedDep] = useState(null);
-  const [liveChecked, setLiveChecked] = useState(false);
+  const [selectedDep, setSelectedDep] = useState(() => restored?.selectedDep ?? null);
+  const [liveChecked, setLiveChecked] = useState(() => !!restoredLive);
   // The rate card the checkout prices from (admin → Pricing & Rules), read here for ONE thing:
   // the deposit rule, so the overview can preview the deposit and the balance the checkout
   // will ask for. Null until it answers, or when it cannot be read: the overview then prices
@@ -2136,7 +2143,7 @@ export default function HotelDetail() {
   // this and is what every card, total and the checkout hand-off read. The modal writes this
   // directly; it used to hold its own separate index, so picking a flight there changed nothing
   // on the page behind it.
-  const [flightPick, setFlightPick] = useState(null);   // { sig, flight, trip }
+  const [flightPick, setFlightPick] = useState(() => (restoredLive && restored.flightPick) || null);   // { sig, flight, trip }
   const [modalOpen, setModalOpen] = useState(false);
   // The flight picked INSIDE the dialog but not yet applied. Choosing a card used to apply it
   // and shut the dialog in one move, so a mis-click changed the booking with no way back but
@@ -2221,7 +2228,7 @@ export default function HotelDetail() {
   };
   // `.live` holds the chosen rate's index in the flat live-rooms array. The old per-stay /
   // per-meal keys went with the demo room list.
-  const [selectedRoom, setSelectedRoom] = useState({});
+  const [selectedRoom, setSelectedRoom] = useState(() => (restoredLive && restored.selectedRoom) || {});
 
   // live data: 7-day calendar + per-day availability
   // null = never asked (no dates yet) · [] = asked, nothing on offer · [...] = live prices.
@@ -2238,7 +2245,8 @@ export default function HotelDetail() {
   const [cal, setCal] = useState({ scope: '', byDate: {}, answered: new Set() });
   // First day of the visible week. `base` pins it to the departure date it was paged from, so
   // editing the search snaps the strip back to the new date with no effect and no stale offset.
-  const [win, setWin] = useState({ base: null, start: null });
+  // Back from the checkout: the week that was on screen, pinned to this visit's own date.
+  const [win, setWin] = useState(() => (restored?.winStart ? { base: baseCheckIn, start: restored.winStart } : { base: null, start: null }));
   // false, or the failure itself as a shared availability value (SOURCE_ERROR with its cause),
   // so an unreadable or failed calendar is kept apart from an empty one all the way down.
   const [calError, setCalError]     = useState(false);
@@ -2248,7 +2256,7 @@ export default function HotelDetail() {
   // claims about a day. `rooms` are the rates behind an AVAILABLE, `unpriced` the rates the
   // supplier sent with no rate at all (kept, not dropped: see checkAvailabilityForDay), and
   // `serverMsg` our own API's message when it wrote one for people. null = never asked.
-  const [liveRoomsRaw, setLiveRooms] = useState(null);   // {av, rooms[]?, unpriced[]?, cheapest?, serverMsg?}
+  const [liveRoomsRaw, setLiveRooms] = useState(() => restoredLive?.rooms ?? null);   // {av, rooms[]?, unpriced[]?, cheapest?, serverMsg?}
   // The Margin Menu on live prices (Levent, 16 Nov 2026: rooms and packages were sold at purchase
   // price). The supplier's answer is kept as it came; `liveRooms` is the same answer as this page
   // SELLS it — each room's price with its margin (a package's on flight + room together) — so
@@ -2269,13 +2277,13 @@ export default function HotelDetail() {
   // Every question a supplier has CONFIRMED as empty, keyed by `emptyKey` (day, length of stay
   // and party). Kept across edits of the search on purpose: each entry is a fact about its own
   // criteria only, and it is what stops a confirmed "no" from ever being checked live again.
-  const [checkedEmpty, setCheckedEmpty] = useState(new Set());
+  const [checkedEmpty, setCheckedEmpty] = useState(() => new Set(Array.isArray(restored?.checkedEmpty) ? restored.checkedEmpty : []));
   // The hotel's TripAdvisor rating: { rate, count, type, outOf } or null. Primary source is the
   // harvested store, served on the bulk hotel-info record (`info.review`) — no live call. This
   // state is only a FALLBACK for a hotel the harvest hasn't covered yet: if the traveller picks
   // a date, the availability response carries a live rating we adopt (see checkAvailability).
-  const [review, setReview]         = useState(null);
-  const [liveFlights, setLiveFlights] = useState(null); // {av, flights[]?, cheapest?, from?, checkin?, checkout?, probing?, alternatives?, unprobed?, serverMsg?}
+  const [review, setReview]         = useState(() => restoredLive?.review ?? null);
+  const [liveFlights, setLiveFlights] = useState(() => restoredLive?.flights ?? null); // {av, flights[]?, cheapest?, from?, checkin?, checkout?, probing?, alternatives?, unprobed?, serverMsg?}
 
   // ── the page's one reading of "can this be booked" ──────────────────────────
   // Everything below asks these, never the raw objects. `unavailable()` cannot be built
@@ -2391,7 +2399,8 @@ export default function HotelDetail() {
   // Incl. flight page lands on this hotel's cheapest complete package from the 12-month search,
   // never on a default day that may have no flight (Levent, 25 Oct 2026). Once, and only while
   // the traveller has not set a date or length here; no package found keeps the default.
-  const autoLandRef = useRef(false);
+  // Back from the checkout the page reopens what the traveller chose, never the cheapest package.
+  const autoLandRef = useRef(!!restored);
   const [cheapestPkg, setCheapestPkg] = useState({ state: 'idle' }); // idle | asking | none
   // `force`: the traveller asked (button), so it moves the date even over one they set.
   const landOnCheapestPackage = (force = false) => {
@@ -2423,7 +2432,8 @@ export default function HotelDetail() {
   // The departure date of the day the traveller picked on the strip: the strip stays centred on it
   // (three dates either side) — also when a filter changes afterwards (airport, length, meals),
   // Levent 27 Oct 2026. The arrows page away from it (they set mAnchor and clear this).
-  const [mCentre, setMCentre] = useState({ base: null, date: null });
+  // Back from the checkout: the strip opens on the dates that were on screen.
+  const [mCentre, setMCentre] = useState(() => (restored?.matrixDate ? { base: matrixBase, date: restored.matrixDate } : { base: null, date: null }));
   const matrixDate = (mCentre.base === matrixBase && mCentre.date) || (mAnchor.base === matrixBase && mAnchor.date) || matrixBase;
   const [matrixReload, setMatrixReload] = useState(0);
   /**
@@ -3158,7 +3168,7 @@ export default function HotelDetail() {
   // The same check carries the supplier's remarks for that rate (`rateComments`, Levent 20 Nov
   // 2026), so it now runs for every selected Hotelbeds rate, not only one whose local costs are
   // unknown: one call per rate the traveller picks, answered once and remembered by rateKey.
-  const [checkedRates, setCheckedRates] = useState({});
+  const [checkedRates, setCheckedRates] = useState(() => restoredLive?.checkedRates || {});
   const selRateKey = liveRoom && String(liveRoom.supplier || 'hotelbeds').toLowerCase() === 'hotelbeds' ? liveRoom.rateKey : null;
   useEffect(() => {
     if (!selRateKey || selRateKey in checkedRates) return;
@@ -3417,26 +3427,43 @@ export default function HotelDetail() {
   // The package's own flight (the one the results card priced), when the live answer holds it.
   // It is the page's default, so it yields to the traveller's filters like any default would.
   const pkgSig = liveFlights?.pkgSig || null;
+  // The flights whose own times make exactly the stay being booked (utils/packageHandoff
+  // stayOfFlight, the admin's check-in / check-out rule). The page's default is taken among them
+  // when there are any: a cheaper flight landing a day before the check-in left the traveller a
+  // night with no hotel and the cart a shorter stay than the trip on screen (Jasmine Palace,
+  // Levent 3 Dec 2026). The others stay in the list to choose. None fits: no preference.
+  const stayFit = useMemo(
+    () => (transport === 'package' ? stayFitIndexes(allFlights, liveFlights?.checkin, liveFlights?.checkout) : null),
+    [allFlights, liveFlights?.checkin, liveFlights?.checkout, transport],
+  );
   const autoIdx = useMemo(() => {
     if (!allFlights.length) return -1;
+    const inStay = (idx) => !stayFit || stayFit.has(idx);
+    // The cheapest of the flights at these indexes, or -1 when there are none.
+    const cheapestOf = (idxs) => (idxs.length ? idxs[pickPriorityIndex(idxs.map((i) => allFlights[i]))] : -1);
+    const every = allFlights.map((_, i) => i);
+    const fitting = every.filter(inStay);
     if (pkgSig) {
       const at = allFlights.findIndex((f) => flightSig(f) === pkgSig);
       // Only while it is still the cheapest (Levent, 24 Nov 2026): the card's flight was the
       // cheapest when the night priced it, and fares move during the day. A cheaper flight for
       // the same stay is the one a traveller who chose nothing should get ("€64 more than the
-      // cheapest option" on an automatic choice, Cologne → Antalya 18 Apr 2027).
-      const cheapest = pickPriorityIndex(allFlights);
+      // cheapest option" on an automatic choice, Cologne → Antalya 18 Apr 2027). The same STAY:
+      // a cheaper flight that does not fit it is not compared (see `stayFit`).
+      const cheapest = cheapestOf(fitting);
       const pkgFare = Number(allFlights[at]?.totalPrice);
       const lowest = Number(allFlights[cheapest]?.totalPrice);
       const stillCheapest = at >= 0 && !(Number.isFinite(pkgFare) && Number.isFinite(lowest) && lowest < pkgFare);
-      if (stillCheapest && (!filtersOn || passingIdx.has(at))) return at;
+      if (stillCheapest && inStay(at) && (!filtersOn || passingIdx.has(at))) return at;
     }
     if (filtersOn) {
-      const pool = allFlights.map((f, idx) => ({ f, idx })).filter(({ idx }) => passingIdx.has(idx));
-      if (pool.length) return pool[pickPriorityIndex(pool.map(({ f }) => f))].idx;
+      const passing = every.filter((i) => passingIdx.has(i));
+      const pick = cheapestOf(passing.filter(inStay));
+      if (pick >= 0) return pick;
+      if (passing.length) return cheapestOf(passing);
     }
-    return pickPriorityIndex(allFlights);
-  }, [allFlights, filtersOn, passingIdx, pkgSig]);
+    return cheapestOf(fitting);
+  }, [allFlights, filtersOn, passingIdx, pkgSig, stayFit]);
   // Index into `allFlights` of the flight on the card, or -1 when the explicit pick is gone.
   const selectedFlight = pick ? pickIdx : autoIdx;
   // The flight held does not pass the filters that are set: an explicit pick they now exclude,
@@ -3891,7 +3918,8 @@ export default function HotelDetail() {
         flights, cheapest: data?.results?.cheapest || null, from,
         checkin, checkout, probing: true, alternatives: null, ...pkgInfo,
       });
-      probeAlternatives(from, checkin, checkout, seq, { hereBest: pickPriorityFlight(flights)?.totalPrice ?? null });
+      // The flight this airport is held with: the cheapest that fits the stay when any does (autoIdx).
+      probeAlternatives(from, checkin, checkout, seq, { hereBest: pickPriorityFlight(stayFlights(flights, checkin, checkout))?.totalPrice ?? null });
     }).catch((e) => {
       // NO alternative probe on error: a supplier that's down is down for every airport,
       // and multiplying a failing call by four would only hammer it. Retry is offered.
@@ -3942,7 +3970,7 @@ export default function HotelDetail() {
         }
         // The flight this airport would be held with (the same default as the airport searched),
         // so the difference shown is the difference the traveller gets on picking it.
-        const best = pickPriorityFlight(flights) || flights[0];
+        const best = pickPriorityFlight(stayFlights(flights, checkin, checkout)) || flights[0];
         alternatives.push({
           code,
           total: best.totalPrice,
@@ -4336,9 +4364,37 @@ export default function HotelDetail() {
 
     const outLabel = dispFlight?.outDate?.replace('.', '') || '';
     const retLabel = dispFlight?.retDate?.replace('.', '') || '';
-    const dateLabel = useLive
-      ? `${pd?.date} — ${calDate(checkout)}`
-      : (retLabel ? `${outLabel} — ${retLabel}` : outLabel);
+    // With a flight the trip is outbound departure → return departure, as this page shows it
+    // ("5 Apr – 13 Apr, 9 days"); the hotel nights are only part of it. The cart printed the hotel
+    // stay instead ("6 Apr – 12 Apr, 6 nights") under a 9-day pick (Levent, 3 Dec 2026).
+    const tripDaysOut = dispFlight && fq.depdate && fq.retdate ? packageTravelDays(fq.depdate, fq.retdate) : null;
+    const trip = tripDaysOut ? { from: fq.depdate, to: fq.retdate, days: tripDaysOut } : null;
+    const dateLabel = trip
+      ? `${calDate(trip.from)} — ${calDate(trip.to)}`
+      : useLive
+        ? `${pd?.date} — ${calDate(checkout)}`
+        : (retLabel ? `${outLabel} — ${retLabel}` : outLabel);
+
+    // Everything chosen here, kept in this page's history entry for the way back (Levent,
+    // 3 Dec 2026: the selection was lost on returning from the cart). The flight is kept as the
+    // traveller's own pick when filters chose it, because the filters themselves start clear
+    // again on a new list; without filters the page's default lands on the same flight anyway.
+    const heldPick = pick || (filtersOn && liveFlight && liveTrip ? { sig: flightSig(liveFlight), flight: liveFlight, trip: liveTrip } : null);
+    saveRestore(makeRestore(hotelCode, {
+      ovr, pkgPick, selectedISO, selectedDep,
+      matrixDate: useMatrix ? matrixDate : null,
+      winStart: useMatrix ? null : winStart,
+      checkedEmpty: [...checkedEmpty],
+      flightPick: heldPick,
+      selectedRoom,
+      live: {
+        rooms: liveRoomsRaw,
+        flights: liveFlights ? { ...liveFlights, probing: false } : null,
+        review,
+        // Answered rate checks only: one still running would never be asked again.
+        checkedRates: Object.fromEntries(Object.entries(checkedRates).filter(([, v]) => v != null)),
+      },
+    }));
 
     navigate('/checkout', {
       state: {
@@ -4357,6 +4413,8 @@ export default function HotelDetail() {
           // week's invented `orig` field, so it advertised a discount that never existed.
           ppPrice: perPerson, origPrice: null,
           dateLabel,
+          // The trip with its flights: { from, to, days } (departure dates), null without a flight.
+          trip,
           flight: dispFlight,
           room: roomName,
           roomExtra: 0,

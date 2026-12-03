@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { useEffect } from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { Provider } from 'react-redux';
@@ -302,12 +302,32 @@ describe('the live check asks about the package the card priced', () => {
   });
 
   it('a flight cheaper than the package\'s since the night is the one held (Levent, 24 Nov 2026)', async () => {
-    SEARCH = [TK_FARE, PKG_FARE];
+    // For the same stay: it lands on the check-in day and flies home on the check-out day.
+    const TK_NIGHT = fare(900, { ...TK_OUT, departure: `${DEP}T22:00:00`, arrival: `${CHECK_IN}T02:00:00` }, TK_BACK, 'k-tk');
+    SEARCH = [TK_NIGHT, PKG_FARE];
     const user = userEvent.setup();
     const { container } = renderPage();
     await runCheck(user);
     await waitFor(() => expect(container.querySelector('.overview-total-val').textContent).toBe('€\u00A01.400,00'));   // 500 + 900
     expect(screen.queryByText(/meer dan de goedkoopste/i)).toBeNull();
+  });
+
+  it('a cheaper flight landing the day BEFORE the check-in is not held: the package flight is (Levent, 3 Dec 2026)', async () => {
+    // TK lands at 12:00 on the departure day; the stay starts the next day. Held, it left a night
+    // with no hotel and a cart shorter than the trip (Jasmine Palace, Pegasus 01:50 -> 09:15).
+    SEARCH = [TK_FARE, PKG_FARE];
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    await runCheck(user);
+    await waitFor(() => expect(container.querySelector('.overview-total-val').textContent).toBe('€\u00A01.500,00'));   // 500 + 1000
+    const book = screen.getAllByRole('button').find((b) => /doorgaan naar afrekenen/i.test(b.textContent) && !b.disabled);
+    await user.click(book);
+    await screen.findByTestId('checkout');
+    const handed = seen.mock.calls.at(-1)[0];
+    expect(handed.api.flight.flightKeys).toEqual(['k-pkg']);
+    // The cart is told the trip as picked: departure -> return date, 9 days, not the 7 hotel nights.
+    expect(handed.trip).toEqual({ from: DEP, to: CHECK_OUT, days: 9 });
+    expect(handed.api.hotel).toMatchObject({ checkin: CHECK_IN, checkout: CHECK_OUT, nights: 7 });
   });
 
   it('a package flight beyond the capped list is added from the confirm and held', async () => {
@@ -1013,5 +1033,67 @@ describe('an automatic promotion on the hotel page', () => {
     await waitFor(() => expect(container.querySelector('.overview-total-val').textContent).toBe('€\u00A01.500,00'));
     await waitFor(() => expect(quotes().length).toBeGreaterThan(0));
     expect(container.querySelector('[data-testid="promotion-line"]')).toBeNull();
+  });
+});
+
+// Levent, 3 Dec 2026: "When I select a room and travel dates on the hotel detail page, proceed to
+// checkout, and then return to the detail page, my previous selection is lost." The page keeps
+// its selection in its own history entry (selectionRestore.js); Back opens on it.
+describe('back from the checkout, the page opens on the selection it handed over', () => {
+  it('same day, room, flight and price, with no new supplier call; booking again hands over the same', async () => {
+    window.history.replaceState({ usr: null, key: 'hotel', idx: 0 }, '');
+    const user = userEvent.setup();
+    const first = renderPage();
+    await runCheck(user);
+    await waitFor(() => expect(first.container.querySelector('.overview-total-val').textContent).toBe('€\u00A01.500,00'));
+    const bookFirst = screen.getAllByRole('button').find((b) => /doorgaan naar afrekenen/i.test(b.textContent) && !b.disabled);
+    await user.click(bookFirst);
+    await screen.findByTestId('checkout');
+    const before = seen.mock.calls.at(-1)[0];
+    const kept = window.history.state?.usr?.hdRestore;
+    expect(kept).toBeTruthy();
+    cleanup();
+
+    // Back: the router hands the page its entry's state again.
+    const supplierCalls = post.mock.calls.length;
+    const search = `?checkIn=${CHECK_IN}&checkOut=${CHECK_OUT}&adults=2&children=0&rooms=1&nights=7&destination=TRAYT&name=Royal+Test&origin=FRA&transport=package&${PKG_QS}`;
+    const again = render(
+      <Provider store={configureStore({ reducer: { auth: auth.reducer } })}>
+        <MemoryRouter initialEntries={[{ pathname: '/hotel/592205', search, state: { hdRestore: kept } }]}>
+          <Routes>
+            <Route path="/hotel/:hotelCode" element={<HotelDetail />} />
+            <Route path="/checkout" element={<CheckoutStub />} />
+          </Routes>
+        </MemoryRouter>
+      </Provider>
+    );
+    await waitFor(() => expect(again.container.querySelector('.overview-total-val')?.textContent).toBe('€\u00A01.500,00'));
+    expect(screen.queryByText(/kies eerst een vertrekdatum/i)).toBeNull();
+    const asked = post.mock.calls.slice(supplierCalls).map(([u]) => String(u));
+    expect(asked.filter((u) => u.includes('hotel-availability/search') || u.includes('flight-availability/search'))).toEqual([]);
+    // Read once: the entry no longer carries it, so a reload opens what the address bar says.
+    expect(window.history.state?.usr?.hdRestore).toBeUndefined();
+    const bookAgain = screen.getAllByRole('button').find((b) => /doorgaan naar afrekenen/i.test(b.textContent) && !b.disabled);
+    await user.click(bookAgain);
+    await screen.findByTestId('checkout');
+    const after = seen.mock.calls.at(-1)[0];
+    expect(after.api.hotel).toEqual(before.api.hotel);
+    expect(after.api.flight.flightKeys).toEqual(before.api.flight.flightKeys);
+    expect(after.ppPrice).toBe(before.ppPrice);
+    expect(after.trip).toEqual(before.trip);
+  });
+
+  it('a kept selection of ANOTHER hotel is ignored: the page opens fresh', async () => {
+    render(
+      <Provider store={configureStore({ reducer: { auth: auth.reducer } })}>
+        <MemoryRouter initialEntries={[{ pathname: '/hotel/592205', search: `?checkIn=${CHECK_IN}&checkOut=${CHECK_OUT}&adults=2&children=0&rooms=1&nights=7&destination=TRAYT&origin=FRA&transport=package&${PKG_QS}`, state: { hdRestore: { v: 1, hotel: '111', at: Date.now(), selectedISO: CHECK_IN, live: { rooms: { rooms: [] } } } } }]}>
+          <Routes><Route path="/hotel/:hotelCode" element={<HotelDetail />} /></Routes>
+        </MemoryRouter>
+      </Provider>
+    );
+    expect(await screen.findByRole('button', { name: /prijs & beschikbaarheid controleren/i })).toBeInTheDocument();
+    // No live price on screen and no live check asked: nothing of the other hotel was taken.
+    expect(document.querySelector('.overview-total-val')?.textContent || '').not.toMatch(/\d/);
+    expect(post.mock.calls.some(([u]) => String(u).includes('hotel-availability'))).toBe(false);
   });
 });

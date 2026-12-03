@@ -1754,12 +1754,20 @@ function CheckoutContent({ stripe, elements }) {
      Everything here is derived from what the booking already carries. Where a fact is not
      in the data — travel class, for one, which no supplier on this page sends — the line
      is left out rather than filled with a plausible guess. */
-  const travelDays = Number(booking.nights) > 0 ? Number(booking.nights) + 1 : null;
-  const tripPeriod = (() => {
+  // A trip with flights runs from the outbound to the return departure (booking.trip, from the
+  // hotel page), which is what the traveller picked ("9 days"); its hotel nights can be fewer
+  // (a night flight out, an early flight home), and printing them as the trip read as a shorter
+  // holiday than the one chosen (Levent, 3 Dec 2026). Without a flight the stay is the trip.
+  const trip = booking.trip?.from && booking.trip?.to && Number(booking.trip?.days) > 0 ? booking.trip : null;
+  const travelDays = trip ? Number(trip.days) : Number(booking.nights) > 0 ? Number(booking.nights) + 1 : null;
+  const hotelPeriod = (() => {
     const a = dmy(srch.checkin || booking.api?.hotel?.checkin);
     const b = dmy(srch.checkout || booking.api?.hotel?.checkout);
-    return a && b ? `${a} – ${b}` : (a || booking.dateLabel || '—');
+    return a && b ? `${a} – ${b}` : null;
   })();
+  const tripPeriod = trip
+    ? `${dmy(trip.from) || trip.from} – ${dmy(trip.to) || trip.to}`
+    : (hotelPeriod || dmy(srch.checkin || booking.api?.hotel?.checkin) || booking.dateLabel || '—');
   const reviewFlights = useMemo(() => {
     const f = booking.flight;
     if (!f) return [];
@@ -2929,6 +2937,12 @@ function CheckoutContent({ stripe, elements }) {
                         <span className="ck-rv-k">{t('checkout:review.travelDuration', 'Travel duration')}</span>
                         <span className="ck-rv-v">{t('checkout:duration.days', { count: travelDays, defaultValue_one: '{{count}} day', defaultValue_other: '{{count}} days' })}</span>
                       </div>
+                      {trip && hotelPeriod && (
+                        <div className="ck-rv-row">
+                          <span className="ck-rv-k">{t('checkout:review.hotelStay', 'Hotel stay')}</span>
+                          <span className="ck-rv-v">{hotelPeriod} · {t('checkout:duration.nights', { count: booking.nights, defaultValue_one: '{{count}} night', defaultValue_other: '{{count}} nights' })}</span>
+                        </div>
+                      )}
                       <div className="ck-rv-row">
                         <span className="ck-rv-k">{t('checkout:review.party', 'Travel party')}</span>
                         <span className="ck-rv-v">{t('checkout:duration.travellers', { count: pax, defaultValue_one: '{{count}} traveller', defaultValue_other: '{{count}} travellers' })}</span>
@@ -4584,7 +4598,10 @@ function CheckoutContent({ stripe, elements }) {
                   <span className="ck-sum-chip">{ICON.cal} {booking.dateLabel}</span>
                   {isFlight && <span className="ck-sum-chip">{ICON.plane} {booking.loc}</span>}
                   {isTransfer && <span className="ck-sum-chip">{ICON.pin} {booking.transfer?.type === 'SHARED' ? t('checkout:transfer.shared', 'Shared') : t('checkout:transfer.private', 'Private')} {t('checkout:confirmation.transfer', 'transfer')}</span>}
-                  {!isFlight && !isTransfer && <span className="ck-sum-chip">{ICON.moon} {t('checkout:duration.nights', { count: booking.nights, defaultValue_one: '{{count}} night', defaultValue_other: '{{count}} nights' })}</span>}
+                  {/* A trip with flights is counted in days, as picked on the hotel page; a stay in nights. */}
+                  {!isFlight && !isTransfer && (trip
+                    ? <span className="ck-sum-chip">{ICON.moon} {t('checkout:duration.days', { count: travelDays, defaultValue_one: '{{count}} day', defaultValue_other: '{{count}} days' })}</span>
+                    : <span className="ck-sum-chip">{ICON.moon} {t('checkout:duration.nights', { count: booking.nights, defaultValue_one: '{{count}} night', defaultValue_other: '{{count}} nights' })}</span>)}
                   <span className="ck-sum-chip">{ICON.users} {t('checkout:duration.travellers', { count: pax, defaultValue_one: '{{count}} traveller', defaultValue_other: '{{count}} travellers' })}</span>
                   {!isFlight && !isTransfer && <span className="ck-sum-chip">{ICON.board} <span className="ck-caps">{booking.board}</span></span>}
                 </div>
