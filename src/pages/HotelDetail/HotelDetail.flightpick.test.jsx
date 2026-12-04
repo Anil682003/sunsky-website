@@ -22,6 +22,7 @@ import HotelDetail from './HotelDetail';
 //    €1,128. Two of them did not differ even in price. Nothing on the card told them apart,
 //    because nothing about them WAS different.
 
+import { onAskedDates } from './flightTestDates';
 const post = vi.fn();
 const showToast = vi.fn();
 vi.mock('../../services/axiosInstance', () => ({
@@ -70,6 +71,8 @@ const fare = (totalPrice, out, key) => ({
 });
 
 // Four fare classes on the 17:40 (what the screenshot showed), plus one real alternative.
+// The stay's first day the flights below were written for (see onAskedDates).
+let WRITTEN_FOR = CHECK_IN;
 let FLIGHTS = [
   fare(1112, OUT_1740, 'k-1112'),
   fare(1120, OUT_1740, 'k-1120a'),
@@ -81,13 +84,14 @@ let FLIGHTS = [
 beforeEach(() => {
   post.mockReset();
   showToast.mockReset();
-  post.mockImplementation((url) => {
+  post.mockImplementation((url, body) => {
     const u = String(url);
     if (u.includes('hotel-availability')) {
       return Promise.resolve({ data: { results: { hotelbeds: { rooms: RATES } } } });
     }
     if (u.includes('flight-availability')) {
-      return Promise.resolve({ data: { results: { airtuerk: { flights: FLIGHTS } } } });
+      // On the dates asked: the page offers only flights that make the stay it prices.
+      return Promise.resolve({ data: { results: { airtuerk: { flights: onAskedDates(FLIGHTS, WRITTEN_FOR, body) } } } });
     }
     return Promise.resolve({ data: {} });
   });
@@ -121,7 +125,7 @@ const renderPage = (extra = '') => render(
 // Price a day, which is what sends both the room and the flight search.
 const runCheck = async (user) => {
   const days = await waitFor(() => {
-    const found = screen.getAllByRole('button', { name: /vanaf €\d+/i });
+    const found = screen.getAllByRole('button', { name: /vanaf €\s[\d.]+/i });
     expect(found.length).toBeGreaterThan(0);
     return found;
   });
@@ -175,7 +179,7 @@ describe('the change-flight modal lists flights, not fare classes', () => {
     // is +€19.00 each for two adults. Had the dedupe kept the €1,120 twin it would read
     // +€15.00, so this asserts the cheapest of the collapsed group is the one held.
     expect(modalCards(container)[0].textContent).toContain('17:40');
-    expect(modalCards(container)[1].querySelector('.fc-swing').textContent).toContain('19.00');
+    expect(modalCards(container)[1].querySelector('.fc-swing').textContent).toContain('€ 19');
   });
 
   it('counts the real options in the "Choose another flight" control', async () => {
@@ -260,7 +264,7 @@ describe('a card says what switching to it costs, and offers the switch', () => 
     const [held, alt] = modalCards(container);
     // €1,112 held, €1,150 alternative — €38 the party, two adults.
     expect(held.querySelector('.fc-swing')).toBeNull();      // it is the one you have
-    expect(alt.querySelector('.fc-swing').textContent).toContain('19.00');
+    expect(alt.querySelector('.fc-swing').textContent).toContain('€ 19');
     expect(alt.querySelector('.fc-swing').className).toContain('up');
     expect(alt.querySelector('.fc-swing-cap').textContent).toMatch(/per persoon/i);
   });
@@ -279,7 +283,7 @@ describe('a card says what switching to it costs, and offers the switch', () => 
       // The dearer flight is now the baseline, so the cheaper one is a SAVING, not a cost.
       expect(heldCard(container).querySelector('.fc-pick')).toBeNull();
       expect(cheaper.querySelector('.fc-swing').className).toContain('down');
-      expect(cheaper.querySelector('.fc-swing').textContent).toContain('19.00');
+      expect(cheaper.querySelector('.fc-swing').textContent).toContain('€ 19');
     });
   });
 
@@ -321,6 +325,9 @@ describe('a card says what switching to it costs, and offers the switch', () => 
 describe('an overnight arrival says which day it lands', () => {
   const ORIGINAL_FLIGHTS = FLIGHTS;
   beforeEach(() => {
+    // It lands at 01:50 on the stay's first day (iso(31)), having left the afternoon before: the
+    // only stay it is offered for (Levent, 3 Dec 2026). Home on the stay's last day.
+    WRITTEN_FOR = iso(31);
     FLIGHTS = [{
       totalPrice: 1121, currency: 'EUR', flightKeys: ['red-eye'],
       baggage: { checkedKg: 25, checkedPieces: 0, handKg: 0 },
@@ -328,10 +335,10 @@ describe('an overnight arrival says which day it lands', () => {
         { from: 'BRU', to: 'SAW', airline: 'TK', flightNumber: '1942', departure: `${CHECK_IN}T12:35:00`, arrival: `${CHECK_IN}T17:20:00`, duration: 285 },
         { from: 'SAW', to: 'ADB', airline: 'TK', flightNumber: '2318', departure: `${CHECK_IN}T23:40:00`, arrival: `${iso(31)}T01:50:00`, duration: 70 },
       ] },
-      inbound: { legs: [RET_1125] },
+      inbound: { legs: [{ ...RET_1125, departure: `${iso(38)}T11:25:00`, arrival: `${iso(38)}T14:05:00` }] },
     }];
   });
-  afterEach(() => { FLIGHTS = ORIGINAL_FLIGHTS; });
+  afterEach(() => { FLIGHTS = ORIGINAL_FLIGHTS; WRITTEN_FOR = CHECK_IN; });
 
   it('marks the arrival "+1 day"', async () => {
     const user = userEvent.setup();
@@ -347,6 +354,7 @@ describe('an overnight arrival says which day it lands', () => {
   });
 
   it('says nothing on a flight that lands the same day', async () => {
+    WRITTEN_FOR = CHECK_IN;
     FLIGHTS = [fare(1112, OUT_1740, 'same-day')];
     const user = userEvent.setup();
     const { container } = renderPage();

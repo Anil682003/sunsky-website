@@ -132,7 +132,7 @@ describe('sidebar layout', () => {
     // cancellation terms anywhere in the journey, so offering to filter by them promised a
     // distinction nothing downstream would show.
     expect(headings).toEqual([
-      'Prijsklasse', 'Verzorging', 'Sterren', 'Soort accommodatie', 'Vakantietypes', "Vakantiethema's",
+      'Totale reisprijs', 'Verzorging', 'Sterren', 'Soort accommodatie', 'Vakantietypes', "Vakantiethema's",
       'Faciliteiten', 'Activiteiten',
     ]);
   });
@@ -300,7 +300,7 @@ describe('mobile drawer', () => {
     const panel = document.querySelector('div[class*="drawer"] [class*="drawerBody"]')
       ?? screen.getAllByRole('heading', { name: 'Filters', level: 2 })[1].closest('div').parentElement;
 
-    for (const section of ['Prijsklasse', 'Verzorging', 'Vakantietypes', "Vakantiethema's"]) {
+    for (const section of ['Totale reisprijs', 'Verzorging', 'Vakantietypes', "Vakantiethema's"]) {
       expect(within(panel).getByText(section)).toBeInTheDocument();
     }
     // The drawer mirrors the sidebar, so the removed filter must be absent from BOTH — a

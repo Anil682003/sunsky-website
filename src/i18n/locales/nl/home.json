@@ -245,6 +245,7 @@
       "searchingEvery": "We zoeken op elke vertrekluchthaven",
       "canSelectMore": "Je kunt meer luchthavens kiezen",
       "save": "Opslaan",
+      "noneForSearch": "Geen vertrekluchthaven heeft vluchten voor deze selectie. Kies een andere bestemming of reisdatum.",
       "clearAll": "Alles wissen"
     },
     "rooms": {
@@ -323,7 +324,7 @@
       "Morocco": "Marokko",
       "Portugal": "Portugal"
     },
-    "noPackage": "Geen pakketreis beschikbaar voor deze combinatie. Pas je luchthaven, bestemming of reisgegevens aan.",
+    "noPackage": "Geen vluchten gevonden voor deze selectie. Kies een andere vertrekluchthaven, bestemming of reisdatum.",
     "searchChecking": "Controleren…"
   },
   "sections": {

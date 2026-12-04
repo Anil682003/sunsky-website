@@ -29,16 +29,18 @@ describe('HotelVoucher', () => {
         bookingDate: '29 October 2026',
         status: 'Confirmed',
         hotel: { name: 'Club Big Blue Suite Hotel', stars: 4, location: 'Alanya, Turkije' },
-        checkIn: { date: '25 Oct 2026', time: '14:00' },
-        checkOut: { date: '01 Nov 2026', time: '12:00' },
+        checkIn: { date: '25 Oct 2026' },
+        checkOut: { date: '01 Nov 2026' },
         nights: 7, roomCount: 1, guests: 2, board: 'All Inclusive',
         travelers: [], rooms: [], contact: { address: ['Alanya, Turkije'] },
-        stay: { checkInTime: '14:00', checkOutTime: '12:00', earlyCheckIn: '', lateCheckOut: '' },
+        stay: { earlyCheckIn: '', lateCheckOut: '' },
         important: [], remarks: [],
       },
     });
     expect(screen.getByText('ORD-000123')).toBeInTheDocument();
     expect(screen.getByText('Club Big Blue Suite Hotel')).toBeInTheDocument();
     expect(screen.queryByRole('status')).toBeNull();
+    // Remarks Filter V1.2: no check-in / check-out time on the voucher, and no SUNSKY default.
+    expect(document.body.textContent).not.toMatch(/14:00|12:00|Check-In Time|Inchecktijd|Uitchecktijd/);
   });
 });

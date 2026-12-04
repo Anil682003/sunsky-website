@@ -330,13 +330,16 @@
 /* longer, tapering off to nothing like a stroke of light, with a real glow */
 .sd-hero-rule { display:block; width:64px; height:3px; border-radius:var(--r-full); background:linear-gradient(90deg, var(--sun), var(--gold) 55%, rgba(255,209,102,0)); box-shadow:0 2px 10px rgba(255,159,28,.4); margin:16px 0 2px; transform-origin:left; }
 .sd-hero-left > .sd-hero-rule { animation:sdRuleIn .5s var(--ease) .45s both; }
-/* A pill rather than bare text: the sky→gold wash is the one place the card quotes the scene
-   behind it. Worst-case ink-on-wash is 6.0:1. */
-.sd-hero-eyebrow { display:inline-flex; align-items:center; gap:7px; font-size:var(--fs-micro); font-weight:700; letter-spacing:.6px; text-transform:uppercase; color:var(--blue); margin-bottom:12px;
-  padding:5px 12px; border-radius:var(--r-full);
-  background:linear-gradient(90deg, rgba(163,204,255,.32), rgba(255,209,102,.25));
-  border:1px solid rgba(31,79,216,.16); }
-.sd-hero-eyebrow svg { width:14px; height:14px; }
+/* The kicker above the name, set as plain type: a seal, "Verified stay" in ink and the hotel
+   category after a hairline. No pill, no capitals, no tracking, so it reads as a fact about
+   the stay rather than a sticker on the card. */
+.sd-hero-eyebrow { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin-bottom:12px;
+  font-size:var(--fs-small); line-height:1.3; letter-spacing:0; }
+.sd-eb-verified { display:inline-flex; align-items:center; gap:7px; font-weight:600; color:var(--dark); }
+.sd-eb-seal { width:18px; height:18px; flex-shrink:0; color:var(--blue); }
+.sd-eb-seal .sd-eb-tick { stroke:#fff; }
+.sd-eb-cat { display:inline-flex; align-items:center; gap:12px; font-weight:500; color:var(--text-sec); }
+.sd-eb-cat::before { content:''; width:1px; height:14px; background:var(--border); }
 
 /* HERO CHIPS */
 .sd-hero-chips { display:flex; flex-wrap:wrap; gap:10px; margin-top:18px; }
@@ -760,6 +763,22 @@
 @media (max-width: 700px) {
   .sd .fc-movetag { padding:3px 6px; gap:3px; }
   .sd .fc-movetag-w { display:none; }
+}
+/* A cell label with a phone wording: the long one everywhere but a phone (see the 560px block). */
+.sd .fc-short { display:none; }
+/* A day being checked: a spinner in the text's colour, the word under it never hyphenated.
+   Phones drop the word (see the JSX). */
+.sd .fc-checking { display:flex; flex-direction:column; align-items:center; gap:7px; hyphens:manual; -webkit-hyphens:manual; }
+.sd .fc-spin {
+  width:22px; height:22px; border-radius:50%; flex-shrink:0;
+  border:3px solid currentColor; border-top-color:transparent; opacity:.85;
+  animation:sdSpin .8s linear infinite;
+}
+@media (max-width: 700px) {
+  .sd .fc-checking-w { display:none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sd .fc-spin { animation-duration:2.4s; }
 }
 .sd .fc-col.sel .fc-amt { background:rgba(255,255,255,.22); padding:1px 9px; border-radius:6px; }
 .sd .fc-under { padding:11px 0 4px; display:flex; flex-direction:column; align-items:center; gap:1px; position:relative; }
@@ -2100,6 +2119,12 @@
 /* The price rows above the band share one quiet rhythm: no rule under each, plain figures. */
 .sd .overview-row.overview-row-tight { padding:8px 0; border-bottom:none; }
 .sd .overview-row-val-plain { font-size:var(--fs-body); font-weight:700; }
+/* Price Display brief (26 Nov 2026): every amount on the card ends on ONE right edge. The total
+   band and the payment rows sit 18px inside the card padding, so the price rows do too; the
+   average per person sits directly under the band, on that same edge. */
+.sd .overview-body .overview-row.overview-row-tight { padding-left:18px; padding-right:18px; }
+.sd .overview-pay-avg .overview-row.overview-row-avg { padding:8px 18px 4px; }
+.sd .overview-total-val { white-space:nowrap; }
 /* How the total is paid, and what is paid elsewhere: the rows under the band. */
 .sd .overview-pay { padding:0 24px; }
 .sd .overview-row.overview-row-pay { align-items:center; padding:13px 18px; border-bottom:1px solid var(--border-light); }
@@ -2884,6 +2909,11 @@
   .sd .fc-strip{display:flex;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:4px}
   .sd .fc-col{flex:0 0 96px}
   .sd .fc-barzone{height:168px}
+  /* "LAAGSTE PRIJS" on one line is ~118px, wider than a 96px phone column, so it ran across
+     the dates either side of the cheapest one (Levent, 26 Nov 2026). On a phone it stays inside
+     its own column and wraps to two short lines over its bar, as it sits over one date on a
+     desktop. The cheapest bar is the shortest, so the second line always has room above it. */
+  .sd .fc-lowtag{white-space:normal;max-width:calc(100% - 8px);text-align:center;line-height:1.15;letter-spacing:.04em;padding:3px 7px;border-radius:9px;margin-bottom:6px}
   .sd .fc-tail{height:20px}
   /* Narrower arrows so the swipeable strip keeps as much width as possible; still a 40px
      target, which is the smallest a thumb hits reliably. */
@@ -2990,7 +3020,7 @@
 
 /* ── typography: editorial scale ── */
 .sd .hhn { font-size:var(--fs-page-title); letter-spacing:-.022em; line-height:1.04; }
-.sd-hero-eyebrow { font-size:var(--fs-micro); letter-spacing:.08em; margin-bottom:14px; }
+.sd-hero-eyebrow { margin-bottom:14px; }
 .sd .section-title { font-size:var(--fs-section); letter-spacing:-.4px; line-height:1.25; margin-bottom:20px; }
 .sd .section-title > svg:first-child { width:18px; height:18px; }
 .sd .st-step { width:36px; height:36px; font-size:var(--fs-key); }
@@ -3359,6 +3389,13 @@
   .sd .fc-nopr-ico { margin-bottom:5px; }
   .sd .fc-nopr-ico svg { width:24px; height:24px; }
   .sd .fc-col.fc-nopr .fc-check { font-size:var(--fs-small); letter-spacing:0; }
+  /* Words in a cell never split on a phone (client, 27 Nov 2026: "controle-ren…",
+     "beschikba / arheid"). The column leaves ~77px for text: 12px type fits "beschikbaar",
+     and the one phrase with a longer word has its own short wording (.fc-short). */
+  .sd .fc-check { font-size:0.75rem; letter-spacing:0; hyphens:manual; -webkit-hyphens:manual; overflow-wrap:normal; word-break:normal; }
+  .sd .fc-col.fc-nopr .fc-check { font-size:0.75rem; }
+  .sd .fc-long { display:none; }
+  .sd .fc-short { display:inline; }
 
   /* Boarding-pass journey: the three-column route needs the middle rail to give way
      first, otherwise the times and city names lose their space. */
@@ -3456,7 +3493,10 @@
      Give it a full-bleed backdrop so content scrolling underneath is cleanly covered. */
   .sd .tw { background:var(--page-bg); padding:6px 0 8px; }
   .sd .tw::before {
-    content:''; position:absolute; inset:0 -16px; z-index:-1; background:var(--page-bg);
+    content:''; position:absolute; inset:0; z-index:-1; background:var(--page-bg);
+    /* Reaches the screen edges as a shadow, not a wider box: a box 16px past each side was wider
+       than the 12px gutter of a 320px phone and made the whole page scroll sideways. */
+    box-shadow:0 0 0 16px var(--page-bg); clip-path:inset(0 -16px);
   }
 }
 
@@ -3963,4 +4003,101 @@
   text-transform: uppercase;
   color: #6b7280;
   margin-bottom: 8px;
+}
+
+/* Narrow phones: a card head with a button beside its title ("Kamertypes" + "Alle kamertypes
+   bekijken") wraps the button onto its own line instead of running past the screen edge. */
+@media (max-width: 420px) {
+  .sd .hi-card-head { flex-wrap: wrap; }
+  .sd .hi-roomsall { margin-left: 0; width: 100%; }
+}
+
+/* Phones: the bottom booking bar on one compact row. "per persoon vanaf" stays one line above
+   the price (it was three stacked lines, a 130px bar), and the button gives it the room. */
+@media (max-width: 480px) {
+  .sd .mbar { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+  .sd .mbp { flex-shrink: 0; line-height: 1.1; }
+  .sd .mbp small { white-space: nowrap; font-size: var(--fs-micro); margin-bottom: 2px; }
+  .sd .mbc { padding: 12px 16px; white-space: nowrap; }
+}
+
+/* ═══ The date matrix on a phone: three equal cards between the arrows ═══════════════════════
+   Client reference, 26 Nov 2026: on a phone the bar chart squeezed a fourth column under the
+   arrow and cut the picked day in half. Here every day is a card of the same height (the price
+   is the reading; bar heights were a chart a phone has no room for), three fit exactly between
+   the arrows, a swipe snaps to whole cards and the picked day is scrolled to the middle (see
+   fcStripRef in HotelDetail.jsx). Below each card: the weekday, the date and the radio. Colours
+   are the palette's own (HotelDetail.colours.css); this block is layout only. Placed last so it
+   wins over the earlier 900 / 768 / 560 / 380px column widths. */
+@media (max-width:640px) {
+  .sd .fc-week { gap:6px; }
+  .sd .fc-arrow { width:34px; height:34px; }
+  .sd .fc-arrow svg { width:16px; height:16px; }
+  .sd .fc-strip {
+    display:grid; grid-template-columns:none; grid-auto-flow:column;
+    grid-auto-columns:calc((100% - 16px) / 3); gap:8px;
+    overflow-x:auto; scroll-snap-type:x mandatory;
+    -webkit-overflow-scrolling:touch; scrollbar-width:none; padding:2px 0 4px;
+  }
+  .sd .fc-col { flex:none; scroll-snap-align:start; border-radius:14px; }
+  /* A band above every card holds the "Lowest price" or price-move tag, so the cards line up
+     whether or not a day carries one. A flat week has no tags and no band. */
+  .sd .fc-barzone { height:auto; position:relative; padding-top:24px; border-bottom:none; transition:none; }
+  .sd .fc-strip.fc-flat .fc-barzone { height:auto; padding-top:2px; }
+  .sd .fc-lowtag, .sd .fc-movetag {
+    position:absolute; left:50%; bottom:calc(100% - 26px); transform:translateX(-50%); z-index:2;
+    max-width:calc(100% - 6px); margin:0; padding:2px 7px; border-radius:8px;
+    font-size:9px; line-height:1.15; letter-spacing:.03em; text-align:center; white-space:normal;
+  }
+  /* Same height for every card: the inline height drew the price profile. */
+  .sd .fc-bar, .sd .fc-skel .fc-bar {
+    width:100%; height:108px !important; min-height:0; border-radius:14px;
+    padding:12px 4px 9px; justify-content:center;
+  }
+  .sd .fc-barin { justify-content:center; }
+  .sd .fc-nts { margin-top:6px; font-size:12px; }
+  .sd .fc-from { font-size:10px; }
+  /* The picked day is one block: the card and its date band join into a single column. */
+  .sd .fc-col.sel .fc-bar { border-radius:14px 14px 0 0; }
+  .sd .fc-col.sel .fc-under::before { inset:0; border-radius:0 0 14px 14px; }
+  .sd .fc-under { padding:8px 0 10px; gap:0; }
+  .sd .fc-wk { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
+  .sd .fc-date { font-size:var(--fs-body); }
+  .sd .fc-dot { width:18px; height:18px; margin-top:6px; }
+  .sd .fc-tail { display:none; }
+}
+
+/* ═══ The "available" card on a phone ═════════════════════════════════════════════════════════
+   Client screenshot, 26 Nov 2026: the desktop stack (a 34px tick on its own line, the 20px
+   heading under it, then the pill) took most of a phone screen, and the pill wrapped to two
+   lines with its dot left behind on the first. On a phone the tick sits beside the heading on
+   one line, and the pill is a step smaller so "Live beschikbaarheid en prijs bevestigd" fits on
+   one line under them. The checking and failed states use the same markup and follow suit. */
+@media (max-width:640px) {
+  .sd .av-card { padding:16px 12px; gap:12px; border-radius:16px; }
+  .sd .av-main {
+    display:grid; grid-template-columns:auto auto; justify-content:center; align-items:center;
+    column-gap:10px; row-gap:10px;
+  }
+  .sd .av-card .av-head { display:contents; }
+  .sd .av-card .fc-res-mark { width:26px; height:26px; }
+  .sd .av-card .avail-text { font-size:1.125rem; text-align:left; }
+  .sd .av-confirm {
+    grid-column:1 / -1; justify-self:center; margin-top:0;
+    /* 13px is what fits the sentence on one line on a 360px phone (284px of text); on a
+       narrower one it wraps into a rounded box, the dot centred against both lines. */
+    padding:6px 10px; gap:6px; font-size:13px; line-height:1.3; text-align:center; border-radius:15px;
+  }
+}
+
+/* ═══ Prices in the phone date cards ══════════════════════════════════════════════════════════
+   Since the SUNSKY price notation (26 Nov 2026) a card prints its cents when the price has any,
+   and '€ 2.559,18' at 16px is 86px: wider than the 77px a phone card has, and the picked
+   day's pill added 18px more, so the figure ran past the card's edges. On a phone the cents
+   are a step smaller (pcCard in HotelDetail.jsx), the figure scales a little with the screen,
+   and the picked day's pill is narrower. Desktop is unchanged. */
+@media (max-width:640px) {
+  .sd .fc-amt { font-size:clamp(13px, 3.9vw, 16px); letter-spacing:-.02em; white-space:nowrap; }
+  .sd .fc-cents { font-size:.74em; letter-spacing:0; }
+  .sd .fc-col.sel .fc-amt { padding:1px 5px; }
 }

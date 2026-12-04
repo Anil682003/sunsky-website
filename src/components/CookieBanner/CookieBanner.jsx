@@ -16,10 +16,11 @@ import {
  * The cookie notice, in two layers.
  *
  * WHAT IT IS FOR. Nothing on this site may be stored on a visitor's device for a non-essential
- * purpose until they have said yes. Today there is exactly one such thing — the Trustpilot
- * widget, whose iframe writes a `TrustboxSplitTest_*` cookie and reports the page you are on
- * back to Trustpilot. Everything else the site stores (your session, your search, your party,
- * Stripe on the checkout) is strictly necessary and needs no permission.
+ * purpose until they have said yes. Since the cookie review of 2 Dec 2026 that is four
+ * categories: functional (remembering a search or party between visits, faster loading),
+ * analytics (Google Analytics), marketing (Google Ads) and external media (Trustpilot). What
+ * stays necessary is what signing in, booking, paying or the visitor's own cookie and language
+ * choice cannot work without; utils/consentStore COOKIE_INVENTORY lists all of it.
  *
  * LAYER ONE is the banner: Alles weigeren, Voorkeuren instellen, Alles accepteren.
  * LAYER TWO is the settings screen: one toggle per optional category, off by default, with
@@ -33,8 +34,7 @@ import {
  *
  * WHICH CATEGORIES APPEAR. Only the ones actually in use, which the specification requires
  * twice over and which `consentStore.js` drives through `inUse`. Today that is Noodzakelijke
- * plus Externe media. Adding analytics is one flag there, and its toggle appears here on its
- * own.
+ * plus all four optional categories, so the first layer's sentence names exactly those four.
  *
  * WHAT IT DELIBERATELY IS NOT. Not a modal, and there is no close button on the first showing.
  * It does not trap focus and Escape does nothing. A visitor who ignores it is a visitor with no
@@ -231,7 +231,7 @@ function CookieBannerCard() {
               <p className={styles.controller}>
                 Cookies worden geplaatst door {CONTROLLER.name}
                 {CONTROLLER.enterpriseNumber ? ` (${CONTROLLER.enterpriseNumber})` : ''}, de
-                uitbater van holidaybooking.be. In het Cookiebeleid staat elke dienst die de
+                uitbater van sunsky.be en sunsky.nl. In het Cookiebeleid staat elke dienst die de
                 website gebruikt.
               </p>
             )}

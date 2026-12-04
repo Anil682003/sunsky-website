@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from './StayBar.module.css';
 import DateCalendar from '../DateCalendar/DateCalendar';
-import { earliestCheckInISO } from '../../utils/leadTime';
+import { earliestCheckInISO, lastDateFor } from '../../utils/leadTime';
 import { DURATION_BANDS, bandByLabel, bandForNights, bandForTravelDays, daysInBand, stayDaysToNights } from '../../utils/durations';
 
 // The "edit my search" bar on the hotel page: departure date, who's travelling, board,
@@ -91,10 +91,18 @@ function OptionList({ options, current, onPick, scroll }) {
   );
 }
 
-// Spread flat totals across N rooms, biggest rooms first — the page only stores totals plus a
-// room count, so the per-room breakdown has to be reconstructed each time the popover opens.
+// The rooms for the popover. When the page knows how the traveller arranged them (`occupancy`,
+// "2-1,1-0", already checked against the totals) they come back exactly so; otherwise the flat
+// totals are spread across N rooms, biggest rooms first.
 // Each room carries a `dobs` array (one empty string per child) for the DOB pickers.
-function splitRooms(totalAdults, totalChildren, roomCount, knownDobs = []) {
+function splitRooms(totalAdults, totalChildren, roomCount, knownDobs = [], occupancy = '') {
+  if (occupancy) {
+    let ci = 0;
+    return occupancy.split(',').map((x) => {
+      const [a, c] = x.split('-').map(Number);
+      return { adults: a, children: c, dobs: Array.from({ length: c }, () => knownDobs[ci++] || '') };
+    });
+  }
   const n = Math.max(1, roomCount);
   // The dates already entered are handed back in, in the order they were collected, so
   // re-opening the popover shows the birthdays the traveller typed rather than blank
@@ -112,7 +120,7 @@ function splitRooms(totalAdults, totalChildren, roomCount, knownDobs = []) {
 
 export default function StayBar({
   checkIn, formatDate,
-  adults, children: childCount, childAges = '', childDobs = '', rooms: roomCount = 1,
+  adults, children: childCount, childAges = '', childDobs = '', rooms: roomCount = 1, occupancy = '',
   board = '', boardOptions = [], boardHint = '',
   origin, originAny = false, originOptions = [], originLabel = (c) => c, destination = '', originNotes = {},
   transport = 'package',
@@ -152,14 +160,14 @@ export default function StayBar({
   // every tap, so nothing is committed until "Save". Re-seeded from the committed values whenever
   // the popover opens, so dismissing it discards the draft.
   const dobList = childDobs ? childDobs.split(',').map((d) => d.trim()) : [];
-  const [draft, setDraft] = useState(() => splitRooms(adults, childCount, roomCount, dobList));
+  const [draft, setDraft] = useState(() => splitRooms(adults, childCount, roomCount, dobList, occupancy));
   // Re-seed on every OPEN, not when the committed values change — otherwise a draft abandoned by
   // clicking away survives and reappears the next time the popover is opened.
   const paxOpen = openField === 'pax';
   const [wasPaxOpen, setWasPaxOpen] = useState(paxOpen);
   if (paxOpen !== wasPaxOpen) {
     setWasPaxOpen(paxOpen);
-    if (paxOpen) setDraft(splitRooms(adults, childCount, roomCount, dobList));
+    if (paxOpen) setDraft(splitRooms(adults, childCount, roomCount, dobList, occupancy));
   }
 
   const dAdults = draft.reduce((s, r) => s + r.adults, 0);
@@ -194,7 +202,10 @@ export default function StayBar({
   };
 
   const saveOccupancy = () => {
-    onChange({ adults: String(dAdults), children: String(dChildren), rooms: String(draft.length) });
+    onChange({
+      adults: String(dAdults), children: String(dChildren), rooms: String(draft.length),
+      occupancy: draft.map((r) => `${r.adults}-${r.children}`).join(','),
+    });
     if (dChildren > 0) {
       const dobs = draft.flatMap((r) => r.dobs);
       const ages = dobs.map((dob) => {
@@ -215,8 +226,11 @@ export default function StayBar({
     const a = ageFromDob(dob);
     return a != null ? a : DEFAULT_CHILD_AGE;
   }).join(',');
-  const dirty = `${dAdults}|${dChildren}|${draft.length}|${dChildren ? draftAgesStr : ''}`
-    !== `${adults}|${childCount}|${roomCount}|${childCount ? childAges : ''}`;
+  // Moving a traveller to another room is a change too (the totals stay the same).
+  const layoutOf = (rooms) => rooms.map((r) => `${r.adults}-${r.children}`).join(',');
+  const committedLayout = layoutOf(splitRooms(adults, childCount, roomCount, [], occupancy));
+  const dirty = `${dAdults}|${dChildren}|${draft.length}|${dChildren ? draftAgesStr : ''}|${layoutOf(draft)}`
+    !== `${adults}|${childCount}|${roomCount}|${childCount ? childAges : ''}|${committedLayout}`;
 
   // Two different floors, and they are not the same date.
   //
@@ -258,6 +272,7 @@ export default function StayBar({
             value={checkIn || ''}
             onChange={(iso) => { onChange({ checkIn: iso }); close(); }}
             min={earliest}
+            max={lastDateFor(transport === 'package' ? 'package' : 'hotel')}
             months={1}
             legend
             isUnavailable={isUnavailable}

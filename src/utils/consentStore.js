@@ -28,7 +28,9 @@ export const SCHEMA_VERSION = 1;
  * retention. Every visitor is then asked again, because a decision given against the old
  * description is not a decision about the new one.
  */
-export const POLICY_VERSION = 2;
+// 3 (2 Dec 2026): Functionele cookies became a real category, conveniences moved out of
+// "necessary", and Google Analytics / Google Ads were listed by name.
+export const POLICY_VERSION = 3;
 
 /**
  * 180 days. The APD calls six months "redelijk in beginsel" (reasonable in principle). It is
@@ -46,11 +48,13 @@ const MAX_AGE_SECONDS = MAX_AGE_DAYS * 24 * 60 * 60;
  * display an empty one, so a category sits here dormant until the site really uses it. That
  * keeps the registry honest AND makes turning one on a one-line change rather than a UI job.
  *
- * TODAY exactly one optional category is in use: `external_media`, which is the Trustpilot
- * review widget. Its iframe writes a `TrustboxSplitTest_*` cookie and tells Trustpilot which
- * page you are on, which is precisely "an embed that sends data to another party". There is no
- * analytics, no tag manager and no marketing pixel anywhere in this codebase, so those three
- * categories would be empty boxes and are not shown.
+ * TODAY all four optional categories are in use (cookie review, 2 Dec 2026):
+ *   - functional: conveniences the site works without (last search, party, recent searches,
+ *     dismissed notices, cached site content). utils/deviceStorage keeps them between visits
+ *     only with this consent.
+ *   - analytics: Google Analytics 4, through the GTM container.
+ *   - marketing: Google Ads click measurement, which GA4 does through its Google Ads link.
+ *   - external_media: the Trustpilot review widget.
  *
  * `necessary` is registered so the record is complete and auditable; it has no toggle, and
  * `has()` short-circuits it to true.
@@ -64,15 +68,17 @@ export const PURPOSES = Object.freeze([
     inUse: true,
     label: 'Noodzakelijke cookies',
     description:
-      'Beveiliging, sessie, boekingsstappen, inloggen, gevraagde betaalfuncties en het bewaren van je cookiekeuze.',
+      'Inloggen, boeken en betalen, de taal die je zelf kiest en het bewaren van je cookiekeuze. Zonder deze werkt de website of de gevraagde functie niet.',
   }),
   Object.freeze({
     key: 'functional',
     optional: true,
-    inUse: false,
+    // IN USE since 2 Dec 2026: what used to be stored for everyone as "necessary" but is a
+    // convenience. Without this consent it lasts only for the visit (utils/deviceStorage).
+    inUse: true,
     label: 'Functionele cookies',
     description:
-      'Optionele voorkeuren of gemaksfuncties die niet strikt noodzakelijk zijn.',
+      'Onthouden je laatste zoekopdracht, reisgezelschap en voorkeuren voor je volgende bezoek, en laden de website sneller. Zonder toestemming onthouden we dit alleen tijdens je bezoek.',
   }),
   Object.freeze({
     key: 'analytics',
@@ -81,7 +87,7 @@ export const PURPOSES = Object.freeze([
     optional: true,
     inUse: true,
     label: 'Analytische cookies',
-    description: 'Bezoekersstatistieken, prestatiemeting en foutanalyse.',
+    description: 'Google Analytics: bezoekersstatistieken en hoe de website wordt gebruikt, zodat we hem kunnen verbeteren.',
   }),
   Object.freeze({
     key: 'marketing',
@@ -91,7 +97,7 @@ export const PURPOSES = Object.freeze([
     optional: true,
     inUse: true,
     label: 'Marketingcookies',
-    description: 'Advertenties, remarketing, profilering of marketingmeting.',
+    description: 'Google Ads: meten welke advertenties bezoekers naar onze website brengen en tot een boeking leiden, en advertenties van SUNSKY afstemmen op je bezoek.',
   }),
   Object.freeze({
     key: 'external_media',
@@ -243,16 +249,27 @@ export function clearedConsentCookie() {
  * What SUNSKY actually stores on the visitor's device, per category.
  *
  * Section 5 of the cookie specification: name, who sets it, category, purpose, duration. This
- * is the list the settings screen and the Cookiebeleid must show, and it has to MATCH what the
- * browser really holds — a list that disagrees with the network tab is worse than no list.
+ * is the list the settings screen and the Cookiebeleid show (components/CookieBanner and
+ * components/CookieOverview), and it has to MATCH what the browser really holds: a list that
+ * disagrees with the network tab is worse than no list.
  *
- * Every entry below was read out of this codebase, not copied from a template. `party` is
- * 'SUNSKY' for first-party storage we set ourselves and the vendor name otherwise.
+ * Audited 2 Dec 2026 against the code AND against www.sunsky.be / www.sunsky.nl in a clean
+ * browser: refusing everything leaves only `sunsky_consent`; accepting everything adds `_ga`,
+ * `_ga_X4N72FR2YL` and, after an ad click, `_gcl_aw` / `_gcl_gb` / `_gcl_ag` plus `_gcl_ls`.
+ * Google Ads measurement runs through GA4's Google Ads link (the GTM container has no separate
+ * Ads tag), which is why `_gcl_au` is not set and not listed. `X4N72FR2YL` is the GA4
+ * measurement id configured in GTM: if SUNSKY ever changes property, rename that row.
  *
- * Trustpilot's own retention is stated by Trustpilot, not by us, so it is marked as set by
- * them; if they publish a precise term, put it in `duration` here.
+ * NECESSARY means the site or a function the visitor asked for cannot work without it (signing
+ * in, paying, the booking they are making, their own cookie or language choice). Anything that
+ * only saves typing or time is FUNCTIONAL and lives in utils/deviceStorage, which keeps it
+ * between visits only with that consent. consentStore.test.js holds the two lists together.
+ *
+ * Retention for Google and Stripe is stated by them; the figures here are their published
+ * defaults. Trustpilot does not publish one, so it is marked as theirs.
  */
 export const COOKIE_INVENTORY = Object.freeze([
+  // ── Noodzakelijk ────────────────────────────────────────────────────────────────────────
   Object.freeze({
     category: 'necessary',
     name: CONSENT_COOKIE,
@@ -266,16 +283,16 @@ export const COOKIE_INVENTORY = Object.freeze([
     name: 'accessToken, refreshToken, user',
     party: 'SUNSKY',
     type: 'Local storage',
-    purpose: 'Houdt je ingelogd en haalt je boekingen op in Mijn boeking.',
-    duration: 'Tot je uitlogt of je browseropslag wist',
+    purpose: 'Houdt je ingelogd en haalt je boekingen op in Mijn boeking. Alleen als je inlogt.',
+    duration: 'Tot je uitlogt',
   }),
   Object.freeze({
     category: 'necessary',
-    name: 'sunsky.lastSearch, sunsky:favDestCodes',
+    name: 'sunsky_booking_access',
     party: 'SUNSKY',
     type: 'Local storage',
-    purpose: 'Onthoudt je laatste zoekopdracht en bestemmingen, zodat je niet opnieuw hoeft te typen.',
-    duration: 'Tot je je browseropslag wist',
+    purpose: 'Geeft alleen jou toegang tot je online boeking en de betaling ervan, ook als je bank je terugstuurt in een ander tabblad.',
+    duration: '7 dagen',
   }),
   // The checkout draft (utils/checkoutDraft.js). Written out rather than imported: that module
   // touches sessionStorage as it loads, and this file has to stay importable without a DOM.
@@ -283,21 +300,129 @@ export const COOKIE_INVENTORY = Object.freeze([
   // other fails that test.
   Object.freeze({
     category: 'necessary',
-    name: 'sunsky.checkoutDraft.v1',
+    name: 'sunsky.checkoutDraft.v1, sunsky.checkoutSession.v1',
     party: 'SUNSKY',
     type: 'Session storage',
-    purpose: 'Bewaart wat je bij het afrekenen al hebt ingevuld, zodat je niets kwijtraakt als je inlogt of een account aanmaakt.',
+    purpose: 'Bewaart wat je bij het boeken al hebt ingevuld en aanvaard, zodat je niets kwijtraakt als je inlogt of een account aanmaakt.',
     duration: '30 minuten, of tot je het tabblad sluit',
+  }),
+  Object.freeze({
+    category: 'necessary',
+    name: 'sunsky.lang',
+    party: 'SUNSKY',
+    type: 'Local storage',
+    purpose: 'Onthoudt de taal die je zelf kiest (Nederlands of Engels). Alleen als je van taal wisselt.',
+    duration: 'Tot je je browseropslag wist',
+  }),
+  Object.freeze({
+    category: 'necessary',
+    name: 'sunsky.resultRandomSeed, sunsky.reloadedForBuild',
+    party: 'SUNSKY',
+    type: 'Session storage',
+    purpose: 'Houdt de volgorde van de zoekresultaten gelijk tijdens je bezoek, en laadt de website één keer opnieuw na een update.',
+    duration: 'Tot je het tabblad sluit',
   }),
   Object.freeze({
     category: 'necessary',
     name: '__stripe_mid, __stripe_sid',
     party: 'Stripe',
     type: 'Cookie',
-    purpose: 'Verwerkt je betaling veilig en voorkomt fraude tijdens het afrekenen.',
-    duration: 'Sessie tot 1 jaar (bepaald door Stripe)',
+    purpose: 'Verwerkt je betaling veilig en voorkomt fraude. Alleen op de betaalpagina.',
+    duration: '__stripe_sid 30 minuten, __stripe_mid 1 jaar',
     recipient: 'Stripe Payments Europe, Ltd.',
   }),
+
+  // ── Functioneel (utils/deviceStorage) ───────────────────────────────────────────────────
+  Object.freeze({
+    category: 'functional',
+    name: 'sunsky.lastSearch',
+    party: 'SUNSKY',
+    type: 'Local storage',
+    purpose: 'Onthoudt je laatste zoekopdracht (bestemming, data, vertrekluchthaven), zodat je niet opnieuw hoeft te typen.',
+    duration: '7 dagen (zonder toestemming: tot je het tabblad sluit)',
+  }),
+  Object.freeze({
+    category: 'functional',
+    name: 'sunsky.pax, sunsky.travellers',
+    party: 'SUNSKY',
+    type: 'Local storage',
+    purpose: 'Onthoudt je reisgezelschap (aantal reizigers, kamerverdeling en geboortedata van kinderen) en de namen en geboortedata die je bij het boeken bevestigde, zodat je ze niet opnieuw hoeft in te vullen.',
+    duration: '8 dagen (zonder toestemming: tot je het tabblad sluit)',
+  }),
+  Object.freeze({
+    category: 'functional',
+    name: 'sunsky.recentSearches, sunsky:favDestCodes',
+    party: 'SUNSKY',
+    type: 'Local storage',
+    purpose: 'Toont je laatst gezochte bestemmingen en hotels, en opent een favoriet hotel met de juiste bestemming en prijzen.',
+    duration: 'Tot je je browseropslag wist (zonder toestemming: tot je het tabblad sluit)',
+  }),
+  Object.freeze({
+    category: 'functional',
+    name: 'sunsky.siteSwitch, sunsky.announcementDismissed',
+    party: 'SUNSKY',
+    type: 'Local storage',
+    purpose: 'Onthoudt dat je de vraag over sunsky.be of sunsky.nl al hebt beantwoord, of een melding bovenaan hebt gesloten.',
+    duration: 'Tot je je browseropslag wist (zonder toestemming: tot je het tabblad sluit)',
+  }),
+  Object.freeze({
+    category: 'functional',
+    name: 'sunsky.headerConfig.v1, sunsky.siteTheme, sunsky.shared.v1:*',
+    party: 'SUNSKY',
+    type: 'Local storage',
+    purpose: 'Bewaart een kopie van de menu’s, kleuren en vaste website-inhoud, zodat de website bij je volgende bezoek sneller laadt.',
+    duration: 'Tot je je browseropslag wist (zonder toestemming: niet bewaard)',
+  }),
+
+  // ── Analytisch ──────────────────────────────────────────────────────────────────────────
+  Object.freeze({
+    category: 'analytics',
+    name: '_ga',
+    party: 'Google Analytics',
+    type: 'Cookie',
+    purpose: 'Onderscheidt bezoekers met een willekeurig nummer, zodat Google Analytics bezoeken en terugkerende bezoekers kan tellen.',
+    duration: '2 jaar',
+    recipient: 'Google Ireland Limited',
+  }),
+  Object.freeze({
+    category: 'analytics',
+    name: '_ga_X4N72FR2YL',
+    party: 'Google Analytics',
+    type: 'Cookie',
+    purpose: 'Houdt je bezoek bij (sessie): welke pagina’s je bekijkt en hoe lang, voor de statistieken van Google Analytics.',
+    duration: '2 jaar',
+    recipient: 'Google Ireland Limited',
+  }),
+  Object.freeze({
+    category: 'analytics',
+    name: 'sunsky_purchase_sent, sunsky_pending_purchase',
+    party: 'SUNSKY',
+    type: 'Local / session storage',
+    purpose: 'Zorgt dat een boeking één keer als aankoop wordt gemeten, ook als je na een bankbetaling terugkeert of de bevestiging opnieuw opent.',
+    duration: 'Tot je je browseropslag wist (sunsky_pending_purchase: tot je het tabblad sluit)',
+  }),
+
+  // ── Marketing ───────────────────────────────────────────────────────────────────────────
+  Object.freeze({
+    category: 'marketing',
+    name: '_gcl_aw, _gcl_gb, _gcl_ag',
+    party: 'Google Ads',
+    type: 'Cookie',
+    purpose: 'Onthoudt via welke Google-advertentie je op onze website kwam, zodat een boeking aan die advertentie gekoppeld kan worden. Alleen als je via een advertentie binnenkomt.',
+    duration: '90 dagen',
+    recipient: 'Google Ireland Limited',
+  }),
+  Object.freeze({
+    category: 'marketing',
+    name: '_gcl_ls',
+    party: 'Google Ads',
+    type: 'Local storage',
+    purpose: 'Bewaart dezelfde advertentieklik als reservekopie van de cookies hierboven.',
+    duration: 'Bepaald door Google',
+    recipient: 'Google Ireland Limited',
+  }),
+
+  // ── Externe media ───────────────────────────────────────────────────────────────────────
   Object.freeze({
     category: 'external_media',
     name: 'TrustboxSplitTest_*',

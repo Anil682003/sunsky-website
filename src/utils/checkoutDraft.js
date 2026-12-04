@@ -18,7 +18,7 @@
  * 2. IT EXPIRES 30 MINUTES AFTER THE LAST SAVE. Long enough to find a password, read a reset
  *    code out of an email and come back; short enough that a draft never outlives the visit it
  *    belonged to. Past the window the record is deleted rather than ignored, and `purgeDraft()`
- *    runs when this module is first imported, exactly as paxStore does with its 48 hours.
+ *    runs when this module is first imported, exactly as paxStore does with its 8 days.
  *
  * 3. A DRAFT BELONGS TO ONE TRIP. It is filed under a fingerprint of the trip it was typed
  *    for, and a checkout for any other trip gets nothing back and deletes it. Restoring a

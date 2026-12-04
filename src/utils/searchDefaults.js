@@ -37,6 +37,12 @@ export function defaultSearchContext(now = new Date()) {
  * The href of a hotel's detail page, carrying enough context for it to price the stay and
  * render a header before its own content request lands.
  *
+ * WHO IS TRAVELLING is written only when the caller passes a context (`ctx`). A link with no
+ * search behind it (the header's hotel-name search, a homepage card without a package) leaves the
+ * party out, so the hotel page uses the party the traveller saved (utils/paxStore), and two
+ * adults when there is none. It used to write "2 adults, 1 room", and the hotel page, which
+ * lets a link's own party win, ignored the saved family (Levent, 2 Dec 2026).
+ *
  * Returns null when there is no hotelCode — the caller must then render something that is not
  * a link, rather than a link to `/hotel/undefined`.
  *
@@ -44,17 +50,18 @@ export function defaultSearchContext(now = new Date()) {
  *           img?:string, destinationCode?:string }} hotel
  * @param {object} [ctx] search context; defaults to defaultSearchContext()
  */
-export function hotelDetailHref(hotel, ctx = defaultSearchContext()) {
+export function hotelDetailHref(hotel, ctx) {
   const code = hotel?.hotelCode;
   if (code == null || String(code).trim() === '') return null;
-  const qs = new URLSearchParams({
-    checkIn:  ctx.checkIn,
-    checkOut: ctx.checkOut,
-    adults:   ctx.adults,
-    children: ctx.children,
-    rooms:    ctx.rooms,
-    nights:   ctx.nights,
-  });
+  const own = ctx != null;
+  const c = own ? ctx : defaultSearchContext();
+  const qs = new URLSearchParams({ checkIn: c.checkIn, checkOut: c.checkOut });
+  if (own) {
+    qs.set('adults', c.adults);
+    qs.set('children', c.children);
+    qs.set('rooms', c.rooms);
+  }
+  qs.set('nights', c.nights);
   if (hotel.destinationCode) qs.set('destination', hotel.destinationCode);
   if (hotel.name)            qs.set('name', String(hotel.name).trim());
   if (hotel.img)             qs.set('img', hotel.img);

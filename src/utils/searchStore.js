@@ -31,6 +31,8 @@
  * fills the form in again, which is exactly where they stood before this existed.
  */
 
+import { preferenceStorage } from './deviceStorage';
+// A preference: kept between visits only with functional consent (utils/deviceStorage).
 const KEY = 'sunsky.lastSearch';
 
 /** How long a remembered search survives without being re-saved. */
@@ -154,7 +156,7 @@ const normalise = (raw) => {
 /** Read the raw record with its timestamp. Null if absent, unparseable, or storage is blocked. */
 const readRaw = () => {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY));
+    const raw = JSON.parse(preferenceStorage()?.getItem(KEY) ?? null);
     return raw && typeof raw === 'object' ? raw : null;
   } catch { return null; }
 };
@@ -171,7 +173,7 @@ export const purgeSearch = () => {
   if (!raw) return false;
   const at = Number(raw.at);
   if (Number.isFinite(at) && Date.now() - at < SEARCH_TTL_MS) return false;
-  try { localStorage.removeItem(KEY); } catch { /* blocked storage: nothing to remove from */ }
+  try { preferenceStorage()?.removeItem(KEY); } catch { /* blocked storage: nothing to remove from */ }
   return true;
 };
 
@@ -211,14 +213,14 @@ export const saveSearch = (search) => {
   const rec = normalise(search);
   if (!rec) return null;
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...rec, v: 2, at: Date.now() }));
+    preferenceStorage()?.setItem(KEY, JSON.stringify({ ...rec, v: 2, at: Date.now() }));
   } catch { /* full or blocked — the search still stands for this session */ }
   return rec;
 };
 
 /** Forget the last search outright. */
 export const clearSearch = () => {
-  try { localStorage.removeItem(KEY); } catch { /* nothing to remove from */ }
+  try { preferenceStorage()?.removeItem(KEY); } catch { /* nothing to remove from */ }
 };
 
 /**

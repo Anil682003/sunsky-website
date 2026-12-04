@@ -6,6 +6,10 @@ import { useCompanyContact } from '../../api';
 import HotelPhotoFallback from '../../components/HotelPhotoFallback/HotelPhotoFallback';
 import i18n from '../../i18n';
 import './Confirmation.css';
+import { formatDiscount } from '../../utils/promotions';
+import { moneyFull } from '../../utils/money';
+import HotelInfoBox from '../../components/HotelInfoBox/HotelInfoBox';
+import SupplierRemarks from '../../components/SupplierRemarks/SupplierRemarks';
 
 /* ── tiny SVG helper (same pattern as Checkout) ── */
 const S = ({ children, size = 16, sw = 2, fill = 'none', ...rest }) => (
@@ -65,7 +69,8 @@ function useCountUp(target, dur = 1100, delay = 600) {
     const tick = (t) => {
       if (t < t0) { raf = requestAnimationFrame(tick); return; }
       const p = Math.min(1, (t - t0) / dur);
-      setV(Math.round(target * (1 - Math.pow(1 - p, 3))));
+      // To the cent: the amount paid can have cents (Pricing Logic's rounding, 26 Nov 2026).
+      setV(Math.round(target * (1 - Math.pow(1 - p, 3)) * 100) / 100);
       if (p < 1) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -91,6 +96,10 @@ export default function Confirmation({
   // Decided at the checkout (it owns the live rate) and passed in, so this page never has to
   // re-derive refundability from a rateKey and risk disagreeing with what was accepted.
   nonRefundable = false,
+  // The information box as saved with the booking (server answer; null when it was not shown).
+  hotelInfo = null,
+  // The Hotelbeds rate comments the customer accepted before booking (null for other suppliers).
+  rateComments = null,
 }) {
   const { t } = useTranslation('checkout');
   const navigate = useNavigate();
@@ -103,11 +112,8 @@ export default function Confirmation({
   const isTransfer = booking.kind === 'transfer';
   // This is a record of what was CHARGED, so it shows the exact amount: cents only when the
   // charge had any. Rounding here (as it used to, to the nearest euro) misstated the payment.
-  // Written the house way whatever the browser: dot for thousands, comma for cents (€1.012,60).
-  const money = (n) => {
-    const v = Math.round((Number(n) || 0) * 100) / 100;
-    return `${ccy}${v.toLocaleString('nl-BE', Number.isInteger(v) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  };
+  // The booking summary: always two decimals in the SUNSKY notation (utils/money.js), € 1.012,60.
+  const money = (n) => moneyFull(Math.round((Number(n) || 0) * 100) / 100, { currency: ccy });
   // A deposit booking has paid its deposit; the balance follows from My Bookings.
   const isDeposit = payment?.plan === 'deposit' && Number(payment.amount) > 0;
   const paidNow = isDeposit ? Number(payment.amount) : pricing.total;
@@ -201,8 +207,10 @@ export default function Confirmation({
           bookingDate: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' }),
           status: 'Confirmed',
           hotel: { name: booking.hotelName, stars: Math.min(booking.stars, 5), location: booking.loc },
-          checkIn: { date: stripDay(booking.flight?.outDate) || booking.dateLabel, time: '14:00' },
-          checkOut: { date: stripDay(booking.flight?.retDate) || '', time: '12:00' },
+          // No check-in / check-out time (Remarks Filter V1.2): the hotel's own times are only in the
+          // general hotel information; a SUNSKY default would be a promise the hotel never made.
+          checkIn: { date: stripDay(booking.flight?.outDate) || booking.dateLabel },
+          checkOut: { date: stripDay(booking.flight?.retDate) || '' },
           nights: booking.nights, roomCount: 1, guests: travellers.length,
           board: booking.meal || booking.board,
           travelers: travellers.map((t, i) => ({
@@ -226,7 +234,7 @@ export default function Confirmation({
             // Only data we actually have — no placeholder hotel phone/fax/email.
             address: [booking.loc],
           },
-          stay: { checkInTime: '14:00', checkOutTime: '12:00', earlyCheckIn: 'Subject to availability', lateCheckOut: 'Subject to availability' },
+          stay: { earlyCheckIn: 'Subject to availability', lateCheckOut: 'Subject to availability' },
           important: [
             'Deposit on arrival.',
             'Please note: if cancelled, modified or in case of no-show, the hotel price of the reservation will be charged.',
@@ -469,6 +477,10 @@ export default function Confirmation({
               {pricing.roomExtraTotal > 0 && <div className="ckc-kv-row"><span>{t('checkout:summary.roomUpgrade', 'Room upgrade')}</span><b>{money(pricing.roomExtraTotal)}</b></div>}
               {pricing.transferTotal > 0 && <div className="ckc-kv-row"><span>{t('checkout:summary.airportTransfer', 'Airport transfer (per vehicle)')}</span><b>{money(pricing.transferTotal)}</b></div>}
               {insAmount > 0 && <div className="ckc-kv-row"><span>{insurance?.name}</span><b>{money(insAmount)}</b></div>}
+              {/* The promotion SUNSKY accepted the booking with: one line under its name. */}
+              {pricing.promotion && Number(pricing.promotion.amount) > 0 && (
+                <div className="ckc-kv-row" data-testid="promotion-line"><span>{pricing.promotion.name}</span><b>{formatDiscount(pricing.promotion.amount)}</b></div>
+              )}
               {isDeposit ? (
                 <>
                   <div className="ckc-kv-row"><span>{t('checkout:confirmation.tripTotal', 'Trip total')}</span><b>{money(pricing.total)}</b></div>
@@ -508,6 +520,12 @@ export default function Confirmation({
               <div className="ckc-card-foot">{t('checkout:confirmation.acceptedThisCondition', 'You accepted this condition when you paid.')}</div>
             </section>
           )}
+
+          {/* "Belangrijke informatie van het hotel" exactly as saved with this booking: the same
+              data the travel confirmation and the accommodation voucher print. */}
+          {!isFlight && !isTransfer && hotelInfo && <HotelInfoBox snapshot={hotelInfo} className="ckc-reveal" />}
+          {/* The specific conditions of the booked rate, as accepted before booking (Rate Comments V1.2). */}
+          {!isFlight && !isTransfer && rateComments && <SupplierRemarks text={rateComments} className="ckc-reveal" />}
         </div>
 
         {/* ═══ WHAT HAPPENS NEXT ═══ */}

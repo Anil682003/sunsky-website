@@ -7,6 +7,7 @@ import {
   emptyCategories,
   OPTIONAL_PURPOSES,
 } from '../utils/consentStore';
+import { enforceFunctionalConsent } from '../utils/deviceStorage';
 
 const ConsentContext = createContext(null);
 
@@ -35,6 +36,9 @@ export function ConsentProvider({ children }) {
     const next = buildRecord(source, categories);
     if (typeof document !== 'undefined') {
       document.cookie = consentCookie(next, { secure: isSecure() });
+      // The functional choice applies to what is already on the device straight away: kept
+      // between visits once accepted, removed once refused or withdrawn.
+      enforceFunctionalConsent();
     }
 
     // Anything that was ON and is now OFF has to actually stop, and a third party already

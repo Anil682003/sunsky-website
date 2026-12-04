@@ -46,10 +46,9 @@ describe('a CMS-picked hotel card', () => {
     expect(q.get('destination')).toBe('AYT');
     expect(q.get('name')).toBe('Rixos Premium Belek');
     expect(q.get('stars')).toBe('5');
-    // Without dates and occupancy the detail page cannot price anything.
-    expect(q.get('adults')).toBe('2');
-    expect(q.get('rooms')).toBe('1');
-    expect(q.get('children')).toBe('0');
+    // Without dates the detail page cannot price anything. The party is left out: the hotel
+    // page uses the one the traveller saved, else 2 adults (Levent, 2 Dec 2026).
+    for (const k of ['adults', 'rooms', 'children']) expect(q.has(k)).toBe(false);
     expect(q.get('nights')).toBe('7');
     expect(q.get('checkIn')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(q.get('checkOut')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -88,7 +87,7 @@ describe('a CMS-picked hotel card', () => {
     const card = cardFor('Rixos Premium Belek');
     expect(within(card).getByText('🇹🇷 Antalya, Turkey')).toBeInTheDocument();
     expect(within(card).getByText('9.2')).toBeInTheDocument();
-    await waitFor(() => expect(card.textContent).toMatch(/€551/));
+    await waitFor(() => expect(card.textContent).toMatch(/€\s551/));
     expect(card.textContent).not.toMatch(/€899/);
     expect(within(card).getByRole('img')).toHaveAttribute('src', HOTEL.imageUrl);
   });

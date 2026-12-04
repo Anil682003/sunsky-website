@@ -22,20 +22,16 @@ import {
 import AirportClashPanel from '../../../components/AirportClashPanel/AirportClashPanel';
 import { usePackageDepartureDates, makeIsUnavailable, departureSummary } from '../../../hooks/usePackageDepartureDates';
 import { usePackageAirports } from '../../../hooks/usePackageAirports';
+import { useOriginPackages } from '../../../hooks/useOriginPackages';
 import { searchGate } from '../../../utils/searchGate';
 
 // Ticked airports checked one by one for destination greying; more than this greys nothing.
 const MAX_FEASIBILITY_ORIGINS = 6;
 
-// How far ahead the homepage calendar asks about flyable departure days. The endpoint answers
-// 31 days per request, so a quarter costs three and the full twelve-month horizon would cost
-// twelve every time the panel opens. Days beyond it stay selectable rather than greyed on no
-// evidence. Matches DEPARTURE_LOOKAHEAD_DAYS on Results and the hotel page.
-const HERO_DEPARTURE_LOOKAHEAD_DAYS = 92;
 // One definition of ISO date arithmetic, shared with the results page and the feasibility hooks.
 import { isoAddDays } from '../../Results/packageResults';
-import { earliestCheckInISO } from '../../../utils/leadTime';
-import { loadPax, savePax } from '../../../utils/paxStore';
+import { earliestCheckInISO, lastDepartureISO, lastDateFor } from '../../../utils/leadTime';
+import { loadPax, savePax, occupancyOf, roomsFromOccupancy } from '../../../utils/paxStore';
 import { loadSearch, saveSearch } from '../../../utils/searchStore';
 import { navHeightPx } from '../../../utils/navHeight';
 
@@ -54,17 +50,20 @@ const MAX_ROOMS = 8;
 
 /**
  * The rooms this search starts with: the party last committed anywhere on the site if it is
- * still within its 48 hours (utils/paxStore), otherwise the two adults this has always
+ * still within its 8 days (utils/paxStore), otherwise the two adults this has always
  * assumed. Nothing arrives by link here — the home page carries no occupancy in its URL — so
  * the store is the only thing that can answer, and a traveller who searched yesterday should
  * not have to re-enter their children's birthdays to search again.
  *
- * The totals are spread back across the rooms the same way the results page spreads them,
- * biggest first, since only the counts were stored and not which child sat in which room.
+ * The rooms come back exactly as they were arranged when the party carries its allocation
+ * (Levent, 2 Dec 2026). An older record has only the counts, which are spread back across the
+ * rooms the same way the results page spreads them, biggest first.
  */
 const initialRooms = () => {
   const pax = loadPax();
   if (!pax) return [{ adults: 2, children: 0, dobs: [] }];
+  const arranged = roomsFromOccupancy(pax.occupancy, pax.childDobs);
+  if (arranged && arranged.length <= MAX_ROOMS) return arranged;
   const nRooms = Math.max(1, Math.min(MAX_ROOMS, parseInt(pax.rooms, 10) || 1));
   const nAdults = Math.max(1, parseInt(pax.adults, 10) || 2);
   const nChildren = Math.max(0, parseInt(pax.children, 10) || 0);
@@ -601,6 +600,17 @@ export default function Hero() {
   // Not today: the earliest departure anyone may pick is 24 hours out, in Belgian time
   // (utils/leadTime.js). The name stays for the calendar code that reads it as "the floor".
   const todayISO = earliestCheckInISO();
+  // The last date each calendar offers (Levent, 2 Dec 2026): Flight + Hotel the 12-month search
+  // horizon, Hotel only and Flight only 16 months. A remembered date past it is dropped, not kept.
+  const stayMaxDate = lastDateFor(transport === 'package' ? 'package' : 'hotel');
+  const flightMaxDate = lastDateFor('flight');
+  useEffect(() => {
+    if (date && date > stayMaxDate) setDate('');
+  }, [date, stayMaxDate]);
+  useEffect(() => {
+    if (flightDate && flightDate > flightMaxDate) setFlightDate('');
+    if (flightReturnDate && flightReturnDate > flightMaxDate) setFlightReturnDate('');
+  }, [flightDate, flightReturnDate, flightMaxDate]);
 
   const totalAdults   = roomsList.reduce((n, r) => n + r.adults, 0);
   const totalChildren = roomsList.reduce((n, r) => n + r.children, 0);
@@ -625,13 +635,23 @@ export default function Hero() {
     ? chosenOrigins
     : [];
   const feasibilityOrigin = feasibilityOrigins.length === 1 ? feasibilityOrigins[0] : '';
+  // No date chosen: every flight check below looks at the whole 12 months (`span: 'year'`, the
+  // admin's route check). Before 27 Nov 2026 it looked at the next 31 days only, which greyed
+  // every summer-only route in winter (Brussels: Bodrum, Marmaris, Fethiye…).
+  const checkSpan = date ? undefined : 'year';
+  // A trip length the traveller chose counts for the Search check (Levent, 27 Nov 2026); "Geen
+  // voorkeur" asks about every length.
+  const durationBand = duration ? findBand(duration) : null;
+  const checkTravelDays = durationBand
+    ? Array.from({ length: durationBand.maxDays - durationBand.minDays + 1 }, (_, i) => durationBand.minDays + i).join(',')
+    : undefined;
   const { unreachable: unreachableDests } = useDestinationFeasibility({
     enabled: feasibilityOrigins.length > 0,
     origins: feasibilityOrigins,
-    // Only a date the traveller actually chose narrows the window; otherwise the endpoint's
-    // own default (the next 31 days) stands.
+    // Only a date the traveller actually chose narrows the window; otherwise the whole year.
     from: date || undefined,
     to: date ? isoAddDays(date, Math.max(0, Number(flexDays) || 0)) : undefined,
+    span: checkSpan,
     adults: totalAdults,
     children: totalChildren,
   });
@@ -668,15 +688,21 @@ export default function Hero() {
    * least one: with nothing chosen there is no question to ask, and a calendar greyed on a
    * search nobody has described yet would be greyed on nothing.
    *
-   * A quarter ahead, like the other two, because the endpoint answers 31 days per request and a
-   * full year would be twelve of them every time the panel opens. `makeIsUnavailable` leaves
-   * days past the window selectable, since they were never judged.
+   * The whole 12-month search horizon (Levent, 1 Dec 2026: Mykonos in winter greyed, its summer
+   * selectable). The hook asks a quarter at a time, nearest first, so the first months grey as
+   * fast as before and the later ones follow; until a month is answered its days stay selectable
+   * (`makeIsUnavailable` judges only the answered range).
+   *
+   * Judged for the departure airport(s) and the trip length the traveller chose, the same ones
+   * the search will use: no airport chosen is every airport, no length is every length.
    */
   const heroDates = usePackageDepartureDates({
     enabled: transport === 'package' && destinationCodes.length > 0,
     destinations: destinationCodes,
+    origins: transport === 'package' ? chosenOrigins : [],
+    travelDays: checkTravelDays,
     from: todayISO,
-    to: isoAddDays(todayISO, HERO_DEPARTURE_LOOKAHEAD_DAYS),
+    to: lastDepartureISO(),
     adults: totalAdults,
     children: totalChildren,
   });
@@ -688,11 +714,23 @@ export default function Hero() {
     [heroDates.dates, heroDates.range, flexDays]
   );
 
+  // A whole country (no place inside it ticked) is checked too since 27 Nov 2026 (Levent: Cologne
+  // + Barbados): the admin expands it to its destinations, and an airport serves it when it
+  // reaches ANY of them, which is case 20 above. A region still cannot be checked, so a pick with
+  // a region in it is not judged at all (unknown is not impossible).
+  const pickedCountryIdsNow = new Set(destSelection.places.map((p) => String(p.countryId)));
+  const wholeCountryCodes = destSelection.countries
+    .filter((c) => c?.code && !pickedCountryIdsNow.has(String(c.id)))
+    .map((c) => String(c.code));
+  const regionPicked = destSelection.places.some((p) => p.type === 'region');
   const { origins: reachableOrigins, state: reachableState } = usePackageAirports({
-    enabled: transport === 'package' && destinationCodes.length > 0,
+    enabled: transport === 'package' && !regionPicked && (destinationCodes.length > 0 || wholeCountryCodes.length > 0),
     destinations: destinationCodes,
+    countries: wholeCountryCodes,
     from: date || undefined,
     to: date ? isoAddDays(date, Math.max(0, Number(flexDays) || 0)) : undefined,
+    span: checkSpan,
+    travelDays: checkTravelDays,
     adults: totalAdults,
     children: totalChildren,
   });
@@ -713,6 +751,8 @@ export default function Hero() {
     query: {
       from: date || undefined,
       to: date ? isoAddDays(date, Math.max(0, Number(flexDays) || 0)) : undefined,
+      span: checkSpan,
+      travelDays: checkTravelDays,
       adults: totalAdults,
       children: totalChildren,
     },
@@ -776,6 +816,32 @@ export default function Hero() {
     return a >= 0 ? a : 0;
   };
 
+  // Remember the party as it stands in the panel (utils/paxStore): who travels, which room each
+  // is in, and the children's dates. Positional, blanks kept: the store pairs dates and ages by
+  // index, so a first child with no birthday must not take the second child's age.
+  // 8 is the pages' CHILD_AGE_DEFAULT, used for the same reason: a price needs an age.
+  const commitPax = (list = roomsList) => {
+    const dobs = list.flatMap((r) => r.dobs);
+    savePax({
+      adults: String(list.reduce((n, r) => n + r.adults, 0)),
+      children: String(list.reduce((n, r) => n + r.children, 0)),
+      rooms: String(list.length),
+      occupancy: occupancyOf(list),
+      childAges: dobs.map((d) => ageFromDob(d) ?? 8).join(','),
+      childDobs: dobs.join(','),
+    });
+  };
+
+  // The travellers panel's Save (or closing it by clicking away) commits the party, not only
+  // the Search button: Levent (2 Dec 2026) saved his family here, then went to a hotel by its
+  // name and the hotel page had nothing, because nothing had been stored.
+  const travelersWasOpen = useRef(false);
+  useEffect(() => {
+    if (openField === 'travelers') { travelersWasOpen.current = true; return; }
+    if (travelersWasOpen.current) { travelersWasOpen.current = false; commitPax(); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openField]);
+
   // Params common to every search (dates, occupancy, duration band). `sel` is the destination
   // being searched, which is the committed one unless a held UI-06 pick goes through with it.
   const buildBaseParams = (sel = destSelection) => {
@@ -817,21 +883,11 @@ export default function Hero() {
     if (childAges.length) qs.set('childAges', childAges.join(','));
     if (childDobs.length) qs.set('childDobs', childDobs.join(','));
     // The traveller has just pressed search, so this party is their answer, not a draft:
-    // remember it for 48 hours (utils/paxStore) so returning to the site does not start them
-    // back at two adults with their children's birthdays to type out again. Every search
-    // handler on this page routes through here, so there is one place this can be forgotten.
-    // Both lists are POSITIONAL here — one entry per child, blanks kept — where the query
-    // string above drops the gaps. The store pairs the two by index, so a first child with no
-    // birthday and a second with one would otherwise file the second child's age against the
-    // first. 8 is the pages' CHILD_AGE_DEFAULT, used for the same reason: a price needs an age.
-    const paxDobs = roomsList.flatMap((r) => r.dobs);
-    savePax({
-      adults: String(totalAdults),
-      children: String(totalChildren),
-      rooms: String(roomsList.length),
-      childAges: paxDobs.map((d) => ageFromDob(d) ?? 8).join(','),
-      childDobs: paxDobs.join(','),
-    });
+    // remember it for 8 days (utils/paxStore). Every search handler on this page routes
+    // through here, so there is one place this can be forgotten.
+    commitPax();
+    // Who sleeps in which room travels with the search (several rooms only).
+    if (roomsList.length > 1) qs.set('occupancy', occupancyOf(roomsList));
     // The transport decision, carried to the results sidebar and on into every hotel
     // page's flight search. Origin rides even in own-transport mode so flipping to
     // "incl. flight" later starts from the airport picked here, not from the default.
@@ -845,8 +901,8 @@ export default function Hero() {
 
     // The trip itself, kept for a week (utils/searchStore) so a holiday shopped over several
     // visits does not start from an empty form each time. The party is deliberately NOT
-    // included: it lives in paxStore on a 48-hour window because it carries children's dates
-    // of birth, and folding it in here would stretch that window without anyone deciding to.
+    // included: it lives in paxStore on its own 8-day window because it carries children's
+    // dates of birth, and folding it in here would tie the two windows together.
     saveSearch({
       mode: 'package',
       countries: sel.countries,
@@ -861,15 +917,26 @@ export default function Hero() {
     return qs;
   };
 
+  // Ticked airports with no package at all in the next 12 months (Levent, 25 Nov 2026: Lille).
+  // Asked whatever the destination; only a proven NONE blocks, a running or failed check never does.
+  const { noPackage: originsWithoutPackage } = useOriginPackages({
+    enabled: transport === 'package' && !noPreference && chosenOrigins.length > 0 && chosenOrigins.length <= MAX_FEASIBILITY_ORIGINS,
+    origins: chosenOrigins,
+    adults: totalAdults,
+    children: totalChildren,
+  });
+
   // Search only for a combination that can fly (Levent, 4 Nov 2026): proven "no package" disables
   // it with the reason, the check still running holds it briefly, a failed check never blocks.
-  // Choices are left exactly as they are.
+  // Choices are left exactly as they are. Whole countries count as asked-about destinations
+  // (27 Nov 2026); with a region in the pick nothing was asked, so nothing blocks.
   const gate = searchGate({
     transport,
     chosenOrigins: noPreference ? [] : chosenOrigins,
-    destinationCodes,
+    destinationCodes: [...destinationCodes, ...wholeCountryCodes],
     reachable: reachableOrigins,
     state: reachableState,
+    originsWithoutPackage,
   });
 
   // PACKAGE search — destination chosen via the country → destination modal (unchanged behaviour).
@@ -1683,10 +1750,12 @@ export default function Hero() {
             value={date}
             onChange={setDate}
             min={todayISO}
+            max={stayMaxDate}
             months={2}
             isUnavailable={departureUnavailable}
             earliestAvailable={heroSummary?.earliest ?? null}
             availableCount={heroSummary?.count ?? null}
+            reopenOnFirstAvailable
             flex={flexDays}
             onFlexChange={setFlexDays}
             onDone={() => setOpenField(null)}
@@ -1895,7 +1964,7 @@ export default function Hero() {
           </div>
           {gate === 'none' && !openField && (
             <p id="hero-no-package" className={styles.noPackage} role="status">
-              {t('hero.noPackage', 'No package holiday available for this combination. Change your airport, destination or travel details.')}
+              {t('hero.noPackage', 'No flights found for this selection. Choose another departure airport, destination or travel date.')}
             </p>
           )}
           {/* UI-06: "Antwerpen (ANR) vliegt niet naar Antalya". Under the bar, where a field's
@@ -2112,6 +2181,7 @@ export default function Hero() {
                 value={datePanel.value}
                 onChange={datePanel.onChange}
                 min={datePanel.min}
+                max={flightMaxDate}
                 months={2}
                 onDone={() => setOpenField(null)}
               />

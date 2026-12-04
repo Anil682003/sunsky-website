@@ -5,6 +5,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { Provider } from 'react-redux';
 import { configureStore, createSlice } from '@reduxjs/toolkit';
 import HotelDetail from './HotelDetail';
+import { onAskedDates } from './flightTestDates';
 
 // WHAT THE TRAVELLER CHOSE STAYS CHOSEN, AND WHAT NOBODY PRICED IS NEVER BOOKABLE.
 //
@@ -101,7 +102,8 @@ beforeEach(() => {
   post.mockImplementation((url, body) => {
     const u = String(url);
     if (u.includes('hotel-availability')) return hotelReply(body);
-    if (u.includes('flight-availability')) return flightReply(body);
+    // On the dates asked: the page offers only flights that make the stay it prices.
+    if (u.includes('flight-availability')) return Promise.resolve(flightReply(body)).then((r) => onAskedDates(r, CHECK_IN, body));
     return Promise.resolve({ data: {} });
   });
   get.mockImplementation((url) => (String(url).includes('departure-airports')
@@ -140,7 +142,7 @@ const renderPage = ({ transport = 'package' } = {}) => render(
 /** Pick the first priced day in the strip and run the live check. */
 const runCheck = async (user) => {
   const days = await waitFor(() => {
-    const found = screen.getAllByRole('button', { name: /vanaf €\d+/i });
+    const found = screen.getAllByRole('button', { name: /vanaf €\s[\d.]+/i });
     expect(found.length).toBeGreaterThan(0);
     return found;
   });
@@ -226,7 +228,7 @@ describe('a flight the traveller picked is never swapped for another', () => {
     await waitFor(() => expect(pageCard(container).querySelector('.flight-warning')).toBeNull());
     expect(pageCard(container).textContent).toContain('TK 1940');
     expect(await screen.findByRole('button', { name: /doorgaan naar afrekenen/i })).toBeEnabled();
-  });
+  }, 45000); // the longest walk in this file (pick, filter, reset): over 20 s while the whole suite runs
 
   it('lets the page\'s own default follow the filters', async () => {
     const user = userEvent.setup();
@@ -341,9 +343,9 @@ describe('a room that came back without a rate', () => {
 
     // Clicking it changes nothing: the card still quotes the priced room.
     await user.click(row);
-    expect(container.querySelector('.av-price-total').textContent).toContain('€1,180');
+    expect(container.querySelector('.av-price-total').textContent).toContain('€ 1.180');
     expect(container.querySelector('.room-option.selected').textContent).not.toMatch(/prijs controleren/i);
-    expect(screen.queryByText(/€\s?0\b/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/€\s0\b/)).not.toBeInTheDocument();
   });
 
   it('keeps every room on the list when none came back with a rate, and nothing is sold out', async () => {
@@ -435,9 +437,10 @@ describe('the other airports', () => {
     expect(await screen.findByText(/geen vluchten vanaf/i)).toBeInTheDocument();
     await waitFor(() => expect(container.querySelector('.flight-section .live-loading')).toBeNull());
     expect(screen.queryByText(/geen van onze vertrekluchthavens/i)).not.toBeInTheDocument();
-    // The airport we could not settle is still offered; the one that answered "none" is not.
+    // Neither is offered: only airports proven to fly the route are (Levent, 28 Nov 2026). The one
+    // we could not settle is not claimed as "none" either (the sentence above).
     const offered = [...container.querySelectorAll('.flight-section .alt-chip-code')].map((el) => el.textContent);
-    expect(offered).toContain('AMS');
+    expect(offered).not.toContain('AMS');
     expect(offered).not.toContain('EIN');
   });
 
@@ -452,9 +455,10 @@ describe('the other airports', () => {
     // Charleroi is popular in the seed but switched off in the dashboard.
     expect(flightFroms()).toEqual(expect.arrayContaining(['BRU', 'AMS', 'EIN']));
     expect(flightFroms()).not.toContain('CRL');
+    // No list of airports that were never asked (Levent, 28 Nov 2026): only proven ones are offered.
     const offered = [...container.querySelectorAll('.flight-section .alt-chip-code')].map((el) => el.textContent);
-    expect(offered).toContain('OST');
+    expect(offered).not.toContain('OST');
     expect(offered).not.toContain('CRL');
-    within(container.querySelector('.flight-section')).getByText(/of zoek een andere luchthaven/i);
+    expect(within(container.querySelector('.flight-section')).queryByText(/of zoek een andere luchthaven/i)).toBeNull();
   });
 });

@@ -1,8 +1,14 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, waitFor, within, act } from '@testing-library/react';
 import i18n from '../../i18n';
 import userEvent from '@testing-library/user-event';
 import DestinationSearch from './DestinationSearch';
+import { grantFunctional, clearConsent } from '../../test/consent';
+
+// What this file seeds or reads in localStorage is kept between visits only with the
+// Functionele cookies consent (utils/deviceStorage), so these tests are that visitor.
+beforeEach(grantFunctional);
+afterEach(clearConsent);
 
 // The HEADER search — the one that finds HOTELS and DESTINATIONS by name.
 // (The Hero's "Package / Hotel only" search is a separate component with its own

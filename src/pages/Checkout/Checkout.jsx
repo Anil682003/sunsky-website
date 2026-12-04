@@ -4,6 +4,7 @@ import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import { logout } from '../../store/slices/authSlice';
 import { loadDraft, saveDraft, clearDraft } from '../../utils/checkoutDraft';
+import { loadTravellers, saveTravellers, prefillTravellers } from '../../utils/travellerStore';
 import { registerCheckoutSignIn } from '../../utils/checkoutSignIn';
 import { useToast } from '../../context/ToastContext';
 import { useTranslation, Trans } from 'react-i18next';
@@ -14,9 +15,9 @@ import { rememberBookingToken } from '../../services/bookingAccess';
 import { ENDPOINTS } from '../../api/endpoints';
 import { ageAtCheckIn } from '../../utils/childDob';
 import { cancellationState, parseRateKey, boardInfo } from '../../utils/rateDetails';
-import { DEFAULT_PRICING, priceInsurance, priceBasisLabel, insuredDays, computeDeposit, depositKind, tripStartDate } from '../../utils/checkoutPricing';
-import { useCheckoutConfig, useFooterConfig } from '../../api';
-import { checkoutLegalLinks } from '../../utils/legalLinks';
+import { splitBookedLegs, stayOfFlight } from '../../utils/packageHandoff';
+import { DEFAULT_PRICING, priceInsurance, priceBasisLabel, insuredDays, insuredTripDays, computeDeposit, depositKind, tripStartDate } from '../../utils/checkoutPricing';
+import { useCheckoutConfig } from '../../api';
 import { countryName } from '../../utils/countryName';
 import i18n from '../../i18n';
 import Confirmation from './Confirmation';
@@ -28,12 +29,23 @@ import AirlineMark from '../../components/AirlineMark/AirlineMark';
 // Both, and they do different jobs: roundStayTotal rounds a whole package once (rule 10),
 // sellingEuros is the display rounding every SUNSKY price on screen goes through; formatEuros
 // writes it the house way (€1.013, never the US €1,013).
-import { sellingEuros, formatEuros, PRICE_KIND } from '../../utils/tripPrice';
+import { sellingEuros } from '../../utils/tripPrice';
+import { usePromotionQuote, promotionInput, promotionProduct, formatDiscount, cents } from '../../utils/promotions';
+import { partyRoundingActive, baseForParty, extraLine } from '../../utils/partyRounding';
+import { moneyFull } from '../../utils/money';
 import { transferAirport } from './transferAirport';
 import { localCostOfRate } from '../../utils/localCosts';
 import LocalCosts from '../../components/LocalCosts/LocalCosts';
+import HotelInfoBox from '../../components/HotelInfoBox/HotelInfoBox';
+import { useHotelInfo } from '../../hooks/useHotelInfo';
+import { chargesOfRate } from '../../utils/hotelInfo';
+import { TermsSection, FinalDeclaration, TermsDialog, DocLink } from './CheckoutTerms';
+import {
+  fetchCheckoutTerms, termsRequestBody, checkoutSessionId, payButtonText, TERMS_ERROR_CODES,
+} from './termsApi';
 import SupplierRemarks from '../../components/SupplierRemarks/SupplierRemarks';
-import { remarksOfRate, hasRemarks } from '../../utils/supplierRemarks';
+import { remarksOfRate } from '../../utils/supplierRemarks';
+import { bookerUnderage } from '../../utils/bookerAge';
 import { roundStayTotal } from '../../utils/priceRounding';
 import { splitFareTypes } from '../../utils/fareTypes';
 import {
@@ -185,13 +197,7 @@ const DIAL_CODES = {
  */
 const isUntouchedPhone = (v) => /^\s*(\+\d{1,4})?\s*$/.test(String(v ?? ''));
 
-/* A policy link inside a booking condition. Module scope, not defined in the component:
-   a component created during render is a NEW type every render, so React unmounts and
-   remounts the anchor each time — and it is what the "Cannot create components during
-   render" rule is there to catch. */
-const A = ({ to, children }) => (
-  <Link className="ck-a" to={to} target="_blank" rel="noreferrer">{children}</Link>
-);
+
 
 const IDEAL_BANKS = ['ING', 'ABN AMRO', 'Rabobank', 'ASN Bank', 'SNS', 'Bunq', 'Knab', 'Revolut', 'N26'];
 
@@ -292,11 +298,6 @@ const NR_CONSENT = {
   version: 'v1',
   notice: () => i18n.t('checkout:consent.nonRefundableNotice', 'This accommodation has a non-refundable rate. If you cancel the booking, 100% cancellation costs apply to this accommodation from the moment the booking is confirmed.'),
   accept: () => i18n.t('checkout:consent.nonRefundableAccept', 'I understand and accept that 100% cancellation costs apply to the selected non-refundable accommodation.'),
-};
-const TERMS_CONSENT = {
-  code: 'BOOKING_CONDITIONS',
-  version: 'v1',
-  accept: () => i18n.t('checkout:consent.termsAccept', 'I agree to the booking conditions, the privacy policy and the terms of the travel providers.'),
 };
 
 /**
@@ -422,10 +423,15 @@ function useCountUp(value, dur = 650) {
     const from = prev.current, to = value;
     if (from === to) return undefined;
     prev.current = to;
-    const t0 = performance.now();
+    // The clock starts at the first frame's own timestamp. A frame's timestamp can lie before a
+    // performance.now() taken when it was requested; a negative progress then drove the cubic
+    // ease far below zero and the total flashed millions (€ 2.537.026,00 in the test browser,
+    // a few euros' overshoot in a real one).
+    let t0 = null;
     let raf;
     const tick = (t) => {
-      const p = Math.min(1, (t - t0) / dur);
+      if (t0 === null) t0 = t;
+      const p = Math.min(1, Math.max(0, (t - t0) / dur));
       const e = 1 - Math.pow(1 - p, 3);
       setDisp(from + (to - from) * e);
       if (p < 1) raf = requestAnimationFrame(tick);
@@ -433,7 +439,9 @@ function useCountUp(value, dur = 650) {
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [value, dur]);
-  return Math.round(disp);
+  // To the cent, so it lands ON the total (€ 359,61), not on a whole euro beside it (€ 360,00):
+  // prices keep their cents under Pricing Logic's rounding (26 Nov 2026).
+  return Math.round(disp * 100) / 100;
 }
 
 /* ════════ small building blocks ════════ */
@@ -446,7 +454,9 @@ function useCountUp(value, dur = 650) {
  * that appears on every keystroke of a half-typed name is noise.
  */
 const Field = ({ label, req, err, hint, ok, children, span }) => (
-  <div className={`ck-field${err ? ' ck-err' : ''}${ok ? ' ck-done' : ''}${span ? ` ck-span-${span}` : ''}`}>
+  // ck-long-label: a label too long for one line on a phone ("Telefoonnummer contactpersoon bij
+  // noodgevallen"), so the CSS can let it wrap and move the value down instead of over it.
+  <div className={`ck-field${err ? ' ck-err' : ''}${ok ? ' ck-done' : ''}${span ? ` ck-span-${span}` : ''}${typeof label === 'string' && label.length > 28 ? ' ck-long-label' : ''}`}>
     <label className="ck-label">{label}{req && <span className="ck-req"> *</span>}</label>
     {children}
     {ok && <span className="ck-tick">{ICON.check}</span>}
@@ -600,7 +610,7 @@ const BagMenu = ({ label, ariaLabel, options, onPick, money }) => {
               aria-selected={idx === active} className={`ck-bagmenu-opt${idx === active ? ' act' : ''}`}
               onMouseEnter={() => setActive(idx)} onClick={() => pick(row)}>
               <span>{row.kg} kg</span>
-              <span>{money(row.price)}</span>
+              <span>{money(extraLine(Number(row.price) || 0))}</span>
             </button>
           ))}
         </span>
@@ -806,7 +816,9 @@ function CheckoutContent({ stripe, elements }) {
     primaryContactRole: '', preferredLanguage: visitorLanguage(),
   }));
   const [travellers, setTravellers] = useState(() => {
-    const seeded = seedTravellers(booking, user);
+    // The names this browser remembers from an earlier checkout (utils/travellerStore, 8 days):
+    // filled into the empty fields only, children matched by their date of birth.
+    const seeded = prefillTravellers(seedTravellers(booking, user), hasBooking ? loadTravellers() : []);
     // A draft with a different number of travellers belongs to a different party; the search
     // fixes the party, so it is not this trip's typing and is ignored as a whole.
     if (!Array.isArray(draft?.travellers) || draft.travellers.length !== seeded.length) return seeded;
@@ -1016,6 +1028,8 @@ function CheckoutContent({ stripe, elements }) {
     // The rate's mandatory local costs (UI-09), shown under the total and never part of it. A
     // property of the RATE as well, so a re-priced room brings its own.
     localCost: booking.localCost || null,
+    // The same rate's local charges for the information box (V1.1, 27 Nov 2026). Display only.
+    localCharges: booking.localCharges || null,
     // The supplier's remarks for THIS rate (Levent, 20 Nov 2026), as the hotel page verified
     // them: { rateKey, text }. Reused as they are; a re-priced rate brings its own.
     remarks: booking.remarks || null,
@@ -1164,6 +1178,8 @@ function CheckoutContent({ stripe, elements }) {
         cancellation: match.cancellation,
         flightKeys: flight.keys,
         localCost: match.localCost,
+        // The same rate keeps its checked charges; another rate's are not final until checked.
+        localCharges: match.rateKey && match.rateKey === quote.rateKey ? quote.localCharges : null,
         remarks: await remarksForRepricedRate(match),
       };
       if (seq !== repriceSeq.current) return;
@@ -1211,6 +1227,22 @@ function CheckoutContent({ stripe, elements }) {
   // or when the corrected party has no holiday to book.
   const repriceBlocks = !!reprice && ['checking', 'changed', 'unavailable', 'error'].includes(reprice.status);
 
+  // The flight's own times against the hotel dates being booked, checked again here (Levent,
+  // 3 Dec 2026: "Revalidate the selected flight and hotel dates in checkout"; Frontend Logic
+  // Master §2): check-in is the outbound's local landing date, check-out the return's local
+  // departure date, the day before when it leaves before 04:00. A flight whose times make another
+  // stay is not booked with these hotel dates. Only a proven difference stops the booking: legs
+  // whose dates cannot be read are left to the supplier checks, as before.
+  const stayMismatch = (() => {
+    const f = booking.api?.flight;
+    const h = booking.api?.hotel;
+    if (!f || !h?.checkin || !h?.checkout) return false;
+    const split = splitBookedLegs(f);
+    const s = split ? stayOfFlight(split) : null;
+    return !!s && (s.checkin !== h.checkin || s.checkout !== h.checkout);
+  })();
+  const stayMismatchMsg = t('checkout:errors.stayMismatch', 'The flight times do not match the hotel dates of this trip. Go back to the hotel page and choose your trip again.');
+
   // Refundability of the rate CURRENTLY quoted — after an accepted re-price that is the new
   // room's, not the one the traveller arrived with.
   const nonRefundable = isNonRefundableStay(booking.api?.hotel && {
@@ -1226,7 +1258,6 @@ function CheckoutContent({ stripe, elements }) {
   // the deposit rule. Falls back to the shipped defaults (which mirror the server's) so a
   // failed config call quotes the right numbers rather than none.
   const { data: pricingCfg } = useCheckoutConfig();
-  const { data: footerCfg } = useFooterConfig();
   const pricing = pricingCfg || DEFAULT_PRICING;
   // `t` in the deps even though buildInsurances doesn't take it: NO_INSURANCE and
   // INSURANCE_PRESENTATION read i18n.t() through getters, invisibly to the linter, and t's
@@ -1457,15 +1488,22 @@ function CheckoutContent({ stripe, elements }) {
   const [stripeReady, setStripeReady] = useState({ number: false, expiry: false, cvc: false });
   const [idealBank, setIdealBank] = useState(() => draft?.idealBank || '');
   const [billingSame, setBillingSame] = useState(true);
-  /* Conditions are accepted ONE BY ONE. A single "I agree to the above" is technically the
-     same consent and practically a different one — it lets someone accept a cancellation
-     policy and an insurance policy with a tick they read as being about neither. Each line
-     carries its own box, and `agree` below is simply "all of them", so every existing check
-     and the consent record keep working unchanged. */
-  const [conds, setConds] = useState({});
-  const tickCond = (id) => (v) => {
-    setConds((c) => ({ ...c, [id]: v }));
-    setErrors((er) => ({ ...er, agree: undefined }));
+  /* Garantie en voorwaarden (checkout T&C spec V1.3 §4-§5): ONE mandatory travel acceptance,
+     plus one for the Allianz cover when any was chosen. Never preselected, and reset whenever
+     what was accepted changes (§16), with a note saying so. */
+  const [travelAccepted, setTravelAccepted] = useState(false);
+  const [insuranceAccepted, setInsuranceAccepted] = useState(false);
+  const [termsNotice, setTermsNotice] = useState('');
+  const [termsDialog, setTermsDialog] = useState(null);
+  const acceptTravel = (v) => {
+    setTravelAccepted(v);
+    setTermsNotice('');
+    setErrors((er) => ({ ...er, terms: undefined }));
+  };
+  const acceptInsurance = (v) => {
+    setInsuranceAccepted(v);
+    setTermsNotice('');
+    setErrors((er) => ({ ...er, termsInsurance: undefined }));
   };
   // Unticked by default, always — a pre-ticked acceptance of a 100% cancellation cost is not
   // an acceptance. Only asked for when a selected rate really is non-refundable.
@@ -1505,9 +1543,83 @@ function CheckoutContent({ stripe, elements }) {
   // so it is never multiplied by the traveller count. A transfer-only booking has it in
   // `base` already. `booking.api.transfer` is the legacy path — hand-offs from before the
   // transfer moved to this page can still carry one.
+  // Whole-euro rules (Levent, 26 Nov 2026; utils/partyRounding), when on: the transfer is a paid
+  // extra, its line up to a whole euro, exactly as the server charges it.
   const transferTotal = !isTransfer && pickedOption
-    ? Math.round(Number(pickedOption.price) || 0)
-    : (!isTransfer && booking.api?.transfer ? Math.round(Number(booking.api.transfer.price) || 0) : 0);
+    ? (partyRoundingActive() ? extraLine(Number(pickedOption.price) || 0) : Math.round(Number(pickedOption.price) || 0))
+    : (!isTransfer && booking.api?.transfer
+      ? (partyRoundingActive() ? extraLine(Number(booking.api.transfer.price) || 0) : Math.round(Number(booking.api.transfer.price) || 0))
+      : 0);
+
+  /* ── promotion (Promotions & Discounts, spec v1.2) ──
+     The ONE discount this booking gets, as the admin's central calculation answers it
+     (utils/promotions): the best automatic promotion, or a code typed below when it is better.
+     Its basis is the travel price only (flight + hotel); transfers, baggage, insurance and the
+     support package are never discounted. It is asked again whenever the price, the dates, the
+     travellers or the products change, and SUNSKY decides once more when it accepts the
+     booking; if that answer differs, the booking is refused with PROMOTION_CHANGED and the new
+     price is shown here before anyone pays. */
+  const [promoField, setPromoField] = useState('');
+  const [promoCode, setPromoCode] = useState('');
+  const [promoOpen, setPromoOpen] = useState(false);
+  const [promoNotice, setPromoNotice] = useState(null);
+  // What SUNSKY answered on a refused booking (PROMOTION_CHANGED), for this exact trip.
+  const [promoOverride, setPromoOverride] = useState(null);
+  const promoProduct = isTransfer ? null : promotionProduct({ hasFlight: !!booking.api?.flight, hasHotel: !!booking.api?.hotel });
+  const promoEligible = base + roomExtraTotal;
+  // What the travel costs SUNSKY (supplier prices before the margin, handed over by the hotel /
+  // flight page), followed through a re-price in proportion. Only for the display's margin check.
+  const costPart = (part, now) => {
+    if (!part) return 0;
+    const cost = Number(part.cost);
+    const then = Number(part.price);
+    if (!(cost > 0) || !(then > 0)) return null;
+    return cost * ((Number(now) || then) / then);
+  };
+  const hotelCostNow = costPart(booking.api?.hotel, quote.hotel);
+  const flightCostNow = costPart(booking.api?.flight, quote.flight);
+  const promoInputNow = promotionInput({
+    product: promoProduct,
+    hotelCode: booking.api?.hotel?.hotelCode ?? booking.hotelCode,
+    arrivalAirport: booking.api?.hotel ? null : (booking.api?.flight?.to || null),
+    travelDate: booking.api?.flight?.depdate || booking.api?.hotel?.checkin || booking.search?.checkin || null,
+    travellers: pax,
+    eligiblePrice: promoEligible,
+    eligibleCost: hotelCostNow == null || flightCostNow == null ? null : hotelCostNow + flightCostNow,
+    code: promoCode,
+    // Per-customer limits: the e-mail of the booking, once it looks like one.
+    email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(priv?.email || '')) ? priv.email : '',
+  });
+  const promoKey = promoInputNow ? JSON.stringify(promoInputNow) : '';
+  const promoQuote = usePromotionQuote(promoInputNow);
+  const promoApplied = promoOverride && promoOverride.key === promoKey ? promoOverride.applied : promoQuote.applied;
+  const promo = promoApplied && promoApplied.amount > 0 && promoApplied.amount < promoEligible ? promoApplied : null;
+  const promoAmount = promo ? cents(promo.amount) : 0;
+  // What became of a typed code: applied, valid but the automatic offer is better, or refused
+  // (then it is dropped again, so it is not sent with the booking; the field keeps the text).
+  useEffect(() => {
+    const c = promoQuote.code;
+    if (!promoCode || !c || c.code !== promoCode) return;
+    if (c.status === 'applied') setPromoNotice({ kind: 'ok', code: c.code });
+    else if (c.status === 'not_better') setPromoNotice({ kind: 'info', code: c.code });
+    else {
+      setPromoNotice({ kind: 'error', code: c.code, reason: c.reason });
+      setPromoCode('');
+    }
+  }, [promoQuote.code, promoCode]);
+  const applyPromoCode = (e) => {
+    e?.preventDefault?.();
+    const v = promoField.trim().toUpperCase().replace(/\s+/g, '');
+    if (!v) return;
+    setPromoNotice(null);
+    setPromoCode(v);
+  };
+  const removePromoCode = () => {
+    setPromoCode('');
+    setPromoField('');
+    setPromoNotice(null);
+    setPromoOpen(false);
+  };
   /* ── baggage the traveller added ──
      Every line is priced from the dashboard table and re-priced by the server from the same
      row; an amount that appears here and not there would be money we display but never take. */
@@ -1659,12 +1771,24 @@ function CheckoutContent({ stripe, elements }) {
      Everything here is derived from what the booking already carries. Where a fact is not
      in the data — travel class, for one, which no supplier on this page sends — the line
      is left out rather than filled with a plausible guess. */
-  const travelDays = Number(booking.nights) > 0 ? Number(booking.nights) + 1 : null;
-  const tripPeriod = (() => {
+  // A trip with flights runs from the outbound to the return departure (booking.trip, from the
+  // hotel page), which is what the traveller picked ("9 days"); its hotel nights can be fewer
+  // (a night flight out, an early flight home), and printing them as the trip read as a shorter
+  // holiday than the one chosen (Levent, 3 Dec 2026). Without a flight the stay is the trip.
+  const trip = booking.trip?.from && booking.trip?.to && Number(booking.trip?.days) > 0 ? booking.trip : null;
+  const travelDays = trip ? Number(trip.days) : Number(booking.nights) > 0 ? Number(booking.nights) + 1 : null;
+  // The days a duration-based insurance premium counts (Levent, 3 Dec 2026): the whole trip in
+  // calendar days, from the day the flight leaves to the day it lands back home, both included;
+  // without a flight, the stay (check-in to check-out inclusive). The server counts the same.
+  const insuranceDays = insuredTripDays({ legs: booking.api?.flight?.legs, nights: booking.nights });
+  const hotelPeriod = (() => {
     const a = dmy(srch.checkin || booking.api?.hotel?.checkin);
     const b = dmy(srch.checkout || booking.api?.hotel?.checkout);
-    return a && b ? `${a} – ${b}` : (a || booking.dateLabel || '—');
+    return a && b ? `${a} – ${b}` : null;
   })();
+  const tripPeriod = trip
+    ? `${dmy(trip.from) || trip.from} – ${dmy(trip.to) || trip.to}`
+    : (hotelPeriod || dmy(srch.checkin || booking.api?.hotel?.checkin) || booking.dateLabel || '—');
   const reviewFlights = useMemo(() => {
     const f = booking.flight;
     if (!f) return [];
@@ -1725,14 +1849,14 @@ function CheckoutContent({ stripe, elements }) {
           out.push({ code: 'baggage.cabin', travellerIndex: Number(idx), direction,
             kg: row.kg ? Number(row.kg) : undefined,
             label: row.kg ? t('checkout:baggage.cabinBaggageKg', { kg: row.kg, defaultValue: 'Cabin baggage {{kg}} kg' }) : (bagRates?.cabin?.label || t('checkout:baggage.cabinBaggage', 'Cabin baggage')),
-            price: Number(row.price) || 0 });
+            price: extraLine(Number(row.price) || 0) });
         }
       }
       if (sel?.checked) {
         const row = checkedAddOns.find((r) => Number(r.kg) === Number(sel.checked));
         if (row) {
           out.push({ code: 'baggage.checked', travellerIndex: Number(idx), direction, kg: Number(row.kg),
-            label: t('checkout:baggage.checkedBaggageKg', { kg: row.kg, defaultValue: 'Checked baggage {{kg}} kg' }), price: Number(row.price) || 0 });
+            label: t('checkout:baggage.checkedBaggageKg', { kg: row.kg, defaultValue: 'Checked baggage {{kg}} kg' }), price: extraLine(Number(row.price) || 0) });
         }
       }
     });
@@ -1772,58 +1896,78 @@ function CheckoutContent({ stripe, elements }) {
   const cancelOption = insurances.find((i) => i.id === 'cancel')?.option || null;
   const travelOption = insurances.find((i) => i.id === 'travel')?.option || null;
   const travelCount = travellers.filter((_, i) => travelIns[i]).length;
+  // Each policy is one paid line (after its traveller count): up to a whole euro when the
+  // whole-euro rules are on, as the server charges it.
   const cancelAmount = (cancelIns && cancelOption)
-    ? priceInsurance(cancelOption, { pax, nights: booking.nights, baseSubtotal: insuranceBase }) : 0;
+    ? extraLine(priceInsurance(cancelOption, { pax, nights: insuranceDays, baseSubtotal: insuranceBase })) : 0;
   const travelAmount = (travelCount && travelOption)
-    ? priceInsurance(travelOption, { pax: travelCount, nights: booking.nights, baseSubtotal: insuranceBase }) : 0;
+    ? extraLine(priceInsurance(travelOption, { pax: travelCount, nights: insuranceDays, baseSubtotal: insuranceBase })) : 0;
   const insAmount = cancelAmount + travelAmount;
 
-  /* The conditions of THIS booking, each with its own tick. The insurance line appears only
-     when cover was actually bought — asking someone to accept insurance conditions they
-     declined is asking them to agree to nothing.
-     `text` is the plain-English record kept with the consent: a tick in a database column is
-     not evidence, the wording the traveller was shown is. */
-  // The legal pages come from the SAME CMS config the footer renders from, so a policy the
-  // client renames or moves in the dashboard is followed here without a release.
-  const legal = checkoutLegalLinks(footerCfg);
-  const CONDITIONS = useMemo(() => {
-    const rows = [
-      { id: 'holiday', text: t('checkout:conditions.holiday', 'I have read the information relating to this holiday.'),
-        node: <>{t('checkout:conditions.holiday', 'I have read the information relating to this holiday.')}</> },
-      { id: 'terms',
-        text: t('checkout:conditions.terms', 'I agree to the general travel conditions and the package travel information.'),
-        node: (
-          <Trans i18nKey="checkout:conditions.termsNode" t={t}>
-            I agree to the <A to={legal.terms}>general travel conditions</A> and the <A to={legal.packageInfo}>package travel information</A>.
-          </Trans>
-        ) },
-    ];
-    if (insAmount > 0) {
-      rows.push({ id: 'insurance',
-        text: t('checkout:conditions.insurance', 'I accept the insurance conditions for the cover I selected.'),
-        node: (
-          <Trans i18nKey="checkout:conditions.insuranceNode" t={t}>
-            I accept the <A to={legal.insurance}>insurance conditions</A> for the cover I selected.
-          </Trans>
-        ) });
-    }
-    rows.push({ id: 'obligation',
-      text: t('checkout:conditions.obligation', 'I am making a definite booking with an obligation to pay. It can only be cancelled against payment of cancellation costs, which depend on how close to departure the cancellation is made.'),
-      node: (
-        <Trans i18nKey="checkout:conditions.obligationNode" t={t}>
-          I am making a definite booking with an obligation to pay. It can only be cancelled against payment of <A to={legal.cancellation}>cancellation costs</A>, which depend on how close to departure the cancellation is made.
-        </Trans>
-      ) });
-    return rows;
-  }, [insAmount, legal.terms, legal.packageInfo, legal.insurance, legal.cancellation, t]);
+  /* ── Garantie en voorwaarden (checkout T&C spec V1.3) ──
+     The server decides which conditions apply to THIS booking (legal booking type, airlines,
+     extras, Allianz products, market, language) and in which approved words. Asked again
+     whenever something that decides them changes; prices do not, so a re-check of the price
+     does not reload the section. */
+  const termsLanguage = String(i18n.language || 'nl').slice(0, 2);
+  const termsBodyKey = JSON.stringify(termsRequestBody({
+    flight: booking.api?.flight || null,
+    hotel: booking.api?.hotel || null,
+    transfer: pickedTransfer || null,
+    insurances: [cancelAmount > 0 && { type: 'cancel' }, travelAmount > 0 && { type: 'travel' }].filter(Boolean),
+    extras: extraLines,
+    supportPackage: supportLevel ? { code: supportLevel.code } : null,
+    language: termsLanguage,
+  }));
+  const [terms, setTerms] = useState(null);
+  const [termsState, setTermsState] = useState({ loading: false, failed: false });
+  const [termsRetry, setTermsRetry] = useState(0);
+  const needsTerms = step >= STEP.REVIEW;
+  useEffect(() => {
+    if (!needsTerms) return undefined;
+    let live = true;
+    setTermsState({ loading: true, failed: false });
+    fetchCheckoutTerms(JSON.parse(termsBodyKey))
+      .then((view) => {
+        if (!live) return;
+        if (view) setTerms(view);
+        setTermsState({ loading: false, failed: !view });
+      })
+      .catch(() => { if (live) setTermsState({ loading: false, failed: true }); });
+    return () => { live = false; };
+  }, [needsTerms, termsBodyKey, termsRetry]);
 
-  // "Agreed" is every condition ticked — nothing else in the file has to know it changed shape.
-  const agree = CONDITIONS.every((c) => conds[c.id]);
+  // §5.5: the Allianz documents are already there while the cover is being chosen. Asked once
+  // per booking with both products, so each option can show its own.
+  const [insuranceDocs, setInsuranceDocs] = useState({});
+  const wantsInsuranceDocs = step === STEP.ADDONS && (!!cancelOption || !!travelOption);
+  useEffect(() => {
+    if (!wantsInsuranceDocs) return undefined;
+    let live = true;
+    fetchCheckoutTerms({ ...JSON.parse(termsBodyKey), insurances: [{ type: 'cancel' }, { type: 'travel' }] })
+      .then((view) => {
+        if (!live || !view?.insurance) return;
+        setInsuranceDocs(Object.fromEntries(view.insurance.products.map((p) => [p.product, p.documents])));
+      })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [wantsInsuranceDocs, termsBodyKey]);
+
+  // Every mandatory acceptance given, on terms that may be booked (§10.3).
+  const agree = !!terms && !terms.blocked && travelAccepted && (!terms.insurance || insuranceAccepted);
 
   // The support package is a SUNSKY service charge, so it sits beside insurance on top of the
   // subtotal rather than inside it: insurance is priced FROM the subtotal (see priceInsurance
   // above), and folding the package in would quietly inflate those premiums.
-  const total = subtotal + insAmount + supportCharge.amount;
+  // The promotion comes off the travel price; every other line stays as it is.
+  // Whole-euro rules (Levent, 26 Nov 2026), when on: the base offer (the travel price, room choice
+  // included) after its discount goes up to the smallest whole euro that divides by the
+  // travellers, infants included; the extras were rounded line by line above. The euros added are
+  // shown in the travel price line, so the lines still add up. Off: as before.
+  const travelAfterPromo = base + roomExtraTotal - promoAmount;
+  const baseUplift = partyRoundingActive() && !isTransfer
+    ? cents(baseForParty(travelAfterPromo, pax) - travelAfterPromo) : 0;
+  const total = cents(subtotal + insAmount + supportCharge.amount - promoAmount + baseUplift);
   const animTotal = useCountUp(total);
 
   /* ── deposit ──
@@ -1843,9 +1987,32 @@ function CheckoutContent({ stripe, elements }) {
     ? computeDeposit(pricing, total, tripStart, { kind: tripKind, pax: payingPax })
     : null;
   const usingDeposit = payPlan === 'deposit' && !!depositOffer;
+  // What is payable immediately: the deposit, or the whole price (§10).
+  const amountNow = usingDeposit ? depositOffer.amount : total;
+
+  /* §16: the customer accepted THESE travellers, products, extras, insurance, price, payment
+     option and document versions. When any of them changes afterwards, the ticks go and a
+     note asks for a fresh acceptance; the server checks the same thing again at booking. */
+  const acceptedFingerprint = JSON.stringify([
+    terms?.termsKey || null, termsBodyKey,
+    travellers.map((tr) => [tr.firstName, tr.lastName, tr.dateOfBirth, tr.gender]),
+    total, usingDeposit, amountNow, quote.rateKey || null, quote.flightKeys || null,
+  ]);
+  const lastFingerprint = useRef(acceptedFingerprint);
+  useEffect(() => {
+    if (lastFingerprint.current === acceptedFingerprint) return;
+    lastFingerprint.current = acceptedFingerprint;
+    if (travelAccepted || insuranceAccepted) {
+      setTravelAccepted(false);
+      setInsuranceAccepted(false);
+      setTermsNotice(t('checkout:terms.changedNotice', 'Something in your booking changed. Please read the conditions and confirm them again.'));
+    }
+  }, [acceptedFingerprint]); // eslint-disable-line react-hooks/exhaustive-deps
   // What the server answered when the booking was created: the plan it holds and what it will
   // charge now. The confirmation prints this, not the estimate above.
   const [paidPlan, setPaidPlan] = useState(null);
+  // The information box as the server saved it with the booking, for the confirmation screen.
+  const [bookedHotelInfo, setBookedHotelInfo] = useState(null);
 
   /**
    * GA4 `begin_checkout` (Tracking Master §11): the traveller arrived at checkout with a
@@ -1873,7 +2040,14 @@ function CheckoutContent({ stripe, elements }) {
   // SUNSKY prices are whole euros, rounded UP (spec 2.3). Rounding to the NEAREST euro, as this
   // did, could show less than the amount then charged (€501.40 read as €501); rounding up never
   // does. The exact whole-euro charge itself comes with the API's own rounding.
-  const money = (n) => `${ccy}${formatEuros(n ?? 0, PRICE_KIND.SELLING) ?? '0'}`;
+  // Checkout shows every amount with two decimals (Price Display brief, 26 Nov 2026): € 1.211,00.
+  // The amount is unchanged: a selling price is still the whole euro rounded up (sellingEuros).
+  const money = (n) => moneyFull(sellingEuros(n ?? 0) ?? 0, { currency: ccy });
+  // A total a percentage discount gave cents shows them exactly (the server charges to the cent).
+  const moneyTotal = (n) => (Math.abs((Number(n) || 0) - Math.round(Number(n) || 0)) < 0.005
+    ? money(Math.round(Number(n) || 0))
+    : moneyFull(Number(n), { currency: ccy }));
+  const totalShown = Math.abs(animTotal - total) < 0.01 ? moneyTotal(total) : money(animTotal);
 
   /* ── scroll to top on step change + reveal anims ── */
   useEffect(() => {
@@ -2082,7 +2256,12 @@ function CheckoutContent({ stripe, elements }) {
     if (!priv.postalCode.trim()) e['priv.postalCode'] = t('checkout:validation.postalCodeRequired', 'Postal code is required');
     if (!priv.city.trim()) e['priv.city'] = t('checkout:validation.cityRequired', 'City is required');
     if (!priv.country) e['priv.country'] = t('checkout:validation.countryRequired', 'Country is required');
-    if (priv.dateOfBirth && new Date(priv.dateOfBirth) >= new Date()) e['priv.dateOfBirth'] = t('checkout:validation.dobPast', 'Date of birth must be in the past');
+    // The main booker: date of birth required, and at least 18 today (Levent, 24 Nov 2026).
+    // Travellers under 18 can still travel; they cannot be the one booking. The server refuses
+    // the same (BOOKER_UNDER_18), so this is the friendly half of the rule, not the only one.
+    if (!priv.dateOfBirth) e['priv.dateOfBirth'] = t('checkout:validation.bookerDobRequired', "The main booker's date of birth is required");
+    else if (new Date(priv.dateOfBirth) >= new Date()) e['priv.dateOfBirth'] = t('checkout:validation.dobPast', 'Date of birth must be in the past');
+    else if (bookerUnderage(priv.dateOfBirth)) e['priv.dateOfBirth'] = t('checkout:validation.bookerUnder18', 'The main booker must be at least 18 years old. Travellers under 18 can travel with you, but cannot make the booking.');
     if (isCompany) {
       // Two facts a company can always give: the name it is registered under and its VAT
       // number. No trading name (it is the same string for almost every SME) and no industry.
@@ -2117,7 +2296,9 @@ function CheckoutContent({ stripe, elements }) {
       }
     }
     if (payMethod === 'ideal' && !idealBank) e.idealBank = t('checkout:validation.chooseBank', 'Please choose your bank');
-    if (!agree) e.agree = t('checkout:validation.acceptConditions', 'Please accept the booking conditions to continue');
+    if (!terms) e.terms = t('checkout:validation.termsNotLoaded', 'The booking conditions are not loaded yet');
+    else if (!travelAccepted) e.terms = t('checkout:validation.acceptTravel', 'Please accept the travel conditions to book');
+    if (terms?.insurance && !insuranceAccepted) e.termsInsurance = t('checkout:validation.acceptInsurance', 'Please accept the conditions of your chosen insurance');
     // A separate, explicit tick — the general conditions checkbox does not stand in for it.
     if (nonRefundable && !nrAccept) e.nrAccept = t('checkout:validation.confirmNrAccept', 'Please confirm you accept the cancellation costs for the non-refundable accommodation');
     return e;
@@ -2180,12 +2361,19 @@ function CheckoutContent({ stripe, elements }) {
   const confirmReview = () => {
     if (!allReviewed) return;
     setReviewOpen(false);
+    // The names are confirmed: remember them with their dates of birth for the next checkout
+    // (Levent, 2 Dec 2026; utils/travellerStore, 8 days). The whole group replaces the last one,
+    // so a traveller no longer in it is forgotten.
+    saveTravellers(travellers.map((tr) => ({
+      firstName: tr.firstName, lastName: tr.lastName, dateOfBirth: tr.dateOfBirth, child: !!tr.isSearchChild,
+    })));
     advance();
   };
   const back = () => { setDir(-1); setStep((s) => nextVisible(s, -1)); };
 
   /* Booking flow: create → Stripe PaymentIntent → confirm card → record payment → supplier confirm. */
   const pay = async () => {
+    if (stayMismatch) { setErrors({ submit: stayMismatchMsg }); return; }
     // "During this check, the customer must not be able to complete the booking/payment."
     // Belt and braces: the button is already disabled, this is the path a stray Enter takes.
     if (repriceBlocks) {
@@ -2217,6 +2405,8 @@ function CheckoutContent({ stripe, elements }) {
             address,
             primaryContact: {
               firstName: priv.firstName, lastName: priv.lastName,
+              // The company's contact person is the main booker: 18 or older (server-checked).
+              dateOfBirth: priv.dateOfBirth || undefined,
               phone: priv.phone,
               contactEmail: priv.hasEmail ? priv.email : undefined,
               hasContactEmail: priv.hasEmail,
@@ -2258,6 +2448,13 @@ function CheckoutContent({ stripe, elements }) {
             roomCode: quote.roomCode ?? api.hotel.roomCode,
             boardCode: quote.boardCode ?? api.hotel.boardCode,
             price: quote.hotel || api.hotel.price,
+            // The Hotelbeds rate comments this page shows ('' = none): the server refuses with
+            // REMARKS_CHANGED when its final check found other ones. Other suppliers: nothing shown,
+            // nothing sent.
+            ...(hotelIsHotelbeds ? { remarks: quote.remarks?.text || '' } : {}),
+            // The local charges the information box showed (V1.1 §6): the server refuses with
+            // LOCAL_CHARGES_CHANGED when its final check finds others. Only when the box was shown.
+            ...(hotelInfo?.live && hotelCharges ? { localChargesShown: { state: hotelCharges.state, totals: hotelCharges.totals || [], source: hotelCharges.source || null } } : {}),
             // What the customer was SHOWN about this rate. The server refuses to create the
             // booking when this is true and the matching consent is absent, so the record can
             // never disagree with the screen.
@@ -2339,7 +2536,6 @@ function CheckoutContent({ stripe, elements }) {
       // agreed. A tick in a database column is not evidence; the text is.
       const acceptedAt = new Date().toISOString();
       const consents = [
-        { code: TERMS_CONSENT.code, version: TERMS_CONSENT.version, text: TERMS_CONSENT.accept(), acceptedAt },
         ...(nonRefundable ? [{
           code: NR_CONSENT.code,
           version: NR_CONSENT.version,
@@ -2404,10 +2600,27 @@ function CheckoutContent({ stripe, elements }) {
         // deposit is still on offer for this trip (409 DEPOSIT_UNAVAILABLE when it is not) and
         // charges its own figure.
         paymentPlan: usingDeposit ? 'deposit' : 'full',
+        // The promotion this page showed (null: none) and the code typed, if any. SUNSKY decides
+        // again from its own prices and refuses with PROMOTION_CHANGED if it would differ.
+        promoCode: promoCode || undefined,
+        // Checkout T&C spec V1.3 §13: what the customer accepted. The server works the terms out
+        // again, refuses when they are no longer the ones shown (TERMS_CHANGED) and stores the
+        // record with its own time, texts and amounts.
+        acceptance: {
+          checkoutSessionId: checkoutSessionId(),
+          termsKey: terms?.termsKey || null,
+          travelAccepted,
+          insuranceAccepted: terms?.insurance ? insuranceAccepted : false,
+          language: termsLanguage,
+          paymentMethod: payMethod,
+          payButtonText: payLabel,
+        },
+        promotion: promo ? { promotionId: promo.promotionId, amount: promo.amount } : null,
       });
 
       const created = createRes.data?.data || createRes.data || {};
       const bookingId = created.bookingId;
+      setBookedHotelInfo(created.hotelInfo || null);
       const ref = created.bookingReference;
       setPaidPlan(created.paymentPlan === 'deposit' && created.deposit
         ? {
@@ -2415,8 +2628,10 @@ function CheckoutContent({ stripe, elements }) {
           amount: Number(created.amountDue) || Number(created.deposit.amount) || 0,
           balance: Number(created.deposit.balance) || 0,
           balanceDueDate: created.deposit.balanceDueDate || null,
+          promotion: created.promotion || null,
+          total: Number(created.grandTotal) || total,
         }
-        : { plan: 'full', amount: Number(created.amountDue) || Number(created.grandTotal) || total });
+        : { plan: 'full', amount: Number(created.amountDue) || Number(created.grandTotal) || total, promotion: created.promotion || null, total: Number(created.grandTotal) || total });
       // This booking's key: every later call for it carries the token (services/bookingAccess).
       rememberBookingToken(bookingId, created.accessToken);
       setErrorContext({ ref });
@@ -2557,6 +2772,39 @@ function CheckoutContent({ stripe, elements }) {
       // balance date passed): nothing was booked or charged. Put the choice on "Pay in full"
       // so the next click is a deliberate full payment, not a second refusal.
       if (err?.response?.data?.errorCode === 'DEPOSIT_UNAVAILABLE') setPayPlan('full');
+      // The conditions changed, or an acceptance was missing: show the terms that apply now and
+      // ask again. Nothing was booked or charged.
+      if (TERMS_ERROR_CODES.includes(err?.response?.data?.errorCode)) {
+        const fresh = err.response.data.errors?.[0]?.terms || null;
+        if (fresh) setTerms(fresh);
+        setTravelAccepted(false);
+        setInsuranceAccepted(false);
+        setTermsNotice(msg);
+      }
+      // The hotel's remarks changed at the final check: show the new text (the review and payment
+      // sections print it) so the next click books on what the customer has now seen. Nothing was
+      // booked or charged.
+      // The charges payable locally changed at the final check: the box shows the new ones, and the
+      // next click books on what the customer has now seen. Nothing was booked or charged.
+      if (err?.response?.data?.errorCode === 'LOCAL_CHARGES_CHANGED') {
+        const fresh = err.response.data.errors?.[0]?.localCharges || null;
+        setQuote((q) => ({ ...q, localCharges: fresh }));
+      }
+      if (err?.response?.data?.errorCode === 'REMARKS_CHANGED') {
+        const text = err.response.data.errors?.[0]?.remarks?.text || null;
+        setQuote((q) => ({ ...q, remarks: text ? { rateKey: q.rateKey || null, text } : null }));
+      }
+      // SUNSKY would grant a different discount than this page showed: show its answer (the
+      // total moves with it) so the next click pays exactly that. Nothing was booked or charged.
+      if (err?.response?.data?.errorCode === 'PROMOTION_CHANGED') {
+        const granted = err.response.data.errors?.[0]?.promotion || null;
+        setPromoOverride({ key: promoKey, applied: granted ? { ...granted, amount: Number(granted.amount) || 0 } : null });
+        const codeAnswer = err.response.data.errors?.[0]?.code;
+        if (promoCode && codeAnswer && codeAnswer.status === 'rejected') {
+          setPromoNotice({ kind: 'error', code: codeAnswer.code, reason: codeAnswer.reason });
+          setPromoCode('');
+        }
+      }
       flashErrors({ submit: msg });
     } finally {
       setPaying(false);
@@ -2578,19 +2826,37 @@ function CheckoutContent({ stripe, elements }) {
       }
     : null;
 
+  /* The payment button says what it does and what it charges now (§10.1), in the server's
+     approved words ("Boek en betaal {amount}"); the same text is stored with the acceptance. */
+  const payLabel = payButtonText(
+    terms?.payButtonTemplate || t('checkout:cta.bookAndPay', 'Boek en betaal {amount}'),
+    usingDeposit ? money(depositOffer.amount) : moneyTotal(total),
+  );
+
   /* primary CTA per step (shared by bottom bar + mobile bar) */
   const ctaLabel = repriceBlocks && reprice.status === 'checking' ? t('checkout:cta.rechecking', 'Re-checking your price…')
     : step === STEP.INFO ? t('checkout:cta.continueToAddons', 'Continue to add-ons')
     : step === STEP.ADDONS ? (showSupportStep ? t('checkout:cta.continueToSupport', 'Continue to support package') : t('checkout:cta.continueToReview', 'Continue to overview'))
     : step === STEP.SUPPORT ? t('checkout:cta.continueToReview', 'Continue to overview')
     : step === STEP.REVIEW ? t('checkout:cta.continueToPayment', 'Continue to payment')
-    : usingDeposit ? t('checkout:cta.payDeposit', { amount: money(depositOffer.amount), defaultValue: 'Pay {{amount}} deposit' })
-    : t('checkout:cta.pay', { amount: money(total), defaultValue: 'Pay {{amount}}' });
+    : payLabel;
   const ctaAction = step === STEP.PAYMENT ? pay : next;
   // One rule for every way forward (button, mobile bar): an outstanding re-check, an
   // unaccepted new price or an unavailable party stops the traveller here, at the panel that
   // explains why, rather than at the payment sheet.
-  const ctaBlocked = paying || repriceBlocks;
+  const ctaBlocked = paying || repriceBlocks || stayMismatch || (step === STEP.PAYMENT && !agree);
+
+  // "Belangrijke informatie van het hotel" (V1.1 + V1.2, 27 Nov 2026): this rate's local charges,
+  // the hotel's transfer notice and deposit. Shown only when the admin has switched the box on.
+  const hotelApi = booking.api?.hotel || null;
+  const hotelInfo = useHotelInfo({
+    enabled: !isFlight && !isTransfer && !!hotelApi,
+    hotelCode: hotelApi?.hotelCode || booking.hotelCode,
+    supplier: hotelApi?.supplier || null,
+    destination: hotelApi?.destinationCode || srch.destination || null,
+    country: hotelApi?.countryCode || booking.countryIso || null,
+  });
+  const hotelCharges = hotelApi ? chargesOfRate({ supplier: hotelApi.supplier, checked: quote.localCharges }) : null;
 
   /* ═══ full-page confirmation after payment ═══ */
   if (paid) {
@@ -2609,11 +2875,14 @@ function CheckoutContent({ stripe, elements }) {
         payMethod={payMethod}
         card={card}
         idealBank={idealBank}
-        pricing={{ base, roomExtraTotal, transferTotal, total, pax }}
+        pricing={{ base, roomExtraTotal, transferTotal, total: paidPlan?.total ?? total, pax, promotion: paidPlan ? paidPlan.promotion : promo }}
         payment={paidPlan}
         ccy={ccy}
         reservationPending={reservationPending}
         nonRefundable={nonRefundable}
+        hotelInfo={bookedHotelInfo}
+        // The Hotelbeds rate comments accepted before booking (Rate Comments V1.2); other suppliers: none.
+        rateComments={(!isFlight && !isTransfer && String(booking.api?.hotel?.supplier || 'hotelbeds').toLowerCase() === 'hotelbeds') ? (quote.remarks?.text || null) : null}
       />
     );
   }
@@ -2640,7 +2909,12 @@ function CheckoutContent({ stripe, elements }) {
   }
 
   // The supplier's remarks for the hotel rate being booked, in full (Levent, 20 Nov 2026).
-  const hotelRemarks = (!isFlight && !isTransfer) ? (quote.remarks?.text || null) : null;
+  // Hotelbeds rate comments of the selected rate (certification 3.9; Levent, 28 Nov 2026): the full
+  // text Hotelbeds combines at the live check, in English as received. Shown before final booking
+  // (payment step, important travel information), never in the cart ("Controleer je boeking").
+  // Other suppliers' remarks stay internal.
+  const hotelIsHotelbeds = String(booking.api?.hotel?.supplier || 'hotelbeds').toLowerCase() === 'hotelbeds';
+  const hotelRemarks = (!isFlight && !isTransfer && hotelIsHotelbeds) ? (quote.remarks?.text || null) : null;
   // "Check your booking" numbers the sections it SHOWS, in order: an optional section that is
   // absent leaves no gap ("6 Travellers" after insurance when no bag was bought). The list
   // below carries the same conditions as the sections themselves, in the order they are drawn.
@@ -2653,11 +2927,248 @@ function CheckoutContent({ stripe, elements }) {
     baggageRows.length > 0 && 'baggage',
     'travellers',
     'contact',
-    hasRemarks(hotelRemarks) && 'remarks',
     hotelWish.trim() && 'wish',
     noteText.trim() && 'note',
   ].filter(Boolean);
   const reviewN = (id) => reviewSections.indexOf(id) + 1;
+
+  /* The description of the trip (checkout T&C spec V1.3 §3.1): dates, flights and baggage,
+     accommodation, room and board, transfers, insurance and the travellers. The review step
+     shows it, and "beschrijving van mijn reis" opens the very same block, so the two can
+     never disagree. */
+  const tripDescription = (
+    <>
+                  {/* the trip itself */}
+                  <div className="ck-rv-sec">
+                    <div className="ck-rv-head"><span className="ck-rv-n">{reviewN('trip')}</span>{ICON.bed}
+                      <h3 className="ck-rv-t hd">{t('checkout:review.tripOverview', 'Travel overview')}</h3></div>
+                    <div className="ck-rv-rows">
+                      <div className="ck-rv-row">
+                        <span className="ck-rv-k">{t('checkout:overview.accommodation', 'Accommodation')}</span>
+                        <span className="ck-rv-v">{booking.hotelName}</span>
+                      </div>
+                      <div className="ck-rv-row">
+                        <span className="ck-rv-k">{t('checkout:overview.destination', 'Destination')}</span>
+                        <span className="ck-rv-v">{booking.loc || '—'}</span>
+                      </div>
+                      <div className="ck-rv-row">
+                        <span className="ck-rv-k">{t('checkout:review.travelPeriod', 'Travel period')}</span>
+                        <span className="ck-rv-v">{tripPeriod}</span>
+                      </div>
+                      <div className="ck-rv-row">
+                        <span className="ck-rv-k">{t('checkout:review.travelDuration', 'Travel duration')}</span>
+                        <span className="ck-rv-v">{t('checkout:duration.days', { count: travelDays, defaultValue_one: '{{count}} day', defaultValue_other: '{{count}} days' })}</span>
+                      </div>
+                      {trip && hotelPeriod && (
+                        <div className="ck-rv-row">
+                          <span className="ck-rv-k">{t('checkout:review.hotelStay', 'Hotel stay')}</span>
+                          <span className="ck-rv-v">{hotelPeriod} · {t('checkout:duration.nights', { count: booking.nights, defaultValue_one: '{{count}} night', defaultValue_other: '{{count}} nights' })}</span>
+                        </div>
+                      )}
+                      <div className="ck-rv-row">
+                        <span className="ck-rv-k">{t('checkout:review.party', 'Travel party')}</span>
+                        <span className="ck-rv-v">{t('checkout:duration.travellers', { count: pax, defaultValue_one: '{{count}} traveller', defaultValue_other: '{{count}} travellers' })}</span>
+                      </div>
+                      <div className="ck-rv-row">
+                        <span className="ck-rv-k">{t('checkout:overview.rooms', 'Rooms')}</span>
+                        <span className="ck-rv-v">{t('checkout:review.roomsCount', { count: Number(srch.rooms) || 1, defaultValue_one: '{{count}} room', defaultValue_other: '{{count}} rooms' })}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* flights, one block per direction */}
+                  {booking.flight && (
+                    <div className="ck-rv-sec">
+                      <div className="ck-rv-head"><span className="ck-rv-n">{reviewN('flights')}</span>{ICON.plane}
+                        <h3 className="ck-rv-t hd">{t('checkout:summary.flights', 'Flights')}</h3></div>
+                      {reviewFlights.map((f) => (
+                        <div className="ck-rv-leg" key={f.key}>
+                          <div className="ck-rv-leg-head">
+                            <span className={`ck-rv-dir${f.key === 'ret' ? ' ret' : ''}`}>{f.label}</span>
+                            <span className="ck-rv-date">{f.date}</span>
+                          </div>
+                          <div className="ck-rv-leg-body">
+                            <div className="ck-rv-end">
+                              <span className="ck-rv-time">{f.dep}</span>
+                              <span className="ck-rv-place">{f.fromLabel}</span>
+                            </div>
+                            <div className="ck-rv-mid">
+                              <span className="ck-rv-rule" />
+                              <span className="ck-rv-stops">{f.stopsLabel}{f.dur ? ` · ${f.dur}` : null}</span>
+                            </div>
+                            <div className="ck-rv-end ck-rv-end-r">
+                              {/* A flight that lands the next day says so here, where the
+                                  time is read, rather than in a footnote under it. */}
+                              <span className="ck-rv-time">{f.arr}{f.plusDays ? <sup className="ck-rv-plus">+{f.plusDays}</sup> : null}</span>
+                              <span className="ck-rv-place">{f.toLabel}</span>
+                            </div>
+                            <div className="ck-rv-facts">
+                      <div className="ck-rv-row">
+                        <span className="ck-rv-k">{t('checkout:review.airline', 'Airline')}</span>
+                        <span className="ck-rv-v">{f.airlineCode ? <AirlineMark code={f.airlineCode} className="ck-air-mark" nameClassName="ck-air-name" /> : (f.airline || '—')}</span>
+                      </div>
+                              {f.flightNumber && (
+                      <div className="ck-rv-row">
+                        <span className="ck-rv-k">{t('checkout:review.flightNumber', 'Flight number')}</span>
+                        <span className="ck-rv-v">{f.flightNumber}</span>
+                      </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* room and board */}
+                  {booking.room && (
+                    <div className="ck-rv-sec">
+                      <div className="ck-rv-head"><span className="ck-rv-n">{reviewN('room')}</span>{ICON.bed}
+                        <h3 className="ck-rv-t hd">{t('checkout:review.roomAndBoard', 'Room & board')}</h3></div>
+                      <div className="ck-rv-rows">
+                      <div className="ck-rv-row">
+                        <span className="ck-rv-k">{t('checkout:review.roomType', 'Room type')}</span>
+                        <span className="ck-rv-v">{<span className="ck-caps">{booking.room}</span>}</span>
+                      </div>
+                      <div className="ck-rv-row">
+                        <span className="ck-rv-k">{t('checkout:review.occupancy', 'Occupancy')}</span>
+                        <span className="ck-rv-v">{`${t('checkout:review.roomsCount', { count: Number(srch.rooms) || 1, defaultValue_one: '{{count}} room', defaultValue_other: '{{count}} rooms' })} · ${t('checkout:duration.travellers', { count: pax, defaultValue_one: '{{count}} traveller', defaultValue_other: '{{count}} travellers' })}`}</span>
+                      </div>
+                      <div className="ck-rv-row">
+                        <span className="ck-rv-k">{t('checkout:overview.board', 'Board')}</span>
+                        <span className="ck-rv-v">{<span className="ck-caps">{boardInfo(booking.api?.hotel?.boardCode, booking.board || booking.meal).label}</span>}</span>
+                      </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* transfer, only when one was taken */}
+                  {pickedOption && (
+                    <div className="ck-rv-sec">
+                      <div className="ck-rv-head"><span className="ck-rv-n">{reviewN('transfer')}</span>{ICON.van}
+                        <h3 className="ck-rv-t hd">{t('checkout:summary.transfer', 'Transfer')}</h3></div>
+                      <div className="ck-rv-rows">
+                      <div className="ck-rv-row">
+                        <span className="ck-rv-k">{t('checkout:review.transferType', 'Transfer type')}</span>
+                        <span className="ck-rv-v">{[pickedOption.lead.vehicle, pickedOption.lead.category].filter(Boolean).join(' · ') || t('checkout:transfer.transfer', 'Transfer')}</span>
+                      </div>
+                      <div className="ck-rv-row">
+                        <span className="ck-rv-k">{t('checkout:review.route', 'Route')}</span>
+                        <span className="ck-rv-v">{`${pickedOption.lead.pickup?.from || transferFrom} → ${pickedOption.lead.pickup?.to || booking.hotelName}`}</span>
+                      </div>
+                      <div className="ck-rv-row">
+                        <span className="ck-rv-k">{t('checkout:review.direction', 'Direction')}</span>
+                        <span className="ck-rv-v">{pickedOption.roundTrip ? t('checkout:review.bothWays', 'Arrival and return') : t('checkout:review.arrivalOnly', 'Arrival only')}</span>
+                      </div>
+                      <div className="ck-rv-row">
+                        <span className="ck-rv-k">{t('checkout:review.passengers', 'Passengers')}</span>
+                        <span className="ck-rv-v">{t('checkout:duration.travellers', { count: pax, defaultValue_one: '{{count}} traveller', defaultValue_other: '{{count}} travellers' })}</span>
+                      </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* insurance: a status per traveller, and one line for the booking */}
+                  {(travelOption || cancelOption) && (
+                    <div className="ck-rv-sec">
+                      <div className="ck-rv-head"><span className="ck-rv-n">{reviewN('insurance')}</span>{ICON.shield}
+                        <h3 className="ck-rv-t hd">{t('checkout:review.insurance', 'Insurance')}</h3></div>
+                      <div className="ck-rv-rows">
+                        {travelOption && (
+                      <div className="ck-rv-row">
+                        <span className="ck-rv-k">{t('checkout:insurance.travelTitle', 'Travel insurance')}</span>
+                        <span className="ck-rv-v">{travelCount ? `${travelOption.label} (${t('checkout:duration.travellers', { count: travelCount, defaultValue_one: '{{count}} traveller', defaultValue_other: '{{count}} travellers' })})` : t('checkout:insurance.noTravel', 'Not selected')}</span>
+                      </div>
+                        )}
+                        {cancelOption && (
+                      <div className="ck-rv-row">
+                        <span className="ck-rv-k">{t('checkout:insurance.cancellationTitle', 'Cancellation insurance')}</span>
+                        <span className="ck-rv-v">{cancelIns ? cancelOption.label : t('checkout:insurance.noTravel', 'Not selected')}</span>
+                      </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* extra baggage, only what was actually bought */}
+                  {baggageRows.length > 0 && (
+                    <div className="ck-rv-sec">
+                      <div className="ck-rv-head"><span className="ck-rv-n">{reviewN('baggage')}</span>{ICON.checkedBag}
+                        <h3 className="ck-rv-t hd">{t('checkout:review.extraBaggage', 'Extra baggage')}</h3></div>
+                      <div className="ck-rv-rows">
+                        {baggageRows.map((b) => (
+                          <div className="ck-rv-row" key={b.label}>
+                            <span className="ck-rv-k">{b.label}</span>
+                            <span className="ck-rv-v">{t('checkout:baggage.pieces', { count: b.count, defaultValue_one: '{{count}} piece', defaultValue_other: '{{count}} pieces' })}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* who is travelling, as the ticket will read */}
+                  <div className="ck-rv-sec">
+                    <div className="ck-rv-head"><span className="ck-rv-n">{reviewN('travellers')}</span>{ICON.users}
+                      <h3 className="ck-rv-t hd">{t('checkout:review.travellers', 'Travellers')}</h3></div>
+                    <div className="ck-rv-pax">
+                      {travellers.map((trav, i) => (
+                        <div className="ck-rv-person" key={i}>
+                          <span className="ck-rv-pn">{i + 1}</span>
+                          <span className="ck-rv-pbody">
+                            <b>
+                              {[trav.firstName, trav.lastName].filter(Boolean).join(' ') || t('checkout:travellers.traveller', { number: i + 1, defaultValue: 'Traveller {{number}}' })}
+                              {i === 0 && <em>({t('checkout:travellers.lead', 'Lead traveller')})</em>}
+                            </b>
+                            <span>{trav.dateOfBirth ? dmy(trav.dateOfBirth) : '—'}</span>
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+    </>
+  );
+
+  /* "Belangrijke reisinformatie" (§3.1, §8): only what applies to this booking. Essential
+     supplier conditions, local charges and the non-refundable rate stay reachable here even
+     when full supplier remarks are not shown elsewhere. */
+  const importantInfo = (
+    <div className="ck-terms-important">
+      {terms?.legalRoleLabel && (
+        <section>
+          <h3 className="hd">{t('checkout:terms.roleTitle', 'De rol van SUNSKY')}</h3>
+          <p>{t('checkout:terms.roleText', { role: terms.legalRoleLabel.charAt(0).toLowerCase() + terms.legalRoleLabel.slice(1), defaultValue: 'Voor deze boeking treedt SUNSKY op als {{role}}.' })}</p>
+        </section>
+      )}
+      {nonRefundable && (
+        <section>
+          <h3 className="hd">{t('checkout:nonRefundable.title', 'Non-refundable accommodation')}</h3>
+          <p>{NR_CONSENT.notice()}</p>
+        </section>
+      )}
+      {hotelRemarks && (
+        <section>
+          <h3 className="hd">{t('checkout:terms.supplierTitle', 'Voorwaarden en opmerkingen van de accommodatie')}</h3>
+          <SupplierRemarks text={hotelRemarks} />
+        </section>
+      )}
+      {!isFlight && !isTransfer && quote.localCost && (
+        <section>
+          <h3 className="hd">{t('checkout:terms.localCostsTitle', 'Ter plaatse te betalen')}</h3>
+          <LocalCosts cost={quote.localCost} />
+        </section>
+      )}
+      <section>
+        <h3 className="hd">{t('checkout:terms.documentsTitle', 'Paspoort, visum en gezondheid')}</h3>
+        <p>{t('checkout:terms.documentsText', 'Controleer op tijd welke reisdocumenten, visa en vaccinaties je voor je bestemming nodig hebt. Iedere reiziger heeft een geldig paspoort of een geldige identiteitskaart nodig.')}</p>
+        {terms?.links?.TRAVEL_ADVICE?.url && (
+          <p><DocLink doc={terms.links.TRAVEL_ADVICE}>{t('checkout:terms.travelAdvice', 'Actueel reisadvies')}</DocLink></p>
+        )}
+        {(terms?.links?.IMPORTANT_TRAVEL_INFO_DOCS || []).map((d) => (
+          <p key={d.versionId || d.documentId}><DocLink doc={d} /></p>
+        ))}
+      </section>
+    </div>
+  );
 
   return (
     <div className="ck">
@@ -2679,7 +3190,6 @@ function CheckoutContent({ stripe, elements }) {
               </p>
             </div>
             <div className="ck-hero-badges">
-              <span className="ck-hbadge">{ICON.shieldCheck} {t('checkout:hero.sgrGuaranteed', 'SGR guaranteed')}</span>
               <span className="ck-hbadge">{ICON.lock} {t('checkout:hero.ssl', '256-bit SSL')}</span>
               <span className="ck-hbadge">{ICON.check} {t('checkout:hero.instantConfirmation', 'Instant confirmation')}</span>
             </div>
@@ -2712,6 +3222,9 @@ function CheckoutContent({ stripe, elements }) {
           {/* ═══ LEFT — STEP PANES ═══ */}
           <div className="ck-col" ref={paneRef}>
             <div key={step} className={`ck-pane ${dir === 1 ? 'ck-fwd' : 'ck-back'}`}>
+              {stayMismatch && (
+                <div className="ck-submit-err" role="alert">{ICON.ban} {stayMismatchMsg}</div>
+              )}
 
               {/* ──────── STEP 1 : INFO ──────── */}
               {step === STEP.INFO && (
@@ -2813,7 +3326,7 @@ function CheckoutContent({ stripe, elements }) {
                             {GENDERS_CUSTOMER.map((g) => <option key={g.v} value={g.v}>{g.l()}</option>)}
                           </select>
                         </Field>
-                        <Field label={t('checkout:fields.dateOfBirth', 'Date of birth')} err={errors['priv.dateOfBirth']} ok={!!priv.dateOfBirth}
+                        <Field label={t('checkout:fields.dateOfBirth', 'Date of birth')} req err={errors['priv.dateOfBirth']} ok={!!priv.dateOfBirth && !bookerUnderage(priv.dateOfBirth)}
                           hint={leadIsBooker ? t('checkout:fields.sharedWithTraveller1', 'Shared with traveller 1') : undefined}>
                           <input className="ck-input" type="date" value={priv.dateOfBirth} max={TODAY_ISO}
                             onChange={(e) => setShared('dateOfBirth')(e.target.value)} />
@@ -3408,7 +3921,7 @@ function CheckoutContent({ stripe, elements }) {
                             </span>
                           </span>
                           <span className="ck-tr-price">
-                            <small>{opt.roundTrip ? t('checkout:transfer.returnTotal', 'return, total') : t('checkout:transfer.total', 'total')}</small>{money(opt.price)}
+                            <small>{opt.roundTrip ? t('checkout:transfer.returnTotal', 'return, total') : t('checkout:transfer.total', 'total')}</small>{money(extraLine(Number(opt.price) || 0))}
                           </span>
                         </button>
                       ))}
@@ -3462,7 +3975,7 @@ function CheckoutContent({ stripe, elements }) {
                       </span>
                       <span className="ck-tr-price">
                         <small>{t('checkout:transfer.total', 'total')}</small>
-                        {money(priceInsurance(cancelOption, { pax, nights: booking.nights, baseSubtotal: insuranceBase }))}
+                        {money(extraLine(priceInsurance(cancelOption, { pax, nights: insuranceDays, baseSubtotal: insuranceBase })))}
                       </span>
                     </button>
                     <button type="button" className={`ck-tr${cancelIns === false ? ' act' : ''}`}
@@ -3492,6 +4005,9 @@ function CheckoutContent({ stripe, elements }) {
                             </a>
                           </>
                         )}
+                        {(insuranceDocs.CANCELLATION || []).map((d, i) => (
+                          <Fragment key={d.versionId || d.documentId}>{i ? ' · ' : ' '}<DocLink doc={d} /></Fragment>
+                        ))}
                       </p>
                     </div>
                   )}
@@ -3517,7 +4033,7 @@ function CheckoutContent({ stripe, elements }) {
                         {/* The days the cover is CHARGED for, not the hotel nights. A one-way
                             flight has no nights, and "0 reisdagen" beside a EUR 4 total read
                             as a bug even though the price was right. */}
-                        <span className="ck-kind-chip">{ICON.cal} {t('checkout:duration.travelDays', { count: insuredDays(booking.nights), defaultValue_one: '{{count}} travel day', defaultValue_other: '{{count}} travel days' })}</span>
+                        <span className="ck-kind-chip">{ICON.cal} {t('checkout:duration.travelDays', { count: insuredDays(insuranceDays), defaultValue_one: '{{count}} travel day', defaultValue_other: '{{count}} travel days' })}</span>
                         <span className="ck-kind-chip">{ICON.shieldCheck} {priceBasisLabel(travelOption, ccy)}</span>
                       </span>
                       <span className="ck-kind-note">{t('checkout:insurance.eachTravellerDifferentChoice', 'Each traveller can make a different choice.')}</span>
@@ -3525,7 +4041,7 @@ function CheckoutContent({ stripe, elements }) {
                   </div>
 
                   {travellers.map((trav, i) => {
-                    const each = priceInsurance(travelOption, { pax: 1, nights: booking.nights, baseSubtotal: insuranceBase });
+                    const each = priceInsurance(travelOption, { pax: 1, nights: insuranceDays, baseSubtotal: insuranceBase });
                     return (
                       <div className="ck-bagtrav" key={i}>
                         <div className="ck-bagtrav-head">
@@ -3540,7 +4056,7 @@ function CheckoutContent({ stripe, elements }) {
                             <span className="ck-tr-radio">{travelIns[i] === true && <i />}</span>
                             <span className="ck-tr-main">
                               <span className="ck-tr-name hd">{travelOption.label}</span>
-                              <span className="ck-tr-sub">{priceBasisLabel(travelOption, ccy)} × {t('checkout:duration.days', { count: insuredDays(booking.nights), defaultValue_one: '{{count}} day', defaultValue_other: '{{count}} days' })}</span>
+                              <span className="ck-tr-sub">{priceBasisLabel(travelOption, ccy)} × {t('checkout:duration.days', { count: insuredDays(insuranceDays), defaultValue_one: '{{count}} day', defaultValue_other: '{{count}} days' })}</span>
                               {travelOption.provider && <span className="ck-ins-by">{t('checkout:insurance.providedBy', { provider: travelOption.provider, defaultValue: 'Provided by {{provider}}' })}</span>}
                             </span>
                             <span className="ck-tr-price"><small>{t('checkout:transfer.total', 'total')}</small>{money(each)}</span>
@@ -3575,6 +4091,9 @@ function CheckoutContent({ stripe, elements }) {
                             </a>
                           </>
                         )}
+                        {(insuranceDocs.ASSISTANCE || []).map((d, i) => (
+                          <Fragment key={d.versionId || d.documentId}>{i ? ' · ' : ' '}<DocLink doc={d} /></Fragment>
+                        ))}
                       </p>
                     </div>
                   )}
@@ -3730,187 +4249,17 @@ function CheckoutContent({ stripe, elements }) {
                     </div>
                   </div>
 
-                  {/* the trip itself */}
-                  <div className="ck-rv-sec">
-                    <div className="ck-rv-head"><span className="ck-rv-n">{reviewN('trip')}</span>{ICON.bed}
-                      <h3 className="ck-rv-t hd">{t('checkout:review.tripOverview', 'Travel overview')}</h3></div>
-                    <div className="ck-rv-rows">
-                      <div className="ck-rv-row">
-                        <span className="ck-rv-k">{t('checkout:overview.accommodation', 'Accommodation')}</span>
-                        <span className="ck-rv-v">{booking.hotelName}</span>
-                      </div>
-                      <div className="ck-rv-row">
-                        <span className="ck-rv-k">{t('checkout:overview.destination', 'Destination')}</span>
-                        <span className="ck-rv-v">{booking.loc || '—'}</span>
-                      </div>
-                      <div className="ck-rv-row">
-                        <span className="ck-rv-k">{t('checkout:review.travelPeriod', 'Travel period')}</span>
-                        <span className="ck-rv-v">{tripPeriod}</span>
-                      </div>
-                      <div className="ck-rv-row">
-                        <span className="ck-rv-k">{t('checkout:review.travelDuration', 'Travel duration')}</span>
-                        <span className="ck-rv-v">{t('checkout:duration.days', { count: travelDays, defaultValue_one: '{{count}} day', defaultValue_other: '{{count}} days' })}</span>
-                      </div>
-                      <div className="ck-rv-row">
-                        <span className="ck-rv-k">{t('checkout:review.party', 'Travel party')}</span>
-                        <span className="ck-rv-v">{t('checkout:duration.travellers', { count: pax, defaultValue_one: '{{count}} traveller', defaultValue_other: '{{count}} travellers' })}</span>
-                      </div>
-                      <div className="ck-rv-row">
-                        <span className="ck-rv-k">{t('checkout:overview.rooms', 'Rooms')}</span>
-                        <span className="ck-rv-v">{t('checkout:review.roomsCount', { count: Number(srch.rooms) || 1, defaultValue_one: '{{count}} room', defaultValue_other: '{{count}} rooms' })}</span>
-                      </div>
-                    </div>
-                  </div>
+                  {tripDescription}
 
-                  {/* flights, one block per direction */}
-                  {booking.flight && (
-                    <div className="ck-rv-sec">
-                      <div className="ck-rv-head"><span className="ck-rv-n">{reviewN('flights')}</span>{ICON.plane}
-                        <h3 className="ck-rv-t hd">{t('checkout:summary.flights', 'Flights')}</h3></div>
-                      {reviewFlights.map((f) => (
-                        <div className="ck-rv-leg" key={f.key}>
-                          <div className="ck-rv-leg-head">
-                            <span className={`ck-rv-dir${f.key === 'ret' ? ' ret' : ''}`}>{f.label}</span>
-                            <span className="ck-rv-date">{f.date}</span>
-                          </div>
-                          <div className="ck-rv-leg-body">
-                            <div className="ck-rv-end">
-                              <span className="ck-rv-time">{f.dep}</span>
-                              <span className="ck-rv-place">{f.fromLabel}</span>
-                            </div>
-                            <div className="ck-rv-mid">
-                              <span className="ck-rv-rule" />
-                              <span className="ck-rv-stops">{f.stopsLabel}{f.dur ? ` · ${f.dur}` : null}</span>
-                            </div>
-                            <div className="ck-rv-end ck-rv-end-r">
-                              {/* A flight that lands the next day says so here, where the
-                                  time is read, rather than in a footnote under it. */}
-                              <span className="ck-rv-time">{f.arr}{f.plusDays ? <sup className="ck-rv-plus">+{f.plusDays}</sup> : null}</span>
-                              <span className="ck-rv-place">{f.toLabel}</span>
-                            </div>
-                            <div className="ck-rv-facts">
-                      <div className="ck-rv-row">
-                        <span className="ck-rv-k">{t('checkout:review.airline', 'Airline')}</span>
-                        <span className="ck-rv-v">{f.airlineCode ? <AirlineMark code={f.airlineCode} className="ck-air-mark" nameClassName="ck-air-name" /> : (f.airline || '—')}</span>
-                      </div>
-                              {f.flightNumber && (
-                      <div className="ck-rv-row">
-                        <span className="ck-rv-k">{t('checkout:review.flightNumber', 'Flight number')}</span>
-                        <span className="ck-rv-v">{f.flightNumber}</span>
-                      </div>
-                              )}
-                            </div>
-                          </div>
-                        </div>
+                  {/* §3.5: the official form is in reach before the payment page, not only on it. */}
+                  {terms?.travelDocuments?.some((d) => d.documentType === 'STANDARD_INFO_FORM') && (
+                    <p className="ck-terms-precontract">
+                      {t('checkout:terms.standardInfoBefore', 'Voor deze reis geldt:')}{' '}
+                      {terms.travelDocuments.filter((d) => d.documentType === 'STANDARD_INFO_FORM').map((d, i) => (
+                        <Fragment key={d.versionId || i}>{i > 0 && ', '}<DocLink doc={d}>{d.label}</DocLink></Fragment>
                       ))}
-                    </div>
+                    </p>
                   )}
-
-                  {/* room and board */}
-                  {booking.room && (
-                    <div className="ck-rv-sec">
-                      <div className="ck-rv-head"><span className="ck-rv-n">{reviewN('room')}</span>{ICON.bed}
-                        <h3 className="ck-rv-t hd">{t('checkout:review.roomAndBoard', 'Room & board')}</h3></div>
-                      <div className="ck-rv-rows">
-                      <div className="ck-rv-row">
-                        <span className="ck-rv-k">{t('checkout:review.roomType', 'Room type')}</span>
-                        <span className="ck-rv-v">{<span className="ck-caps">{booking.room}</span>}</span>
-                      </div>
-                      <div className="ck-rv-row">
-                        <span className="ck-rv-k">{t('checkout:review.occupancy', 'Occupancy')}</span>
-                        <span className="ck-rv-v">{`${t('checkout:review.roomsCount', { count: Number(srch.rooms) || 1, defaultValue_one: '{{count}} room', defaultValue_other: '{{count}} rooms' })} · ${t('checkout:duration.travellers', { count: pax, defaultValue_one: '{{count}} traveller', defaultValue_other: '{{count}} travellers' })}`}</span>
-                      </div>
-                      <div className="ck-rv-row">
-                        <span className="ck-rv-k">{t('checkout:overview.board', 'Board')}</span>
-                        <span className="ck-rv-v">{<span className="ck-caps">{boardInfo(booking.api?.hotel?.boardCode, booking.board || booking.meal).label}</span>}</span>
-                      </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* transfer, only when one was taken */}
-                  {pickedOption && (
-                    <div className="ck-rv-sec">
-                      <div className="ck-rv-head"><span className="ck-rv-n">{reviewN('transfer')}</span>{ICON.van}
-                        <h3 className="ck-rv-t hd">{t('checkout:summary.transfer', 'Transfer')}</h3></div>
-                      <div className="ck-rv-rows">
-                      <div className="ck-rv-row">
-                        <span className="ck-rv-k">{t('checkout:review.transferType', 'Transfer type')}</span>
-                        <span className="ck-rv-v">{[pickedOption.lead.vehicle, pickedOption.lead.category].filter(Boolean).join(' · ') || t('checkout:transfer.transfer', 'Transfer')}</span>
-                      </div>
-                      <div className="ck-rv-row">
-                        <span className="ck-rv-k">{t('checkout:review.route', 'Route')}</span>
-                        <span className="ck-rv-v">{`${pickedOption.lead.pickup?.from || transferFrom} → ${pickedOption.lead.pickup?.to || booking.hotelName}`}</span>
-                      </div>
-                      <div className="ck-rv-row">
-                        <span className="ck-rv-k">{t('checkout:review.direction', 'Direction')}</span>
-                        <span className="ck-rv-v">{pickedOption.roundTrip ? t('checkout:review.bothWays', 'Arrival and return') : t('checkout:review.arrivalOnly', 'Arrival only')}</span>
-                      </div>
-                      <div className="ck-rv-row">
-                        <span className="ck-rv-k">{t('checkout:review.passengers', 'Passengers')}</span>
-                        <span className="ck-rv-v">{t('checkout:duration.travellers', { count: pax, defaultValue_one: '{{count}} traveller', defaultValue_other: '{{count}} travellers' })}</span>
-                      </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* insurance: a status per traveller, and one line for the booking */}
-                  {(travelOption || cancelOption) && (
-                    <div className="ck-rv-sec">
-                      <div className="ck-rv-head"><span className="ck-rv-n">{reviewN('insurance')}</span>{ICON.shield}
-                        <h3 className="ck-rv-t hd">{t('checkout:review.insurance', 'Insurance')}</h3></div>
-                      <div className="ck-rv-rows">
-                        {travelOption && (
-                      <div className="ck-rv-row">
-                        <span className="ck-rv-k">{t('checkout:insurance.travelTitle', 'Travel insurance')}</span>
-                        <span className="ck-rv-v">{travelCount ? `${travelOption.label} (${t('checkout:duration.travellers', { count: travelCount, defaultValue_one: '{{count}} traveller', defaultValue_other: '{{count}} travellers' })})` : t('checkout:insurance.noTravel', 'Not selected')}</span>
-                      </div>
-                        )}
-                        {cancelOption && (
-                      <div className="ck-rv-row">
-                        <span className="ck-rv-k">{t('checkout:insurance.cancellationTitle', 'Cancellation insurance')}</span>
-                        <span className="ck-rv-v">{cancelIns ? cancelOption.label : t('checkout:insurance.noTravel', 'Not selected')}</span>
-                      </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* extra baggage, only what was actually bought */}
-                  {baggageRows.length > 0 && (
-                    <div className="ck-rv-sec">
-                      <div className="ck-rv-head"><span className="ck-rv-n">{reviewN('baggage')}</span>{ICON.checkedBag}
-                        <h3 className="ck-rv-t hd">{t('checkout:review.extraBaggage', 'Extra baggage')}</h3></div>
-                      <div className="ck-rv-rows">
-                        {baggageRows.map((b) => (
-                          <div className="ck-rv-row" key={b.label}>
-                            <span className="ck-rv-k">{b.label}</span>
-                            <span className="ck-rv-v">{t('checkout:baggage.pieces', { count: b.count, defaultValue_one: '{{count}} piece', defaultValue_other: '{{count}} pieces' })}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* who is travelling, as the ticket will read */}
-                  <div className="ck-rv-sec">
-                    <div className="ck-rv-head"><span className="ck-rv-n">{reviewN('travellers')}</span>{ICON.users}
-                      <h3 className="ck-rv-t hd">{t('checkout:review.travellers', 'Travellers')}</h3></div>
-                    <div className="ck-rv-pax">
-                      {travellers.map((trav, i) => (
-                        <div className="ck-rv-person" key={i}>
-                          <span className="ck-rv-pn">{i + 1}</span>
-                          <span className="ck-rv-pbody">
-                            <b>
-                              {[trav.firstName, trav.lastName].filter(Boolean).join(' ') || t('checkout:travellers.traveller', { number: i + 1, defaultValue: 'Traveller {{number}}' })}
-                              {i === 0 && <em>({t('checkout:travellers.lead', 'Lead traveller')})</em>}
-                            </b>
-                            <span>{trav.dateOfBirth ? dmy(trav.dateOfBirth) : '—'}</span>
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
 
                   {/* who we contact about it */}
                   <div className="ck-rv-sec">
@@ -3930,12 +4279,10 @@ function CheckoutContent({ stripe, elements }) {
 
                   {/* the hotel's own remarks for this rate, in full and open, before payment
                       (Levent, 20 Nov 2026); absent when the supplier sent none */}
-                  {hasRemarks(hotelRemarks) && (
-                    <div className="ck-rv-sec ck-rv-remarks">
-                      <SupplierRemarks text={hotelRemarks}
-                        lead={<span className="ck-rv-n">{reviewN('remarks')}</span>} />
-                    </div>
-                  )}
+                  {/* No information box in the shopping cart ("Controleer je boeking"): Levent, 27 Nov
+                      2026, superseding V1.1/V1.2. It is shown on the payment step, before booking. */}
+                  {/* No rate comments in the cart either (Levent, 27-28 Nov 2026): they are shown on
+                      the payment step, before final booking. */}
 
                   {/* the stay request, only when there is one */}
                   {hotelWish.trim() && (
@@ -4148,14 +4495,14 @@ function CheckoutContent({ stripe, elements }) {
                           {IDEAL_BANKS.map((b) => <option key={b} value={b}>{b}</option>)}
                         </select>
                       </Field>
-                      <div className="ck-redirect-note">{ICON.bank} <Trans i18nKey="checkout:payment.redirectToBank" t={t}>After clicking <b>Pay</b> you'll be securely redirected to your bank to confirm the payment.</Trans></div>
+                      <div className="ck-redirect-note">{ICON.bank} <span><Trans i18nKey="checkout:payment.redirectToBank" t={t}>After clicking <b>Book and pay</b> you'll be securely redirected to your bank to confirm the payment.</Trans></span></div>
                     </div>
                   )}
 
                   {(payMethod === 'bancontact' || payMethod === 'paypal') && (
                     <div className="ck-alt-pay">
                       <div className="ck-redirect-note">
-                        {ICON.lock} {t('checkout:payment.afterClicking', 'After clicking')} <b>{t('checkout:payment.payWord', 'Pay')}</b> {t('checkout:payment.redirectedToProvider', { provider: payMethod === 'paypal' ? 'PayPal' : 'Bancontact', defaultValue: 'you\'ll be securely redirected to {{provider}} to complete your payment.' })}
+                        {ICON.lock} <span>{t('checkout:payment.afterClicking', 'After clicking')} <b>{t('checkout:payment.payWord', 'Book and pay')}</b> {t('checkout:payment.redirectedToProvider', { provider: payMethod === 'paypal' ? 'PayPal' : 'Bancontact', defaultValue: 'you\'ll be securely redirected to {{provider}} to complete your payment.' })}</span>
                       </div>
                     </div>
                   )}
@@ -4194,39 +4541,28 @@ function CheckoutContent({ stripe, elements }) {
                       binding ("I have read the information relating to this holiday"), so they
                       are in reach before the final step (Levent, 20 Nov 2026). The text verified
                       for this rate; no new supplier call. */}
+                  {!isFlight && !isTransfer && <HotelInfoBox info={hotelInfo} localCharges={hotelCharges} partyHasChildren={(Number(srch.children) || 0) > 0} className="ck-pay-hotel-info" />}
                   <SupplierRemarks text={hotelRemarks} className="ck-pay-remarks" />
 
-                  {/* ── Conditions & booking ──
-                      What accepting actually commits the traveller to, itemised, above the one
-                      tick that accepts all of it. A single "I agree to the conditions" line is
-                      technically the same consent and practically a different one: nobody reads
-                      a link, and this at least says what is behind them. */}
-                  <div className={`ck-cond${errors.agree ? ' ck-cond-err' : ''}`}>
-                    <div className="ck-cond-head">
-                      <div className="ck-cond-title hd">{t('checkout:conditions.headingTitle', 'Conditions & booking')}</div>
-                      <span className="ck-cond-count">{CONDITIONS.filter((c) => conds[c.id]).length}/{CONDITIONS.length}</span>
-                    </div>
-                    <ul className="ck-cond-list">
-                      {CONDITIONS.map((c) => (
-                        <li key={c.id}>
-                          <label className={`ck-cond-item${conds[c.id] ? ' on' : ''}`}>
-                            <input type="checkbox" checked={!!conds[c.id]}
-                              onChange={(e) => tickCond(c.id)(e.target.checked)} />
-                            <span className="ck-cond-box" aria-hidden="true">{ICON.check}</span>
-                            {/* ONE element after the box. Each of these lines mixes text with
-                                links, and the row is a two-column grid — every inline child
-                                became its own cell, so a sentence with two links stacked one
-                                word per line. Wrapping the sentence keeps it a single cell. */}
-                            <span className="ck-cond-text">{c.node}</span>
-                          </label>
-                        </li>
-                      ))}
-                    </ul>
-                    <div className="ck-cond-foot">
-                      {t('checkout:conditions.cannotConfirmUnless', 'You cannot confirm your booking unless you accept all applicable conditions.')}
-                    </div>
-                    {errors.agree && <div className="ck-errmsg ck-cond-errmsg">{errors.agree}</div>}
-                  </div>
+                  {/* ── Garantie en voorwaarden (checkout T&C spec V1.3) ──
+                      Travel information and the documents behind it, ONE mandatory travel
+                      acceptance, the Allianz section only when cover was chosen, then privacy and
+                      insolvency information. All of it from the server, for this booking. */}
+                  <TermsSection
+                    terms={terms}
+                    loading={termsState.loading}
+                    failed={termsState.failed}
+                    onRetry={() => setTermsRetry((n) => n + 1)}
+                    travelAccepted={travelAccepted}
+                    insuranceAccepted={insuranceAccepted}
+                    onTravel={acceptTravel}
+                    onInsurance={acceptInsurance}
+                    errors={{ travel: errors.terms, insurance: errors.termsInsurance }}
+                    notice={termsNotice}
+                    onOpen={setTermsDialog}
+                  />
+
+
 
                   {errors.submit && (
                     <div className="ck-submit-err">{ICON.ban} {errors.submit}</div>
@@ -4238,6 +4574,12 @@ function CheckoutContent({ stripe, elements }) {
                     <span className="ck-ssl">{ICON.shieldCheck} {t('checkout:payment.pciCompliant', 'PCI-DSS compliant')}</span>
                   </div>
                 </section>
+              )}
+
+              {/* §10.2: the final booking declaration sits directly above the payment button. */}
+              {step === STEP.PAYMENT && <FinalDeclaration terms={terms} onOpen={setTermsDialog} />}
+              {step === STEP.PAYMENT && !agree && !paying && terms && !terms.blocked && (
+                <p className="ck-terms-hint">{t('checkout:terms.acceptHint', 'Tick the mandatory conditions above to book.')}</p>
               )}
 
               {/* ──────── NAV BUTTONS ──────── */}
@@ -4281,7 +4623,10 @@ function CheckoutContent({ stripe, elements }) {
                   <span className="ck-sum-chip">{ICON.cal} {booking.dateLabel}</span>
                   {isFlight && <span className="ck-sum-chip">{ICON.plane} {booking.loc}</span>}
                   {isTransfer && <span className="ck-sum-chip">{ICON.pin} {booking.transfer?.type === 'SHARED' ? t('checkout:transfer.shared', 'Shared') : t('checkout:transfer.private', 'Private')} {t('checkout:confirmation.transfer', 'transfer')}</span>}
-                  {!isFlight && !isTransfer && <span className="ck-sum-chip">{ICON.moon} {t('checkout:duration.nights', { count: booking.nights, defaultValue_one: '{{count}} night', defaultValue_other: '{{count}} nights' })}</span>}
+                  {/* A trip with flights is counted in days, as picked on the hotel page; a stay in nights. */}
+                  {!isFlight && !isTransfer && (trip
+                    ? <span className="ck-sum-chip">{ICON.moon} {t('checkout:duration.days', { count: travelDays, defaultValue_one: '{{count}} day', defaultValue_other: '{{count}} days' })}</span>
+                    : <span className="ck-sum-chip">{ICON.moon} {t('checkout:duration.nights', { count: booking.nights, defaultValue_one: '{{count}} night', defaultValue_other: '{{count}} nights' })}</span>)}
                   <span className="ck-sum-chip">{ICON.users} {t('checkout:duration.travellers', { count: pax, defaultValue_one: '{{count}} traveller', defaultValue_other: '{{count}} travellers' })}</span>
                   {!isFlight && !isTransfer && <span className="ck-sum-chip">{ICON.board} <span className="ck-caps">{booking.board}</span></span>}
                 </div>
@@ -4350,7 +4695,7 @@ function CheckoutContent({ stripe, elements }) {
                 <div className="ck-sum-rows">
                   {isTransfer
                     ? <div className="ck-sum-row"><span>{t('checkout:summary.transferUpToPax', { count: booking.maxPax || pax, defaultValue: 'Transfer (per vehicle, up to {{count}} pax)' })}</span><b>{money(base)}</b></div>
-                    : <div className="ck-sum-row"><span>{t('checkout:summary.paxTimesPrice', { count: pax, price: money(booking.ppPrice), defaultValue: '{{count}} × {{price}} p.p.' })}</span><b>{money(base)}</b></div>}
+                    : <div className="ck-sum-row"><span>{t('checkout:summary.paxTimesPrice', { count: pax, price: money(baseUplift ? cents((base + baseUplift) / Math.max(1, pax)) : booking.ppPrice), defaultValue: '{{count}} × {{price}} p.p.' })}</span><b>{money(base + baseUplift)}</b></div>}
                   {roomExtraTotal > 0 && <div className="ck-sum-row"><span>{t('checkout:summary.roomUpgrade', 'Room upgrade')}</span><b>{money(roomExtraTotal)}</b></div>}
                   {transferTotal > 0 && <div className="ck-sum-row"><span>{t('checkout:summary.airportTransfer', 'Airport transfer (per vehicle)')}</span><b>{money(transferTotal)}</b></div>}
                   {baggageRows.map((g) => (
@@ -4381,14 +4726,59 @@ function CheckoutContent({ stripe, elements }) {
                       <b>{money(supportCharge.amount)}</b>
                     </div>
                   )}
+                  {/* The promotion: ONE line under its own name; every other line stays as it was. */}
+                  {promo && (
+                    <div className="ck-sum-row ck-sum-row-promo" data-testid="promotion-line">
+                      <span>{promo.name}</span><b>{formatDiscount(promo.amount)}</b>
+                    </div>
+                  )}
                 </div>
+
+                {/* A compact promo code field (spec v1.2 §5). Automatic promotions need no code. */}
+                {promoProduct && (
+                  <div className="ck-promo">
+                    {promoCode && promoNotice?.kind === 'ok' ? (
+                      <div className="ck-promo-applied">
+                        <span>{ICON.check} {t('checkout:promo.applied', { code: promoCode, defaultValue: 'Code {{code}} applied' })}</span>
+                        <button type="button" className="ck-promo-remove" onClick={removePromoCode}>{t('checkout:promo.remove', 'Remove')}</button>
+                      </div>
+                    ) : !promoOpen && !promoCode ? (
+                      <button type="button" className="ck-promo-toggle" onClick={() => setPromoOpen(true)}>
+                        {t('checkout:promo.haveCode', 'Have a promo code?')}
+                      </button>
+                    ) : (
+                      <form className="ck-promo-form" onSubmit={applyPromoCode}>
+                        <input
+                          type="text"
+                          value={promoField}
+                          onChange={(e) => setPromoField(e.target.value.toUpperCase())}
+                          placeholder={t('checkout:promo.placeholder', 'Promo code')}
+                          aria-label={t('checkout:promo.label', 'Promo code')}
+                          maxLength={40}
+                          autoComplete="off"
+                        />
+                        <button type="submit" disabled={!promoField.trim() || (promoCode && promoQuote.loading)}>
+                          {promoCode && promoQuote.loading ? t('checkout:promo.checking', 'Checking…') : t('checkout:promo.apply', 'Apply')}
+                        </button>
+                      </form>
+                    )}
+                    {promoNotice?.kind === 'info' && (
+                      <p className="ck-promo-note">{t('checkout:promo.notBetter', { code: promoNotice.code, defaultValue: 'Code {{code}} is valid, but the current offer gives you more. You keep the best discount.' })}</p>
+                    )}
+                    {promoNotice?.kind === 'error' && (
+                      <p className="ck-promo-note ck-promo-err" role="alert">
+                        {t(`checkout:promo.reason.${promoNotice.reason}`, { defaultValue: t('checkout:promo.reason.default', 'This code cannot be used for this booking.') })}
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 <div className="ck-sum-total">
                   <div>
                     <span className="ck-sum-total-label">{t('checkout:summary.total', 'Total')}</span>
                     <span className="ck-sum-total-sub">{t('checkout:summary.inclVatTaxes', 'incl. VAT & taxes')}</span>
                   </div>
-                  <span className="ck-sum-total-val hd">{ccy}{formatEuros(animTotal, PRICE_KIND.SELLING)}</span>
+                  <span className="ck-sum-total-val hd">{totalShown}</span>
                 </div>
                 {/* The deposit split, once the traveller has chosen it: what is charged now and
                     what is left for later. Both add up to the total above as it is printed. */}
@@ -4405,7 +4795,7 @@ function CheckoutContent({ stripe, elements }) {
                           ? t('checkout:deposit.balanceBy', { date: dmy(depositOffer.balanceDueDate), defaultValue: 'Balance, by {{date}}' })
                           : t('checkout:deposit.balanceLater', 'Balance, before departure')}
                       </span>
-                      <b>{money(depositOffer.balance)}</b>
+                      <b>{moneyTotal(depositOffer.balance)}</b>
                     </div>
                   </div>
                 )}
@@ -4421,7 +4811,6 @@ function CheckoutContent({ stripe, elements }) {
                 <div className="ck-trust">
                   <span className="ck-trust-item">{ICON.check} {t('checkout:summary.trustStripe', 'Secure Stripe payment')}</span>
                   <span className="ck-trust-item">{ICON.check} {t('checkout:summary.trustEmail', 'Instant confirmation by email')}</span>
-                  <span className="ck-trust-item">{ICON.check} {t('checkout:summary.trustSgr', 'SGR & travel guarantee protected')}</span>
                 </div>
               </div>
             </div>
@@ -4434,7 +4823,7 @@ function CheckoutContent({ stripe, elements }) {
         <div className="ck-mbar-price">
           {usingDeposit
             ? <><small>{t('checkout:deposit.nowShort', 'deposit now')}</small>{money(depositOffer.amount)}</>
-            : <><small>{t('checkout:transfer.total', 'total')}</small>{ccy}{formatEuros(animTotal, PRICE_KIND.SELLING)}</>}
+            : <><small>{t('checkout:transfer.total', 'total')}</small>{totalShown}</>}
         </div>
         <button className="ck-mbar-btn" onClick={ctaAction} disabled={ctaBlocked}>
           {paying || (repriceBlocks && reprice.status === 'checking')
@@ -4452,6 +4841,21 @@ function CheckoutContent({ stripe, elements }) {
         onSignedIn={handleSignedIn}
         onCreateAccount={createAccount}
       />
+
+      <TermsDialog
+        open={termsDialog === 'TRAVEL_DESCRIPTION'}
+        title={t('checkout:terms.descriptionTitle', 'Beschrijving van je reis')}
+        onClose={() => setTermsDialog(null)}
+      >
+        <div className="ck-rv ck-terms-trip">{tripDescription}</div>
+      </TermsDialog>
+      <TermsDialog
+        open={termsDialog === 'IMPORTANT_TRAVEL_INFO'}
+        title={t('checkout:terms.importantTitle', 'Belangrijke reisinformatie')}
+        onClose={() => setTermsDialog(null)}
+      >
+        {importantInfo}
+      </TermsDialog>
 
       {/* ═══ REVIEW YOUR DETAILS — the gate out of step 1 ═══
           Deliberately a modal and not another card: the traveller has just spent five

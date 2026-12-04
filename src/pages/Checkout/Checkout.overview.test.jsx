@@ -171,7 +171,7 @@ describe('the booking overview before payment', () => {
     // Each carries its own caveat: a wish is not a promise, and a request is not a booking.
     expect(wishSec.textContent).toMatch(/niet worden gegarandeerd/i);
     expect(noteSec.textContent).toMatch(/pas bevestigd/i);
-  });
+  }, 45000); // the longest walk through the checkout: slow while the whole suite runs
 
   it('carries no prices and no edit buttons — the summary holds one total, this holds the facts', async () => {
     const user = userEvent.setup();
@@ -181,5 +181,5 @@ describe('the booking overview before payment', () => {
     const page = document.querySelector('.ck-rv');
     expect(page.textContent).not.toMatch(/€/);
     expect(page.querySelectorAll('button')).toHaveLength(0);
-  });
+  }, 45000);
 });

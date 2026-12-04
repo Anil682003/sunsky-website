@@ -11,6 +11,8 @@
  * fails. They mirror the server's own defaults — if you change one, change both.
  */
 
+import { moneyFull } from './money';
+
 export const DEFAULT_PRICING = {
   insurance: {
     cancellation: { id: 'cancel', enabled: true, provider: 'Allianz', label: 'Allianz cancellation insurance', description: 'Cancellation insurance for all travellers', mode: 'percent', value: 6, scope: 'party' },
@@ -55,6 +57,35 @@ export const DEFAULT_PRICING = {
  */
 export const insuredDays = (nights) => Math.max(1, Number(nights) || 1);
 
+const isoDay = (v) => {
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(v ?? '').trim());
+  return m && !Number.isNaN(Date.parse(`${m[1]}T00:00:00Z`)) ? m[1] : null;
+};
+
+/**
+ * The days a duration-based insurance premium is charged for (Levent, 3 Dec 2026): the FULL trip
+ * in calendar days, the departure date and the date the traveller lands back home both counted.
+ * 5 → 13 April is 9 days; a return that lands home after midnight on the 14th makes it 10.
+ *
+ * With flights: the first leg's departure date to the last leg's arrival date, as the airports
+ * write them (local). Without flights (or with legs whose dates cannot be read): the stay, check-in
+ * to check-out inclusive, which is the hotel nights plus one (Frontend Logic Master ch. 1, stay
+ * days). The result is what `priceInsurance` takes as its day count (`nights`).
+ *
+ * MIRRORED on the server (priceValidation.service.js insuredTripDays): the two must agree or the
+ * booking is rejected for a price mismatch.
+ */
+export function insuredTripDays({ legs, nights } = {}) {
+  const list = Array.isArray(legs) ? legs.filter(Boolean) : [];
+  if (list.length) {
+    const start = isoDay(list[0].departure);
+    const end = isoDay(list[list.length - 1].arrival) || isoDay(list[list.length - 1].departure);
+    if (start && end && end >= start) return Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1;
+  }
+  const n = Number(nights);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) + 1 : 1;
+}
+
 export const priceInsurance = (option, { pax = 1, nights = 1, baseSubtotal = 0 } = {}) => {
   if (!option || option.enabled === false) return 0;
   const value = Number(option.value) || 0;
@@ -69,14 +100,14 @@ export const priceInsurance = (option, { pax = 1, nights = 1, baseSubtotal = 0 }
   }
 };
 
-/** How an option's price reads under its name: "€4.00 per traveller per day", "6% of your trip". */
+/** How an option's price reads under its name: "€ 4,00 per traveller per day", "6% of your trip". */
 export const priceBasisLabel = (option, ccy = '€') => {
   if (!option) return '';
   const v = Number(option.value) || 0;
   switch (option.mode) {
-    case 'perPersonPerDay': return `${ccy}${v.toFixed(2)} per traveller, per day`;
-    case 'perPerson':       return `${ccy}${v.toFixed(2)} per traveller`;
-    case 'fixed':           return `${ccy}${Math.round(v)} for the whole booking`;
+    case 'perPersonPerDay': return `${moneyFull(v, { currency: ccy })} per traveller, per day`;
+    case 'perPerson':       return `${moneyFull(v, { currency: ccy })} per traveller`;
+    case 'fixed':           return `${moneyFull(Math.round(v), { currency: ccy })} for the whole booking`;
     case 'percent':
     default:                return `${v}% of your trip`;
   }
@@ -169,4 +200,4 @@ export const computeDeposit = (pricing, grandTotal, departureDate, opts = {}) =>
   };
 };
 
-export default { DEFAULT_PRICING, priceInsurance, priceBasisLabel, computeDeposit, depositKind, insuredDays };
+export default { DEFAULT_PRICING, priceInsurance, priceBasisLabel, computeDeposit, depositKind, insuredDays, insuredTripDays };

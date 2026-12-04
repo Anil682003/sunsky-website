@@ -81,14 +81,14 @@
   },
   "consent": {
     "nonRefundableNotice": "Deze accommodatie heeft een niet-terugbetaalbaar tarief. Als je de boeking annuleert, geldt vanaf het moment van bevestiging 100% annuleringskosten voor deze accommodatie.",
-    "nonRefundableAccept": "Ik begrijp en accepteer dat er 100% annuleringskosten gelden voor de geselecteerde niet-terugbetaalbare accommodatie.",
-    "termsAccept": "Ik ga akkoord met de boekingsvoorwaarden, het privacybeleid en de voorwaarden van de reisaanbieders."
+    "nonRefundableAccept": "Ik begrijp en accepteer dat er 100% annuleringskosten gelden voor de geselecteerde niet-terugbetaalbare accommodatie."
   },
   "errors": {
     "supplierTimedOut": "De leverancier deed er te lang over om te antwoorden.",
     "supplierUnreachable": "We konden de leverancier niet bereiken.",
     "repriceFailed": "We konden de prijs nu niet opnieuw controleren.",
     "recheckingPrice": "We controleren je prijs opnieuw — een moment geduld.",
+    "stayMismatch": "De vluchttijden passen niet bij de hoteldata van deze reis. Ga terug naar de hotelpagina en kies je reis opnieuw.",
     "reviewUpdatedPrice": "Bekijk de bijgewerkte prijs voor je boeking voordat je betaalt.",
     "bookingNotCreated": "De boeking kon niet worden aangemaakt",
     "paymentNotCompleted": "De betaling is niet voltooid",
@@ -99,7 +99,14 @@
     "flightPriceUnverified": "De luchtvaartmaatschappij kan de prijs van deze vlucht op dit moment niet bevestigen. Er is niets afgeschreven. Probeer het over een paar minuten opnieuw.",
     "priceUnverified": "De leverancier kan de prijs op dit moment niet bevestigen. Er is niets afgeschreven. Probeer het over een paar minuten opnieuw.",
     "priceChanged": "De prijs van deze reis is gewijzigd. Er is niets afgeschreven. Vernieuw de pagina om de actuele prijs te zien.",
-    "depositUnavailable": "Een aanbetaling is voor deze reis niet meer mogelijk. Er is niets afgeschreven. Betaal het volledige bedrag om te boeken."
+    "depositUnavailable": "Een voorschot is voor deze reis niet meer mogelijk. Er is niets afgeschreven. Betaal het volledige bedrag om te boeken.",
+    "promotionChanged": "De korting op deze reis is gewijzigd. Er is niets afgeschreven. Bekijk het nieuwe totaal en bevestig opnieuw.",
+    "remarksChanged": "De informatie van het hotel voor deze kamer is gewijzigd. Er is niets afgeschreven. Lees ze hieronder en bevestig opnieuw.",
+    "termsChanged": "De voorwaarden voor deze boeking zijn gewijzigd. Er is niets geboekt of betaald. Lees ze opnieuw en bevestig ze nog eens.",
+    "acceptanceRequired": "Ga eerst akkoord met de voorwaarden. Er is niets geboekt of betaald.",
+    "termsUnavailable": "Niet alle verplichte documenten voor deze boeking zijn beschikbaar. Er is niets geboekt of betaald. Neem contact met ons op.",
+    "adultsOnly": "Deze accommodatie accepteert uitsluitend volwassen gasten. Reizigers jonger dan 18 jaar kunnen hier niet geboekt worden. Er is niets aangerekend.",
+    "localChargesChanged": "De lokaal te betalen kosten voor deze accommodatie zijn gewijzigd. Er is niets aangerekend. Controleer de nieuwe informatie en bevestig opnieuw."
   },
   "baggage": {
     "add": "Toevoegen",
@@ -162,17 +169,6 @@
     "outbound": "Heenreis",
     "return": "Terugreis"
   },
-  "conditions": {
-    "holiday": "Ik heb de informatie over deze vakantie gelezen.",
-    "terms": "Ik ga akkoord met de algemene reisvoorwaarden en de pakketreisinformatie.",
-    "insurance": "Ik accepteer de verzekeringsvoorwaarden voor de dekking die ik heb gekozen.",
-    "obligation": "Ik ga een definitieve, betalingsverplichte boeking aan. Deze kan alleen worden geannuleerd tegen betaling van annuleringskosten, afhankelijk van hoe dicht bij het vertrek de annulering plaatsvindt.",
-    "headingTitle": "Voorwaarden & boeking",
-    "cannotConfirmUnless": "Je kunt je boeking pas bevestigen als je alle toepasselijke voorwaarden accepteert.",
-    "termsNode": "Ik ga akkoord met de <1>algemene reisvoorwaarden</1> en de <3>pakketreisinformatie</3>.",
-    "insuranceNode": "Ik accepteer de <1>verzekeringsvoorwaarden</1> voor de dekking die ik heb gekozen.",
-    "obligationNode": "Ik ga een definitieve, betalingsverplichte boeking aan. Deze kan alleen worden geannuleerd tegen betaling van <1>annuleringskosten</1>, afhankelijk van hoe dicht bij het vertrek de annulering plaatsvindt."
-  },
   "validation": {
     "firstNameRequired": "Voornaam is verplicht",
     "lastNameRequired": "Achternaam is verplicht",
@@ -198,8 +194,12 @@
     "expiryInvalidShort": "Ongeldige vervaldatum",
     "cvcInvalidShort": "Ongeldige CVC",
     "chooseBank": "Kies je bank",
-    "acceptConditions": "Accepteer de boekingsvoorwaarden om door te gaan",
-    "confirmNrAccept": "Bevestig dat je de annuleringskosten voor de niet-terugbetaalbare accommodatie accepteert"
+    "confirmNrAccept": "Bevestig dat je de annuleringskosten voor de niet-terugbetaalbare accommodatie accepteert",
+    "bookerDobRequired": "De geboortedatum van de hoofdboeker is verplicht",
+    "bookerUnder18": "De hoofdboeker moet minstens 18 jaar zijn. Reizigers jonger dan 18 kunnen meereizen, maar kunnen de boeking niet zelf maken.",
+    "termsNotLoaded": "De boekingsvoorwaarden zijn nog niet geladen",
+    "acceptTravel": "Ga akkoord met de reisvoorwaarden om te boeken",
+    "acceptInsurance": "Ga akkoord met de voorwaarden van je gekozen verzekering"
   },
   "reprice": {
     "unavailableTitle": "Deze reis is niet beschikbaar voor de bijgewerkte reizigersgegevens.",
@@ -226,10 +226,9 @@
     "rechecking": "Je prijs wordt opnieuw gecontroleerd…",
     "continueToAddons": "Doorgaan naar extra's",
     "continueToPayment": "Doorgaan naar betaling",
-    "pay": "Betaal {{amount}}",
     "continueToSupport": "Doorgaan naar supportpakket",
     "continueToReview": "Verder naar overzicht",
-    "payDeposit": "Betaal {{amount}} aanbetaling"
+    "bookAndPay": "Boek en betaal {amount}"
   },
   "gone": {
     "title": "Er is geen boeking om te betalen",
@@ -246,7 +245,6 @@
     "momentsAway": "Je bent bijna bij",
     "yourFlight": "je vlucht",
     "yourTransfer": "je transfer",
-    "sgrGuaranteed": "SGR gegarandeerd",
     "ssl": "256-bit SSL",
     "instantConfirmation": "Directe bevestiging",
     "ssl256": "256-bit SSL-versleuteling"
@@ -371,12 +369,12 @@
     "bancontact": "Bancontact",
     "paypal": "PayPal",
     "afterClicking": "Na het klikken op",
-    "payWord": "Betaal",
+    "payWord": "Boek en betaal",
     "redirectedToProvider": "word je veilig doorgestuurd naar {{provider}} om je betaling af te ronden.",
     "billingAddressSame": "Factuuradres is hetzelfde als mijn klantgegevens",
     "poweredBy": "Mogelijk gemaakt door",
     "pciCompliant": "PCI-DSS-conform",
-    "redirectToBank": "Na het klikken op <1>Betaal</1> word je veilig doorgestuurd naar je bank om de betaling te bevestigen."
+    "redirectToBank": "Na het klikken op <1>Boek en betaal</1> word je veilig doorgestuurd naar je bank om de betaling te bevestigen."
   },
   "card": {
     "cardHolder": "Kaarthouder",
@@ -472,11 +470,11 @@
     "whatHappensNext": "Wat gebeurt er nu?",
     "helpQuestion": "Vragen over je boeking?",
     "helpText": "Onze reisexperts staan 7 dagen per week voor je klaar.",
-    "depositPaid": "Aanbetaling betaald",
+    "depositPaid": "Voorschot betaald",
     "balanceByShort": "Saldo {{amount}} uiterlijk {{date}}",
     "balanceLaterShort": "Saldo {{amount}} vóór vertrek",
     "tripTotal": "Totale reissom",
-    "depositPaidWith": "Aanbetaling betaald met {{method}}",
+    "depositPaidWith": "Voorschot betaald met {{method}}",
     "balanceBy": "Saldo te betalen uiterlijk {{date}}",
     "balanceLater": "Saldo te betalen vóór vertrek",
     "balanceNote": "Betaal het saldo wanneer je wilt met je kaart via Mijn boekingen, aangemeld met het e-mailadres van deze boeking."
@@ -495,7 +493,6 @@
     "pricesLive": "Prijzen zijn live en pas definitief zodra je betaling is voltooid",
     "trustStripe": "Veilige betaling via Stripe",
     "trustEmail": "Directe bevestiging per e-mail",
-    "trustSgr": "SGR & reisgarantie beschermd",
     "transferPerVehicle": "Transfer (per voertuig)"
   },
   "review": {
@@ -511,6 +508,7 @@
     "tripOverview": "Reisoverzicht",
     "travelPeriod": "Reisperiode",
     "travelDuration": "Reisduur",
+    "hotelStay": "Verblijf in het hotel",
     "party": "Reisgezelschap",
     "roomsCount_one": "{{count}} kamer",
     "roomsCount_other": "{{count}} kamers",
@@ -550,8 +548,8 @@
     "titleBalancePaid": "Betaling ontvangen",
     "balancePartly": "Bedankt. Er is nog {{amount}} te betalen op deze boeking.",
     "balancePaid": "Bedankt. Je reis is nu volledig betaald.",
-    "depositSuccess": "Aanbetaling ontvangen en je boeking is bevestigd.",
-    "depositPendingFinalisation": "Aanbetaling ontvangen. Je boeking wordt afgerond: je ontvangt binnenkort je bevestiging per e-mail.",
+    "depositSuccess": "Voorschot ontvangen en je boeking is bevestigd.",
+    "depositPendingFinalisation": "Voorschot ontvangen. Je boeking wordt afgerond: je ontvangt binnenkort je bevestiging per e-mail.",
     "depositBalance": "Betaal het resterende bedrag van {{amount}} uiterlijk {{date}} via Mijn boekingen.",
     "depositBalanceNoDate": "Betaal het resterende bedrag van {{amount}} vóór vertrek via Mijn boekingen."
   },
@@ -712,15 +710,64 @@
     "howToPay": "Hoe wil je betalen?",
     "payFull": "Alles in één keer",
     "payFullSub": "Later niets meer te betalen",
-    "payDeposit": "Aanbetaling",
+    "payDeposit": "Voorschot",
     "payDepositSub": "{{amount}} later, uiterlijk {{date}}",
     "payDepositSubNoDate": "{{amount}} later, vóór vertrek",
     "now": "nu",
-    "nowShort": "aanbetaling nu",
-    "note": "Met de aanbetaling is je boeking vastgelegd. Betaal het resterende bedrag van {{amount}} uiterlijk {{date}} via Mijn boekingen, aangemeld met het e-mailadres van deze boeking.",
-    "noteNoDate": "Met de aanbetaling is je boeking vastgelegd. Betaal het resterende bedrag van {{amount}} vóór vertrek via Mijn boekingen, aangemeld met het e-mailadres van deze boeking.",
-    "dueNow": "Aanbetaling, nu",
+    "nowShort": "voorschot nu",
+    "note": "Met het voorschot is je boeking vastgelegd. Betaal het resterende bedrag van {{amount}} uiterlijk {{date}} via Mijn boekingen, aangemeld met het e-mailadres van deze boeking.",
+    "noteNoDate": "Met het voorschot is je boeking vastgelegd. Betaal het resterende bedrag van {{amount}} vóór vertrek via Mijn boekingen, aangemeld met het e-mailadres van deze boeking.",
+    "dueNow": "Voorschot, nu",
     "balanceBy": "Saldo, uiterlijk {{date}}",
     "balanceLater": "Saldo, vóór vertrek"
+  },
+  "promo": {
+    "haveCode": "Heb je een promotiecode?",
+    "label": "Promotiecode",
+    "placeholder": "Promotiecode",
+    "apply": "Toepassen",
+    "checking": "Controleren…",
+    "applied": "Code {{code}} toegepast",
+    "remove": "Verwijderen",
+    "notBetter": "Code {{code}} is geldig, maar de huidige actie geeft je meer korting. Je houdt de beste korting.",
+    "reason": {
+      "default": "Deze code kan niet gebruikt worden voor deze boeking.",
+      "unknown_code": "Deze code bestaat niet. Controleer de code en probeer opnieuw.",
+      "not_active": "Deze code is op dit moment niet actief.",
+      "not_started": "Deze code is nog niet geldig.",
+      "expired": "Deze code is verlopen.",
+      "booking_date": "Deze code is niet geldig op de datum van vandaag.",
+      "travel_date": "Deze code geldt niet voor je reisdata.",
+      "product": "Deze code geldt niet voor dit type reis.",
+      "location": "Deze code geldt niet voor deze bestemming of dit hotel.",
+      "min_value": "Je reis bereikt het minimumbedrag voor deze code niet.",
+      "min_travellers": "Deze code geldt pas vanaf meer reizigers.",
+      "used_up": "Deze code is al het maximale aantal keren gebruikt.",
+      "customer_limit": "Je hebt deze code al het maximale aantal keren gebruikt.",
+      "invalid_discount": "Deze code kan niet gebruikt worden voor deze boeking.",
+      "exceeds_price": "Deze code kan niet gebruikt worden voor deze boeking.",
+      "margin": "Deze code kan niet gecombineerd worden met de prijs van deze reis.",
+      "no_price": "Deze code kan nog niet gecontroleerd worden voor deze reis."
+    }
+  },
+  "terms": {
+    "title": "Garantie en voorwaarden",
+    "loading": "De voorwaarden voor je boeking worden geladen…",
+    "loadFailed": "De boekingsvoorwaarden konden niet worden geladen. Zonder deze voorwaarden kun je niet boeken.",
+    "retry": "Opnieuw proberen",
+    "blocked": "Niet alle verplichte documenten voor deze boeking zijn op dit moment beschikbaar, daarom kan ze nu niet online worden geboekt. Neem contact met ons op.",
+    "changedNotice": "Er is iets aan je boeking gewijzigd. Lees de voorwaarden opnieuw en bevestig ze nog eens.",
+    "acceptHint": "Vink de verplichte voorwaarden hierboven aan om te boeken.",
+    "insuranceDocsPending": "De documenten van de verzekeraar volgen",
+    "descriptionTitle": "Beschrijving van je reis",
+    "importantTitle": "Belangrijke reisinformatie",
+    "roleTitle": "De rol van SUNSKY",
+    "roleText": "Voor deze boeking treedt SUNSKY op als {{role}}.",
+    "supplierTitle": "Voorwaarden en opmerkingen van de accommodatie",
+    "localCostsTitle": "Ter plaatse te betalen",
+    "documentsTitle": "Paspoort, visum en gezondheid",
+    "documentsText": "Controleer op tijd welke reisdocumenten, visa en vaccinaties je voor je bestemming nodig hebt. Iedere reiziger heeft een geldig paspoort of een geldige identiteitskaart nodig.",
+    "travelAdvice": "Actueel reisadvies",
+    "standardInfoBefore": "Voor deze reis geldt:"
   }
 }

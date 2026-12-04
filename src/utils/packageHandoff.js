@@ -238,3 +238,93 @@ export function matrixDays(cells) {
   }
   return [...byIso.values()].sort((a, b) => ((a.departure || a.iso) < (b.departure || b.iso) ? -1 : (a.departure || a.iso) > (b.departure || b.iso) ? 1 : 0));
 }
+
+// ── the hotel stay a flight's own times give ─────────────────────────────────────
+// The admin builds every package's stay from its flight (sunsky-admin packageDates.service.js,
+// rule 18): check-in is the outbound's LOCAL landing date, check-out the return's LOCAL departure
+// date, the day before when it leaves before 04:00. The live list holds other flights on the same
+// days, and the cheapest of them can land a day earlier than the stay starts: Jasmine Palace,
+// 5 Apr 2027 from CGN, 9 days (Levent, 3 Dec 2026): the package flew VF 12:05 → HRG 01:30 on
+// 6 Apr, stay 6 → 12 Apr; the page took Pegasus 01:50 → 09:15 on 5 Apr, a night with no hotel.
+
+const datePartOf = (v) => { const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(v ?? '').trim()); return m ? m[1] : null; };
+const minutesOf = (v) => {
+  const m = /(?:^|[T\s])(\d{1,2}):(\d{2})/.exec(String(v ?? '').trim());
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return null;
+  return Number(m[1]) * 60 + Number(m[2]);
+};
+const dayBefore = (iso) => new Date(Date.parse(`${iso}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * PURE. The stay a flight of the page (outLegs / retLegs) makes: { checkin, checkout }, by the
+ * admin's rule above. Null when its landing date or its return date cannot be read. A return with
+ * no time keeps its own date (the admin's rule: never shorten a stay on a guess).
+ */
+export function stayOfFlight(f) {
+  const outLegs = f?.outLegs || [];
+  const retLegs = f?.retLegs || [];
+  const checkin = datePartOf(outLegs[outLegs.length - 1]?.arrival);
+  const back = retLegs[0]?.departure;
+  const backDate = datePartOf(back);
+  if (!checkin || !backDate) return null;
+  const min = minutesOf(back);
+  return { checkin, checkout: min != null && min < 4 * 60 ? dayBefore(backDate) : backDate };
+}
+
+/**
+ * PURE. Indexes of the flights whose own stay is exactly this one, or null when none is (or the
+ * stay is unknown): then nothing is preferred and every flight competes as before.
+ */
+export function stayFitIndexes(flights, checkin, checkout) {
+  if (!Array.isArray(flights) || !checkin || !checkout) return null;
+  const fit = new Set();
+  flights.forEach((f, i) => {
+    const s = stayOfFlight(f);
+    if (s && s.checkin === checkin && s.checkout === checkout) fit.add(i);
+  });
+  return fit.size ? fit : null;
+}
+
+/** PURE. The flights that fit the stay when any does, else all of them (see stayFitIndexes). */
+export function stayFlights(flights, checkin, checkout) {
+  const fit = stayFitIndexes(flights, checkin, checkout);
+  return fit ? flights.filter((_, i) => fit.has(i)) : (flights || []);
+}
+
+/**
+ * PURE. Whether a flight's own times make exactly this hotel stay (Levent, 3 Dec 2026: "For a
+ * fixed hotel stay, offer only flight combinations that match both hotel dates"). A flight whose
+ * landing or return date cannot be read is not shown to match. The times are the airports' own
+ * local times as the supplier sends them, so a long-haul flight that lands two calendar days later,
+ * or one that crosses the date line, is read on the date it really lands.
+ */
+export function flightMatchesStay(f, checkin, checkout) {
+  const s = stayOfFlight(f);
+  return !!s && !!checkin && !!checkout && s.checkin === checkin && s.checkout === checkout;
+}
+
+/**
+ * PURE. Only the flights that match this hotel stay (flightMatchesStay). Without a stay to match
+ * (no check-in or check-out) the list is returned as it is.
+ */
+export function matchStayFlights(flights, checkin, checkout) {
+  const list = Array.isArray(flights) ? flights : [];
+  if (!checkin || !checkout) return list;
+  return list.filter((f) => flightMatchesStay(f, checkin, checkout));
+}
+
+/**
+ * PURE. The flight construction of the checkout's booking (`api.flight`: one flat `legs` list,
+ * out then back) split back into the page's shape. `outCount` (the number of legs out, sent by
+ * the hotel page) decides; without it, the way out ends with the first leg that lands at `to`
+ * (the destination airport). Null when the legs cannot be split.
+ */
+export function splitBookedLegs(flight) {
+  const legs = Array.isArray(flight?.legs) ? flight.legs : [];
+  const n = Number(flight?.outCount);
+  if (Number.isInteger(n) && n > 0 && n < legs.length) return { outLegs: legs.slice(0, n), retLegs: legs.slice(n) };
+  const to = up(flight?.to);
+  const end = to ? legs.findIndex((l) => up(l?.to) === to) : -1;
+  if (end < 0 || end === legs.length - 1) return null;
+  return { outLegs: legs.slice(0, end + 1), retLegs: legs.slice(end + 1) };
+}

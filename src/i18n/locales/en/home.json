@@ -245,6 +245,7 @@
       "searchingEvery": "Searching every departure airport",
       "canSelectMore": "You can select more airports",
       "save": "Save",
+      "noneForSearch": "No departure airport has flights for this selection. Choose another destination or travel date.",
       "clearAll": "Clear all"
     },
     "rooms": {
@@ -323,7 +324,7 @@
       "Morocco": "Morocco",
       "Portugal": "Portugal"
     },
-    "noPackage": "No package holiday available for this combination. Change your airport, destination or travel details.",
+    "noPackage": "No flights found for this selection. Choose another departure airport, destination or travel date.",
     "searchChecking": "Checking…"
   },
   "sections": {

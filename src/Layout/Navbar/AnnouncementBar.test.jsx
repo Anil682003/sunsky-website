@@ -5,6 +5,12 @@ import { MemoryRouter } from 'react-router-dom';
 import styles from './AnnouncementBar.module.css';
 import AnnouncementBar from './AnnouncementBar';
 import { announcementKey } from '../../utils/siteHeader';
+import { grantFunctional, clearConsent } from '../../test/consent';
+
+// What this file seeds or reads in localStorage is kept between visits only with the
+// Functionele cookies consent (utils/deviceStorage), so these tests are that visitor.
+beforeEach(grantFunctional);
+afterEach(clearConsent);
 
 // The strip above the header bar. It shows only when the server says it is live, it moves the
 // bar down by publishing --announce-h on <html>, and a dismissal is remembered for THIS

@@ -84,9 +84,9 @@ describe('picking a HOTEL', () => {
     expect(q.get('name')).toBe('Rixos Premium Belek');
     expect(q.get('stars')).toBe('5');
     expect(q.get('loc')).toBe('Antalya, Turkey');
-    expect(q.get('adults')).toBe('2');
-    expect(q.get('rooms')).toBe('1');
-    expect(q.get('children')).toBe('0');
+    // No party in the link: the hotel page uses the one the traveller saved, else 2 adults
+    // (Levent, 2 Dec 2026: a hotel found by name lost the saved family).
+    for (const k of ['adults', 'rooms', 'children']) expect(q.has(k)).toBe(false);
     expect(q.get('nights')).toBe('7');
     expect(q.get('checkIn')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(q.get('checkOut')).toMatch(/^\d{4}-\d{2}-\d{2}$/);

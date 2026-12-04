@@ -6,10 +6,12 @@
 // doesn't expose the destination code. We capture it on the client at the moment of
 // favouriting (Results / HotelDetail both know the code) and recall it on open.
 // Missing code → the hotel still opens, just without the live calendar (graceful).
+import { preferenceStorage } from './deviceStorage';
+// A preference: kept between visits only with functional consent.
 const KEY = 'sunsky:favDestCodes';
 
 const read = () => {
-  try { return JSON.parse(localStorage.getItem(KEY) || '{}'); }
+  try { return JSON.parse(preferenceStorage()?.getItem(KEY) || '{}'); }
   catch { return {}; }
 };
 
@@ -18,7 +20,7 @@ export const rememberDestCode = (hotelCode, destinationCode) => {
   try {
     const map = read();
     map[String(hotelCode)] = String(destinationCode);
-    localStorage.setItem(KEY, JSON.stringify(map));
+    preferenceStorage()?.setItem(KEY, JSON.stringify(map));
   } catch { /* storage unavailable — feature just degrades */ }
 };
 

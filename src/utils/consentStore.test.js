@@ -19,6 +19,7 @@ import {
   inventoryFor,
 } from './consentStore';
 import { DRAFT_KEY, DRAFT_TTL_MS } from './checkoutDraft';
+import { PREFERENCE_KEYS, CACHE_KEYS, CACHE_PREFIXES } from './deviceStorage';
 
 // The consent record is the evidence that a visitor agreed to something. Every test here is
 // about one of two failure modes: acting on consent nobody gave, or treating a refusal as
@@ -151,14 +152,22 @@ describe('the purpose registry', () => {
   // about and everything a decision records. This fails the day somebody marks a category as in
   // use without a real service behind it.
   /**
-   * Three in use since the GTM container went live: analytics and marketing for what the
-   * container carries, external_media for Trustpilot. `functional` stays dormant because
-   * nothing optional and non-measuring runs yet.
+   * All four in use since the cookie review of 2 Dec 2026: functional for the conveniences
+   * utils/deviceStorage keeps between visits, analytics and marketing for what the GTM
+   * container carries, external_media for Trustpilot.
    */
   it('asks about only the categories actually in use', () => {
-    expect(OPTIONAL_IN_USE.map((p) => p.key)).toEqual(['analytics', 'marketing', 'external_media']);
-    expect(Object.keys(allCategories())).toEqual(['analytics', 'marketing', 'external_media']);
-    expect(Object.keys(emptyCategories())).toEqual(['analytics', 'marketing', 'external_media']);
+    const inUse = ['functional', 'analytics', 'marketing', 'external_media'];
+    expect(OPTIONAL_IN_USE.map((p) => p.key)).toEqual(inUse);
+    expect(Object.keys(allCategories())).toEqual(inUse);
+    expect(Object.keys(emptyCategories())).toEqual(inUse);
+  });
+
+  // A category in use must have something behind it in the list, or it is an empty box.
+  it('lists at least one cookie or storage key for every category it asks about', () => {
+    for (const p of PURPOSES.filter((x) => x.inUse)) {
+      expect(inventoryFor(p.key).length, p.key).toBeGreaterThan(0);
+    }
   });
 
   /**
@@ -175,13 +184,12 @@ describe('the purpose registry', () => {
     expect(granular.cat.marketing).toBe(false);
   });
 
-  // The other four are registered but dormant, so adding analytics later is a flag rather than
-  // a UI job — and is still a NEW purpose, which the hash turns into a fresh ask for everyone.
-  it('keeps the dormant categories registered but out of the ask', () => {
+  // The registry keeps its fixed order, and today every optional category is asked about.
+  it('keeps the categories in the order the visitor sees them', () => {
     expect(PURPOSES.map((p) => p.key)).toEqual([
       'necessary', 'functional', 'analytics', 'marketing', 'external_media',
     ]);
-    expect(OPTIONAL_PURPOSES.length).toBeGreaterThan(OPTIONAL_IN_USE.length);
+    expect(OPTIONAL_PURPOSES.length).toBe(OPTIONAL_IN_USE.length);
   });
 });
 
@@ -189,7 +197,7 @@ describe('the purpose registry', () => {
 // row that names a key the code no longer writes is as wrong as a key with no row at all.
 describe('the storage inventory', () => {
   it('lists the checkout draft as strictly necessary, first-party session storage', () => {
-    const row = COOKIE_INVENTORY.find((c) => c.name === DRAFT_KEY);
+    const row = COOKIE_INVENTORY.find((c) => c.name.split(', ').includes(DRAFT_KEY));
     expect(row).toBeDefined();
     expect(row).toMatchObject({ category: 'necessary', party: 'SUNSKY', type: 'Session storage' });
     expect(inventoryFor('necessary')).toContain(row);
@@ -201,5 +209,34 @@ describe('the storage inventory', () => {
   it('names every row once', () => {
     const names = COOKIE_INVENTORY.map((c) => c.name);
     expect(new Set(names).size).toBe(names.length);
+  });
+
+  // Every row says who sets it, what for and for how long (the policy's four columns).
+  it('gives every row a provider, a purpose and a retention period', () => {
+    for (const c of COOKIE_INVENTORY) {
+      expect(c.party, c.name).toBeTruthy();
+      expect(c.purpose, c.name).toBeTruthy();
+      expect(c.duration, c.name).toBeTruthy();
+    }
+  });
+
+  // The list and utils/deviceStorage describe the same keys: a convenience the code gates on
+  // functional consent must be listed as functional, and nothing listed as functional may be
+  // stored outside that gate.
+  const keysIn = (category) => inventoryFor(category).flatMap((c) => c.name.split(', '));
+  it('lists every convenience utils/deviceStorage gates as functional, and nothing else', () => {
+    const listed = keysIn('functional');
+    const gated = [...PREFERENCE_KEYS, ...CACHE_KEYS, ...CACHE_PREFIXES.map((p) => `${p}*`)];
+    expect([...listed].sort()).toEqual([...gated].sort());
+    for (const key of gated) expect(keysIn('necessary')).not.toContain(key);
+  });
+
+  // What the live site actually set when everything was accepted (audit, 2 Dec 2026).
+  it('names the Google Analytics and Google Ads cookies under their own categories', () => {
+    expect(keysIn('analytics')).toEqual(expect.arrayContaining(['_ga', '_ga_X4N72FR2YL']));
+    expect(keysIn('marketing')).toEqual(expect.arrayContaining(['_gcl_aw', '_gcl_gb', '_gcl_ag', '_gcl_ls']));
+    for (const c of [...inventoryFor('analytics'), ...inventoryFor('marketing')]) {
+      if (c.party.startsWith('Google')) expect(c.recipient).toBe('Google Ireland Limited');
+    }
   });
 });

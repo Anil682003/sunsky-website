@@ -1,8 +1,14 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import Favourites from './Favourites';
+import { grantFunctional, clearConsent } from '../../test/consent';
+
+// What this file seeds or reads in localStorage is kept between visits only with the
+// Functionele cookies consent (utils/deviceStorage), so these tests are that visitor.
+beforeEach(grantFunctional);
+afterEach(clearConsent);
 
 // ── Controllable favourites hook ──────────────────────────────────────────────
 let favState = { data: [], loading: false, error: null };

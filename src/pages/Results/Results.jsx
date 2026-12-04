@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n';
+import { facetName } from '../../utils/facetName';
 import { useSelector } from 'react-redux';
 import { fetchFavouriteCodes, addFavourite, removeFavourite } from '../../api';
 import useApi from '../../hooks/useApi';
@@ -34,7 +35,8 @@ import {
   stayNights, stayCheckOut, withinStayNightLimit, MAX_TRAVEL_DAYS, stayDays, packageTravelDays,
 } from '../../utils/durations';
 import { trackSearch, searchSignature } from '../../analytics';
-import { formatEuros, PRICE_KIND } from '../../utils/tripPrice';
+import { sellingEuros } from '../../utils/tripPrice';
+import { moneyCompact, formatAmount } from '../../utils/money';
 import { localCostOfCacheRow } from '../../utils/localCosts';
 import { extrasOf } from '../../utils/promoExtras';
 import LocalCosts from '../../components/LocalCosts/LocalCosts';
@@ -42,8 +44,8 @@ import { fromFailure, isRetryable, messageKey } from '../../utils/availability';
 import { dobsMatchAges, ageAtCheckIn, allDobsValid } from '../../utils/childDob';
 import DateCalendar from '../../components/DateCalendar/DateCalendar';
 import DobPicker from '../../components/DobPicker/DobPicker';
-import { loadPax, savePax, hasPaxParams } from '../../utils/paxStore';
-import { earliestCheckInISO } from '../../utils/leadTime';
+import { loadPax, savePax, hasPaxParams, validOccupancy, roomsFromOccupancy } from '../../utils/paxStore';
+import { earliestCheckInISO, lastDateFor } from '../../utils/leadTime';
 import { normaliseOrigin, parseOrigins, airportCity } from '../../utils/airports';
 import { useDepartureAirports } from '../../hooks/useDepartureAirports';
 import { usePackageAirports } from '../../hooks/usePackageAirports';
@@ -67,6 +69,7 @@ import { countState, CALCULATING } from './resultCount';
 import { entryOf, appliedSummary, LAST_MINUTE, ALL_INCLUSIVE } from '../../utils/entryRules';
 import { resultsHeading, customHeading } from '../../utils/resultsHeading';
 import { resultSeed } from '../../utils/resultSeed';
+import { priceScale, priceFloorOf } from './priceScale';
 
 const CONTRACTS_API = import.meta.env.VITE_CACHE_API_URL || 'https://cache.holidaybooking.be';
 const PAGE_SIZE = 20;
@@ -793,7 +796,7 @@ export default function Results() {
     if (n == null) return stayCheckOut(initCheckIn, 8) || defaultCheckOut;
     return withinStayNightLimit(n) ? asked : stayCheckOut(initCheckIn, MAX_TRAVEL_DAYS);
   })();
-  // The party last committed anywhere on the site, kept for 48 hours (utils/paxStore), used
+  // The party last committed anywhere on the site, kept for 8 days (utils/paxStore), used
   // only when the link itself does not say who is travelling — a results URL that carries an
   // occupancy is a search someone chose, whether they built it here or were sent it.
   const storedPax = hasPaxParams(params) ? null : loadPax();
@@ -809,6 +812,12 @@ export default function Results() {
   // the checkout, which book on the date. Handed on ONLY while the two still agree (see
   // `dobsMatchAges`): a stale date next to an edited age is worse than no date at all.
   const childDobs    = params.get('childDobs') || storedPax?.childDobs || '';
+  // Who sleeps in which room ("2-1,1-0"), from the link or the stored party; '' when unknown or
+  // when it does not add up to the party above, and the rooms are then spread as before.
+  const initOccupancy = validOccupancy(
+    hasPaxParams(params) ? params.get('occupancy') : storedPax?.occupancy,
+    parseInt(initAdults, 10) || 0, parseInt(initChildren, 10) || 0, Math.max(1, parseInt(initRooms, 10) || 1),
+  );
 
   // Travel-time (duration) filter — the day-range band chosen on the home page (e.g. "6-10 days")
   // plus its night bounds, so the results page can offer each individual length within the band
@@ -874,6 +883,8 @@ export default function Results() {
   // is not an error until something has asked for it.
   // Which search-bar field has its panel open (key of barPanels), or null.
   const [barOpen, setBarOpen] = useState(null);
+  // Phones only (CSS): whether the folded search bar has been opened to its fields.
+  const [barExpanded, setBarExpanded] = useState(false);
   useEffect(() => {
     if (!barOpen) return undefined;
     const onKey = (e) => { if (e.key === 'Escape') setBarOpen(null); };
@@ -897,6 +908,12 @@ export default function Results() {
     const nChildren = Math.max(0, parseInt(initChildren, 10) || 0);
     const dobs = childDobs ? childDobs.split(',').map((d) => d.trim()).filter(Boolean) : [];
     const ages = childAges ? childAges.split(',').map((a) => parseInt(a, 10)).filter((a) => Number.isFinite(a)) : [];
+    // The rooms as the traveller arranged them, when that is known (Levent, 2 Dec 2026).
+    const arranged = roomsFromOccupancy(initOccupancy, dobs.join(','));
+    if (arranged && arranged.length <= 5) {
+      let k = 0;
+      return arranged.map((r) => ({ ...r, ages: r.dobs.map(() => ages[k++] ?? CHILD_AGE_DEFAULT) }));
+    }
     const rooms = Array.from({ length: nRooms }, () => ({ adults: 0, children: 0, dobs: [], ages: [] }));
     for (let i = 0; i < nAdults; i++) rooms[i % nRooms].adults++;
     let ci = 0;
@@ -945,10 +962,17 @@ export default function Results() {
   const removeRoom = (i) => setRoomsConfig((rc) => (rc.length > 1 ? rc.filter((_, idx) => idx !== i) : rc));
 
   // Committed params that drive the API fetch
-  const [fetchParams, setFetchParams] = useState({
+  const [fetchParams, setFetchParams] = useState(() => ({
     checkIn: initCheckIn, checkOut: initCheckOut,
     adults: initAdults, children: initChildren, rooms: initRooms,
-  });
+    // A known room allocation is priced as arranged from the first search, exactly as
+    // "Update search" sends it, so the results match the rooms the panel shows.
+    ...(initOccupancy && roomsConfig.length > 1 ? {
+      occupancy: initOccupancy,
+      maxAdultsPerRoom: String(Math.max(1, ...roomsConfig.map((r) => r.adults))),
+      maxChildrenPerRoom: String(Math.max(0, ...roomsConfig.map((r) => r.children))),
+    } : {}),
+  }));
 
   // Filters can arrive in the URL — the homepage vacation-type cards link into pre-filtered
   // searches, one query param per sidebar filter:
@@ -1636,8 +1660,10 @@ export default function Results() {
         setPriceScope({
           destinations: dests,
           // A specific hotel (typeahead) pins the result to just that hotel. Otherwise restrict
-          // the cache to the resolved hotelCodes only when a content facet is active.
-          hotelCodes: urlHotelCode ? [urlHotelCode] : (needCodes ? (r.hotelCodes || []) : null),
+          // the cache to the resolved hotelCodes when a content facet is active, or when the
+          // admin says this search must be priced by hotel (restrictToHotelCodes: Cyprus and
+          // Noord-Cyprus, where three North Cyprus hotels are filed under Cyprus; admin geoMoves.js).
+          hotelCodes: urlHotelCode ? [urlHotelCode] : ((needCodes || r.restrictToHotelCodes) ? (r.hotelCodes || []) : null),
           // Every search prices both sources. The empty search was external-only while a combined
           // search ran its slow half live; both are answered from the snapshots now.
           source: 'combined',
@@ -2040,7 +2066,7 @@ export default function Results() {
         excludeAdultsOnly: sel.excludeAdultsOnly,
       };
       const r = await fetchFacets(searchScope, content, { codes: needCodes2, attrs: false, counts: false, signal: ctrl.signal });
-      const hotelCodes = urlHotelCode ? [urlHotelCode] : (needCodes2 ? (r.hotelCodes || []) : null);
+      const hotelCodes = urlHotelCode ? [urlHotelCode] : ((needCodes2 || r.restrictToHotelCodes) ? (r.hotelCodes || []) : null);
       const dests = (r.matchedDestinations && r.matchedDestinations.length) ? r.matchedDestinations : scope.destinations;
       let codes = [];
       if (applied.transport === 'package') {
@@ -2685,6 +2711,8 @@ export default function Results() {
     if (ages) qs.set('childAges', ages);
     const dobs = fetchParams.childDobs ?? childDobsRef.current;
     if (dobs && dobsMatchAges(dobs, ages, fetchParams.checkIn)) qs.set('childDobs', dobs);
+    // Who sleeps in which room, so the hotel page shows the rooms as arranged here.
+    if (Number(fetchParams.rooms) > 1 && fetchParams.occupancy) qs.set('occupancy', fetchParams.occupancy);
     // How the traveller gets there, decided HERE and honoured on the hotel page: own
     // transport → the hotel page runs no flight search at all; incl. flight → it prices
     // flights from this airport first. Read from `filters` (the instant copy), not
@@ -2790,7 +2818,7 @@ export default function Results() {
   // code once the facets have resolved, so the summary fills in rather than blocking.
   const cardSummary = useMemo(() => {
     if (!seededKeys.length) return null;
-    const named = (list, code) => list.find((x) => x.code === code)?.name;
+    const named = (list, code) => facetName(list.find((x) => x.code === code));
     const given = (params.get('filterLabels') || '').split('|').map((s) => s.trim()).filter(Boolean);
     const labels = given.length ? given : seededKeys.flatMap((k) => {
       const v = seeded[k];
@@ -2804,10 +2832,10 @@ export default function Results() {
         case 'facilities':    return v.map((c) => named(facets.facilities, c));
         case 'accommodation': return v.map((c) => cap(named(facets.accommodation, c)));
         case 'kids':          return v.map((c) => named(facets.kids, c));
-        case 'activities':    return v.map((a) => facets.activities.find((x) => actMatches(a, x))?.name);
+        case 'activities':    return v.map((a) => facetName(facets.activities.find((x) => actMatches(a, x))));
         case 'adultsOnly':    return [t('filters.adultsOnly', 'Adults only')];
-        case 'maxBeach':      return [`Beach ${metresLabel(v)}`];
-        case 'maxCentre':     return [`Centre ${metresLabel(v)}`];
+        case 'maxBeach':      return [`${t('filters.toBeach', 'To the beach')} ${metresLabel(v)}`];
+        case 'maxCentre':     return [`${t('filters.toCentre', 'To the city centre')} ${metresLabel(v)}`];
         default:              return [];
       }
     }).filter(Boolean);
@@ -2836,16 +2864,6 @@ export default function Results() {
   // built HERE, below the filter state it reads, not at the top of the component.
 
   const ceiling = priceCeiling ?? PRICE_CEILING_FALLBACK;
-  const sliderMin = filters.minPrice === '' ? 0 : Math.min(Number(filters.minPrice), ceiling);
-  const sliderMax = filters.maxPrice === '' ? ceiling : Math.min(Number(filters.maxPrice), ceiling);
-  const onMinPrice = (raw) => {
-    const v = Math.max(0, Math.min(Number(raw), sliderMax - PRICE_STEP));
-    setFilter('minPrice', v <= 0 ? '' : String(v));
-  };
-  const onMaxPrice = (raw) => {
-    const v = Math.min(ceiling, Math.max(Number(raw), sliderMin + PRICE_STEP));
-    setFilter('maxPrice', v >= ceiling ? '' : String(v));
-  };
   // Typed bounds are NOT clamped to the slider's ceiling: that ceiling only grows as results
   // arrive, so clamping "3000" down to it on an early page would quietly change what was
   // asked for. An empty box means no bound, which is how the filter clears itself.
@@ -2863,7 +2881,8 @@ export default function Results() {
   const activeCount = countActiveFilters(filters);
   const currency    = allHotels[0]?.currency || 'EUR';
   // House format, not the browser's: an English-language browser wrote "€ 1,200".
-  const priceLabel  = (n) => `${currency} ${Math.round(n).toLocaleString('nl-BE')}`;
+  // The compact SUNSKY notation (utils/money.js): € 500, not the currency code "EUR 500".
+  const priceLabel  = (n) => moneyCompact(Math.round(n), { currency });
 
   // The prices this search actually returned, in the basis being shown. It is read off the
   // loaded results rather than the slider's bounds, which are a round-numbered ceiling that
@@ -2879,7 +2898,43 @@ export default function Results() {
     return { min: Math.min(...amounts), max: Math.max(...amounts) };
   }, [allHotels, shownBasis, applied.transport, pkgPriceRange]);
 
+  /* The slider (client remark, 26 Nov 2026): from the cheapest result to the dearest, not from
+     EUR 0, and logarithmic over a wide spread (priceScale.js), so one EUR 38.800 villa no longer
+     squeezes every other holiday into the first few percent of the track. The handles move in
+     positions; the filters still hold prices. */
+  // The left end is read only while no minimum is set: under a minimum the results start at
+  // that minimum, and a floor taken from them would pin the handle there for good. (A maximum
+  // never removes the cheapest result, so it does not matter here.)
+  const floorRef = useRef(0);
+  if (filters.minPrice === '') floorRef.current = priceFloorOf(availablePrices, ceiling, PRICE_STEP);
+  const floorPrice = Math.min(floorRef.current, Math.max(0, ceiling - PRICE_STEP));
+  const scale = priceScale(floorPrice, ceiling);
+  const minValue = filters.minPrice === '' ? floorPrice : Math.min(Math.max(Number(filters.minPrice), floorPrice), ceiling);
+  const maxValue = filters.maxPrice === '' ? ceiling : Math.min(Math.max(Number(filters.maxPrice), floorPrice), ceiling);
+  const minPos = scale.toPos(minValue);
+  const maxPos = scale.toPos(maxValue);
+  const onMinPrice = (raw) => {
+    const pos = Math.max(0, Math.min(Number(raw), maxPos - 1));
+    let v = scale.toValue(pos);
+    if (v >= maxValue) v = maxValue - PRICE_STEP;
+    setFilter('minPrice', pos <= 0 || v <= floorPrice ? '' : String(v));
+  };
+  const onMaxPrice = (raw) => {
+    const pos = Math.min(scale.steps, Math.max(Number(raw), minPos + 1));
+    let v = scale.toValue(pos);
+    if (v <= minValue) v = minValue + PRICE_STEP;
+    setFilter('maxPrice', pos >= scale.steps || v >= ceiling ? '' : String(v));
+  };
+
   const priceBounded = filters.minPrice !== '' || filters.maxPrice !== '';
+  // The chosen window, said once: both ends, or "vanaf" / "tot" for one.
+  const chosenRange = filters.minPrice !== '' && filters.maxPrice !== ''
+    ? `${priceLabel(minValue)} – ${priceLabel(maxValue)}`
+    : filters.minPrice !== ''
+      ? t('filters.priceAtLeast', { amount: priceLabel(minValue), defaultValue: 'from {{amount}}' })
+      : filters.maxPrice !== ''
+        ? t('filters.priceAtMost', { amount: priceLabel(maxValue), defaultValue: 'up to {{amount}}' })
+        : '';
   const clearPrice = () => setFilters((f) => ({ ...f, minPrice: '', maxPrice: '' }));
 
   const applySearch = () => {
@@ -2899,13 +2954,14 @@ export default function Results() {
       // real party (Master Step 19/20) instead of N copies of the fullest room.
       occupancy:          roomsConfig.map((r) => `${r.adults}-${r.children}`).join(','),
     }));
-    // Committed, so it is worth remembering for the next visit (48 hours, utils/paxStore).
+    // Committed, so it is worth remembering for the next visit (8 days, utils/paxStore).
     // Only here, on the traveller's own "Update search" — arriving on a link somebody else
     // built is not a statement about who WE are travelling with.
     savePax({
       adults: String(totalAdults),
       children: String(totalChildren),
       rooms: String(roomsN),
+      occupancy: roomsConfig.map((r) => `${r.adults}-${r.children}`).join(','),
       childAges: allChildAges.join(','),
       // Positional, blanks kept — unlike the search params above, which drop the whole list
       // unless every child has a date. Here a child still being asked for should come back as
@@ -3190,6 +3246,7 @@ export default function Results() {
         value={localCheckIn}
         onChange={(iso) => { applyDeparture(iso); setBarOpen(null); }}
         min={earliestCheckInISO()}
+        max={lastDateFor(filters.transport === 'package' ? 'package' : 'hotel')}
         months={1}
         legend
         isUnavailable={departureUnavailable}
@@ -3412,8 +3469,9 @@ export default function Results() {
         </FilterSection>
       )}
 
-      {/* Price Range */}
-      <FilterSection title={t('filters.priceRange', 'Price Range')} defaultOpen>
+      {/* Price range on the total trip price (all travellers), also where cards show p.p. —
+          the label says so (Levent's status list, 30 Nov 2026). */}
+      <FilterSection title={t('filters.priceRange', 'Total trip price')} defaultOpen>
         {/* Typed bounds as well as the handles: a slider is fine for "roughly", useless for
             "under 900". Both write the same two filters, so they cannot disagree. Committed on
             blur and on Enter rather than per keystroke — mid-word a "9" of "900" is a real
@@ -3422,10 +3480,10 @@ export default function Results() {
           <label className={styles.priceInput}>
             <span>{t('filters.priceFrom', 'From')}</span>
             <input
-              type="number" inputMode="numeric" min={0} max={ceiling} step={PRICE_STEP}
-              defaultValue={filters.minPrice === '' ? '' : sliderMin}
+              type="number" inputMode="numeric" min={0} step={PRICE_STEP}
+              defaultValue={filters.minPrice === '' ? '' : minValue}
               key={`min-${filters.minPrice}`}
-              placeholder={String(0)}
+              placeholder={Math.round(floorPrice).toLocaleString('nl-BE')}
               onBlur={(e) => onTypedMin(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
               aria-label={t('filters.minPrice', 'Minimum price')}
@@ -3434,10 +3492,10 @@ export default function Results() {
           <label className={styles.priceInput}>
             <span>{t('filters.priceTo', 'To')}</span>
             <input
-              type="number" inputMode="numeric" min={0} max={ceiling} step={PRICE_STEP}
-              defaultValue={filters.maxPrice === '' ? '' : sliderMax}
+              type="number" inputMode="numeric" min={0} step={PRICE_STEP}
+              defaultValue={filters.maxPrice === '' ? '' : maxValue}
               key={`max-${filters.maxPrice}`}
-              placeholder={String(Math.round(ceiling))}
+              placeholder={Math.round(ceiling).toLocaleString('nl-BE')}
               onBlur={(e) => onTypedMax(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
               aria-label={t('filters.maxPrice', 'Maximum price')}
@@ -3447,26 +3505,19 @@ export default function Results() {
         <div className={styles.priceSliderWrap}>
           <div className={styles.priceDual}>
             <div className={styles.priceDualTrack}>
-              <div className={styles.priceDualFill} style={{ left: `${(sliderMin / ceiling) * 100}%`, right: `${100 - (sliderMax / ceiling) * 100}%` }} />
+              <div className={styles.priceDualFill} style={{ left: `${(minPos / scale.steps) * 100}%`, right: `${100 - (maxPos / scale.steps) * 100}%` }} />
             </div>
-            <input type="range" className={`${styles.filterRange} ${styles.rangeDual}`} min={0} max={ceiling} step={PRICE_STEP} value={sliderMin} onChange={(e) => onMinPrice(e.target.value)} aria-label={t('filters.minPrice', 'Minimum price')} />
-            <input type="range" className={`${styles.filterRange} ${styles.rangeDual}`} min={0} max={ceiling} step={PRICE_STEP} value={sliderMax} onChange={(e) => onMaxPrice(e.target.value)} aria-label={t('filters.maxPrice', 'Maximum price')} />
+            <input type="range" className={`${styles.filterRange} ${styles.rangeDual}`} min={0} max={scale.steps} step={1} value={minPos} onChange={(e) => onMinPrice(e.target.value)} aria-label={t('filters.minPrice', 'Minimum price')} aria-valuetext={priceLabel(minValue)} data-floor={floorPrice} data-ceiling={ceiling} />
+            <input type="range" className={`${styles.filterRange} ${styles.rangeDual}`} min={0} max={scale.steps} step={1} value={maxPos} onChange={(e) => onMaxPrice(e.target.value)} aria-label={t('filters.maxPrice', 'Maximum price')} aria-valuetext={priceLabel(maxValue)} data-floor={floorPrice} data-ceiling={ceiling} />
           </div>
+          {/* The two ends are the prices this search returned (cheapest, dearest); the chosen
+              window shows only once a bound is set. */}
           <div className={styles.priceSliderLabels}>
-            <span>{priceLabel(0)}</span>
-            <span className={styles.priceSliderCurrent}>{priceLabel(sliderMin)} – {priceLabel(sliderMax)}{filters.maxPrice === '' ? '+' : ''}</span>
+            <span>{priceLabel(floorPrice)}</span>
             <span>{priceLabel(ceiling)}</span>
           </div>
+          {chosenRange && <div className={styles.priceSliderChosen}><span className={styles.priceSliderCurrent}>{chosenRange}</span></div>}
         </div>
-        {availablePrices && (
-          <p className={styles.priceAvailable}>
-            {t('filters.availablePrices', {
-              from: priceLabel(availablePrices.min),
-              to: priceLabel(availablePrices.max),
-              defaultValue: 'Available prices: {{from}} – {{to}}',
-            })}
-          </p>
-        )}
         {priceBounded && (
           <button type="button" className={styles.filterClearLink} onClick={clearPrice}>
             {t('filters.clearPrice', 'Clear price range')}
@@ -3565,7 +3616,7 @@ export default function Results() {
             items={facets.accommodation}
             isChecked={(a) => filters.accommodation.includes(a.code)}
             render={(a) => (
-              <FilterCheck key={a.code} label={`${cap(a.name)} (${a.hotels})`} checked={filters.accommodation.includes(a.code)} onChange={() => toggleCode('accommodation', a.code)} />
+              <FilterCheck key={a.code} label={`${cap(facetName(a))} (${a.hotels})`} checked={filters.accommodation.includes(a.code)} onChange={() => toggleCode('accommodation', a.code)} />
             )}
           />
         )}
@@ -3664,7 +3715,7 @@ export default function Results() {
             items={facets.facilities}
             isChecked={(f) => filters.facilities.includes(f.code)}
             render={(f) => (
-              <FilterCheck key={f.code} label={`${f.name} (${f.hotels})`} checked={filters.facilities.includes(f.code)} onChange={() => toggleCode('facilities', f.code)} />
+              <FilterCheck key={f.code} label={`${facetName(f)} (${f.hotels})`} checked={filters.facilities.includes(f.code)} onChange={() => toggleCode('facilities', f.code)} />
             )}
           />
         )}
@@ -3677,7 +3728,7 @@ export default function Results() {
             items={facets.kids}
             isChecked={(k) => filters.kids.includes(k.code)}
             render={(k) => (
-              <FilterCheck key={k.code} label={`${k.name} (${k.hotels})`} checked={filters.kids.includes(k.code)} onChange={() => toggleCode('kids', k.code)} />
+              <FilterCheck key={k.code} label={`${facetName(k)} (${k.hotels})`} checked={filters.kids.includes(k.code)} onChange={() => toggleCode('kids', k.code)} />
             )}
           />
         </FilterSection>
@@ -3694,7 +3745,7 @@ export default function Results() {
             items={facets.activities}
             isChecked={(a) => filters.activities.some((x) => actMatches(x, a))}
             render={(a) => (
-              <FilterCheck key={`${a.groupCode ?? ''}:${a.code}`} label={`${a.name} (${a.hotels})`} checked={filters.activities.some((x) => actMatches(x, a))} onChange={() => toggleActivity(a)} />
+              <FilterCheck key={`${a.groupCode ?? ''}:${a.code}`} label={`${facetName(a)} (${a.hotels})`} checked={filters.activities.some((x) => actMatches(x, a))} onChange={() => toggleActivity(a)} />
             )}
           />
         )}
@@ -3818,6 +3869,7 @@ export default function Results() {
       saveTravellers();
     }
     setBarOpen(null);
+    setBarExpanded(false);
     mainRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
   };
 
@@ -3848,7 +3900,29 @@ export default function Results() {
               onClick={() => setBarOpen(null)}
             />
           )}
-          <div className={styles.searchBar} role="search" aria-label={t('bar.aria', 'Change your search')}>
+          <div
+            className={`${styles.searchBar} ${barExpanded ? styles.barExpanded : ''}`}
+            role="search"
+            aria-label={t('bar.aria', 'Change your search')}
+          >
+            {/* Phones: the six fields would fill the first screen before a single result, so
+                the bar folds into one line saying what is being searched, and "Change" opens
+                the fields. Hidden from 641px, where the bar is always open. */}
+            <button
+              type="button"
+              className={styles.barSummary}
+              onClick={() => setBarExpanded(true)}
+              aria-expanded={barExpanded}
+            >
+              <span className={styles.barIcon}><Icon d={barFields[0].icon} size={20} sw={1.8} /></span>
+              <span className={styles.barText}>
+                <span className={styles.barSumPlace}>{barFields[0].value}</span>
+                <span className={styles.barSumMeta}>
+                  {barFields.filter((f) => ['date', 'duration', 'travellers', 'transport'].includes(f.key)).map((f) => f.value).join(' · ')}
+                </span>
+              </span>
+              <span className={styles.barSumEdit}>{t('bar.edit', 'Change')}</span>
+            </button>
             {barFields.map((f) => {
               const open = barOpen === f.key;
               return (
@@ -4213,7 +4287,9 @@ export default function Results() {
                 // Whole euros, rounded UP (spec 2.3): a SUNSKY price never shows cents, and never
                 // shows less than the fare it stands for.
                 const ppMajor = Number.isFinite(shownPerPerson)
-                  ? formatEuros(shownPerPerson, PRICE_KIND.SELLING, { locale: numberLocale })
+                  // The digits in the SUNSKY notation on every language (Price Display brief); the
+                  // card sets the € itself. Same amount: the whole euro rounded up.
+                  ? formatAmount(sellingEuros(shownPerPerson), 'compact')
                   : '—';
                 // TripAdvisor rating (/10), from the harvested store on the bulk info record.
                 const rev = formatReview(info?.review);

@@ -61,6 +61,18 @@ describe('hotelDetailHref', () => {
     expect(hotelDetailHref(undefined, ctx)).toBeNull();
   });
 
+  it('without a context it leaves the party out, so the hotel page uses the saved one', () => {
+    const q = new URLSearchParams(hotelDetailHref({ hotelCode: '1' }).split('?')[1]);
+    expect(q.get('checkIn')).toBeTruthy();
+    expect(q.get('nights')).toBe('7');
+    for (const k of ['adults', 'children', 'rooms']) expect(q.has(k)).toBe(false);
+  });
+
+  it('with a context it carries that party', () => {
+    const q = new URLSearchParams(hotelDetailHref({ hotelCode: '1' }, ctx).split('?')[1]);
+    expect([q.get('adults'), q.get('children'), q.get('rooms')]).toEqual(['2', '0', '1']);
+  });
+
   it('accepts a numeric hotelCode', () => {
     expect(hotelDetailHref({ hotelCode: 32243 }, ctx).split('?')[0]).toBe('/hotel/32243');
   });

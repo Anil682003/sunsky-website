@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { insuredDays, priceInsurance } from './checkoutPricing';
+import { insuredDays, insuredTripDays, priceInsurance } from './checkoutPricing';
 
 /**
  * A one-way flight has no hotel nights, so `booking.nights` is 0. The insurance panel printed
@@ -57,5 +57,31 @@ describe('the label matches the charge', () => {
     // Guards against "fixing" the label by multiplying days into a mode that has none.
     expect(priceInsurance({ enabled: true, mode: 'perPerson', value: 9 }, { pax: 3, nights: 0 })).toBe(27);
     expect(priceInsurance({ enabled: true, mode: 'perPerson', value: 9 }, { pax: 3, nights: 7 })).toBe(27);
+  });
+});
+
+// Levent, 3 Dec 2026: a duration-based premium counts the whole trip in calendar days, the
+// departure date and the date the traveller lands back home both included. Mirrors the server.
+describe('insuredTripDays', () => {
+  const leg = (departure, arrival) => ({ departure, arrival });
+  it('5 to 13 April is 9 days, whatever the hotel nights', () => {
+    const legs = [leg('2027-04-05T12:05', '2027-04-06T01:30'), leg('2027-04-13T02:50', '2027-04-13T11:05')];
+    expect(insuredTripDays({ legs, nights: 6 })).toBe(9);
+  });
+  it('landing home after midnight counts that day too', () => {
+    expect(insuredTripDays({ legs: [leg('2027-04-05T03:20', '2027-04-05T08:00'), leg('2027-04-13T21:05', '2027-04-14T02:10')], nights: 8 })).toBe(10);
+  });
+  it('without flights: the stay, check-in to check-out inclusive; nothing known is 1', () => {
+    expect(insuredTripDays({ nights: 6 })).toBe(7);
+    expect(insuredTripDays({ legs: [], nights: 1 })).toBe(2);
+    expect(insuredTripDays({})).toBe(1);
+  });
+  it('unreadable or reversed legs fall back to the stay', () => {
+    expect(insuredTripDays({ legs: [leg('', '')], nights: 6 })).toBe(7);
+    expect(insuredTripDays({ legs: [leg('2027-04-13T10:00', '2027-04-13T12:00'), leg('2027-04-05T10:00', '2027-04-05T12:00')], nights: 6 })).toBe(7);
+  });
+  it('is the day count priceInsurance takes: €4 p.p. per day, 4 travellers, 9 days', () => {
+    const legs = [leg('2027-04-05T12:05', '2027-04-06T01:30'), leg('2027-04-13T02:50', '2027-04-13T11:05')];
+    expect(priceInsurance({ enabled: true, mode: 'perPersonPerDay', value: 4 }, { pax: 4, nights: insuredTripDays({ legs, nights: 6 }) })).toBe(144);
   });
 });

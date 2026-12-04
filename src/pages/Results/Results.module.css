@@ -46,7 +46,8 @@
   letter-spacing: -0.5px; line-height: 1.15;
   margin-bottom: 18px;
 }
-.heroTitle em { font-style: normal; color: var(--hero-accent); }
+/* The searched place in Deep Turquoise (client, 24/11/2026). */
+.heroTitle em { font-style: normal; color: var(--d3-teal-deep); }
 
 /* ════════ Search bar (client mock, 23/11/2026) ════════
    One line under the title: six fields, each a white rounded box with a blue icon, a small
@@ -174,6 +175,40 @@
   .barScrim { z-index: 1050; background: rgba(26, 39, 68, 0.38); }
   /* Docked at the top instead, so the picker's lists drop down into the screen. */
   .barPop_scope { top: 12px; bottom: auto; max-height: none; overflow: visible; }
+  /* A value wraps to a second line rather than being cut ("Geen voorkeur" in a half cell). */
+  .barValue { white-space: normal; }
+
+  /* Folded: one line saying what is searched, "Change" opens the fields. */
+  .searchBar .barSummary { display: flex; }
+  .searchBar:not(.barExpanded) .barField,
+  .searchBar:not(.barExpanded) .barSearch { display: none; }
+  .barExpanded .barSummary { display: none; }
+}
+
+/* The folded bar (phones only; see the 640px block above). */
+.barSummary {
+  display: none;
+  width: 100%; align-items: center; gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #E6ECF5; border-radius: 13px;
+  background: var(--white);
+  font-family: inherit; text-align: left; color: var(--text);
+  cursor: pointer;
+}
+.barSummary:focus-visible { outline: 2px solid var(--blue-deep); outline-offset: 2px; }
+.barSumPlace {
+  font-family: 'Sora', sans-serif; font-size: var(--fs-body); font-weight: 700; line-height: 1.25;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.barSumMeta {
+  font-size: var(--fs-small); color: var(--text-sec); line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.barSumEdit {
+  flex-shrink: 0; align-self: center;
+  padding: 8px 14px; border-radius: var(--r-full);
+  background: var(--blue-deep); color: #fff;
+  font-family: 'Sora', sans-serif; font-size: var(--fs-small); font-weight: 700;
 }
 
 /* ════════ Toolbar ════════
@@ -355,7 +390,6 @@
 }
 .priceInput input:focus { outline: none; border-color: var(--blue-ocean); background: #fff; }
 /* What the search actually returned, as opposed to where the handles can travel. */
-.priceAvailable { margin: 8px 0 0; font-size: var(--fs-small); color: var(--text-light); }
 .priceSliderWrap { padding: 6px 0 2px; }
 .filterRange {
   appearance: none; -webkit-appearance: none;
@@ -382,9 +416,11 @@
   font-size: var(--fs-small); font-weight: 600; color: var(--text-light); margin-top: 8px;
 }
 .priceSliderCurrent {
-  font-size: var(--fs-key); font-weight: var(--fw-key); color: var(--blue-deep);
+  font-size: var(--fs-small); font-weight: 700; color: var(--blue-deep);
   background: var(--blue-light); padding: 4px 12px; border-radius: var(--r-full);
 }
+/* The chosen window, on its own line under the two ends, only while a bound is set. */
+.priceSliderChosen { display: flex; justify-content: center; margin-top: 8px; }
 
 /* Dual price range (min + max) — reuses the .filterRange thumb styling */
 .priceDual { position: relative; height: 22px; margin: 12px 0 4px; }
@@ -1388,6 +1424,11 @@
   .heroTitle { margin-bottom: 16px; }
   .toolbar { padding: 0 16px; top: calc(var(--nav-h) + 10px); }
   .toolbarInner { padding: 10px 12px 10px 16px; }
+  /* "135 vakanties in Gran Canaria, Spanje" is wider than a 320px phone: it wraps here instead
+     of pushing the whole page sideways. */
+  .resultCount { min-width: 0; max-width: 100%; font-size: var(--fs-small); }
+  .resultCount strong { font-size: var(--fs-body); }
+  .countText { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .sortLabel { display: none; }
   /* At the control size the longest sort option no longer leaves the Filters button room on a
      phone: the sort box takes what is left of the row and the select shrinks inside it. */

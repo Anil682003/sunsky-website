@@ -128,7 +128,7 @@ describe('baggage on the extras step', () => {
       expect(timesIncluded(r)).toBe(1);
     });
     expect([...cabin.querySelectorAll('.ck-bag-add')].map((b) => b.textContent))
-      .toEqual(expect.arrayContaining([expect.stringMatching(/extra handbagage · €25/i)]));
+      .toEqual(expect.arrayContaining([expect.stringMatching(/extra handbagage · €\s25,00/i)]));
   });
 
   it('shows a second cabin bag on a leg that already includes one', async () => {
@@ -145,7 +145,7 @@ describe('baggage on the extras step', () => {
     expect(first).toHaveTextContent('2 stuks handbagage');
     expect(first.querySelector('.ck-chip-inc')).toHaveTextContent(/^inbegrepen \+ 1 extra$/i);
     expect(timesIncluded(first)).toBe(1);
-    expect(first.querySelector('.ck-chip-added')).toHaveTextContent('+ €25');
+    expect(first.querySelector('.ck-chip-added')).toHaveTextContent('+ € 25,00');
     expect(first.querySelector('.ck-bag-remove')).toHaveTextContent(/verwijderen/i);
     expect(first.querySelector('.ck-bag-add')).toBeNull();
     others.forEach((r) => {
@@ -168,13 +168,13 @@ describe('baggage on the extras step', () => {
 
     const [first] = [...card('Cabin baggage').querySelectorAll('.ck-bagrow')];
     expect(first).toHaveTextContent(/niet inbegrepen/i);
-    expect(first.querySelector('.ck-bag-add')).toHaveTextContent(/handbagage toevoegen · €25/i);
+    expect(first.querySelector('.ck-bag-add')).toHaveTextContent(/handbagage toevoegen · €\s25,00/i);
 
     await user.click(first.querySelector('.ck-bag-add'));
     expect(first).toHaveTextContent('1 stuk handbagage');
     expect(first).toHaveTextContent(/extra/i);
     expect(first).not.toHaveTextContent(/inbegrepen/i);
-    expect(first.querySelector('.ck-chip-added')).toHaveTextContent('+ €25');
+    expect(first.querySelector('.ck-chip-added')).toHaveTextContent('+ € 25,00');
   });
 
   it('lists only the hold baggage the airline sells, weight left and price right, and totals the pick', async () => {
@@ -191,7 +191,7 @@ describe('baggage on the extras step', () => {
     await user.click(btn);
     expect(btn).toHaveAttribute('aria-expanded', 'true');
     // The dashboard's four rows and nothing else; each one is its weight and its price.
-    expect(menuOf(row).map((o) => o.textContent)).toEqual(['15 kg€25', '20 kg€35', '25 kg€45', '30 kg€55']);
+    expect(menuOf(row).map((o) => o.textContent)).toEqual(['15 kg€ 25,00', '20 kg€ 35,00', '25 kg€ 45,00', '30 kg€ 55,00']);
 
     await user.click(menuOf(row)[1]);
     // Picked: the menu is gone, the row totals the allowance, and the price sits beside the
@@ -201,9 +201,9 @@ describe('baggage on the extras step', () => {
     expect(row).toHaveTextContent('40 kg ruimbagage');
     expect(row.querySelector('.ck-chip-inc')).toHaveTextContent(/^inbegrepen \+ 20 kg extra$/i);
     expect(timesIncluded(row)).toBe(1);
-    expect(row.querySelector('.ck-chip-added')).toHaveTextContent('+ €35');
+    expect(row.querySelector('.ck-chip-added')).toHaveTextContent('+ € 35,00');
     expect(row.querySelector('.ck-bag-remove')).toHaveTextContent(/verwijderen/i);
-    await waitFor(() => expect(sumRow('ruimbagage 20 kg')).toHaveTextContent('€35'));
+    await waitFor(() => expect(sumRow('ruimbagage 20 kg')).toHaveTextContent('€ 35,00'));
 
     // Removing it puts the menu back and takes the line out of the total.
     await user.click(row.querySelector('.ck-bag-remove'));
@@ -225,13 +225,13 @@ describe('baggage on the extras step', () => {
     expect(row).toHaveTextContent(/niet inbegrepen/i);
     expect(row.querySelector('.ck-bagmenu-btn')).toHaveTextContent(/ruimbagage toevoegen/i);
     await user.click(row.querySelector('.ck-bagmenu-btn'));
-    expect(menuOf(row).map((o) => o.textContent)).toEqual(['23 kg€40']);
+    expect(menuOf(row).map((o) => o.textContent)).toEqual(['23 kg€ 40,00']);
 
     await user.click(menuOf(row)[0]);
     expect(row).toHaveTextContent('23 kg ruimbagage');
     expect(row).toHaveTextContent(/extra/i);
     expect(row.querySelector('.ck-chip-inc')).toBeNull();
-    expect(row.querySelector('.ck-chip-added')).toHaveTextContent('+ €40');
+    expect(row.querySelector('.ck-chip-added')).toHaveTextContent('+ € 40,00');
   });
 
   it('keeps a piece allowance in pieces when kilos are added on top', async () => {
@@ -281,7 +281,7 @@ describe('baggage on the extras step', () => {
     await user.keyboard('{Enter}');
     expect(row.querySelector('[role="listbox"]')).toBeNull();
     expect(row).toHaveTextContent('40 kg ruimbagage');
-    expect(row.querySelector('.ck-chip-added')).toHaveTextContent('+ €35');
+    expect(row.querySelector('.ck-chip-added')).toHaveTextContent('+ € 35,00');
   });
 
   it('follows the checked allowance for the cabin bag, even when the airline reports none', async () => {
@@ -325,13 +325,13 @@ describe('baggage on the extras step', () => {
     // indistinguishable otherwise, and the traveller is checking what they are paying for.
     await pickBag(user, rows[1], 20);
     await waitFor(() => expect(sumRow('ruimbagage 20 kg')).toBeTruthy());
-    expect(sumRow('ruimbagage 20 kg')).toHaveTextContent('€35');
+    expect(sumRow('ruimbagage 20 kg')).toHaveTextContent('€ 35,00');
 
     // A second, DIFFERENT bag is its own line, not merged into a count.
     await pickBag(user, rows[2], 15);
     await waitFor(() => expect(sumRow('ruimbagage 15 kg')).toBeTruthy());
-    expect(sumRow('ruimbagage 15 kg')).toHaveTextContent('€25');
-    expect(sumRow('ruimbagage 20 kg')).toHaveTextContent('€35');
+    expect(sumRow('ruimbagage 15 kg')).toHaveTextContent('€ 25,00');
+    expect(sumRow('ruimbagage 20 kg')).toHaveTextContent('€ 35,00');
   });
 
   it('keeps the same bag on one line, with a count', async () => {
@@ -345,7 +345,7 @@ describe('baggage on the extras step', () => {
     await pickBag(user, rows[1], 20);
 
     await waitFor(() => expect(sumRow('ruimbagage 20 kg')).toHaveTextContent('× 2'));
-    expect(sumRow('ruimbagage 20 kg')).toHaveTextContent('€70');
+    expect(sumRow('ruimbagage 20 kg')).toHaveTextContent('€ 70,00');
   });
 });
 
@@ -367,9 +367,10 @@ describe('the two insurance decisions', () => {
     await user.click(travellerBlocks[0].querySelectorAll('.ck-tr')[0]);   // yes
     await user.click(travellerBlocks[1].querySelectorAll('.ck-tr')[1]);   // no
 
-    // €4 per traveller per day × 7 days × ONE traveller.
+    // €4 per traveller per day × 8 days × ONE traveller: the trip in calendar days, 7 to 14
+    // September with both days counted (Levent, 3 Dec 2026), not the 7 hotel nights.
     await waitFor(() => expect(sumRow('travel insurance')).toBeTruthy());
-    expect(sumRow('travel insurance')).toHaveTextContent('€28');
+    expect(sumRow('travel insurance')).toHaveTextContent('€ 32,00');
 
     // "Controleer je boeking" sits between the extras and the payment sheet, so the
     // way out of the extras leads there first.
@@ -379,14 +380,14 @@ describe('the two insurance decisions', () => {
     await waitFor(() => expect(document.querySelector('.ck-step.act')).toHaveTextContent(/betaling/i));
     await user.click(screen.getByRole('button', { name: /bancontact/i }));
     acceptConditions();   // each condition has its own box now
-    await user.click(screen.getByRole('button', { name: /^betaal /i }));
+    await user.click(screen.getByRole('button', { name: /^boek en betaal /i }));
 
     await waitFor(() => expect(post.mock.calls.some(([url]) => String(url).includes('online-bookings'))).toBe(true));
     const [, body] = post.mock.calls.find(([url]) => String(url).includes('online-bookings'));
     // One line per policy, each with the count it was sold for — the server re-prices from it.
     const travelLine = body.insurances.find((i) => i.type === 'travel');
     const cancelLine = body.insurances.find((i) => i.type === 'cancel');
-    expect(travelLine).toMatchObject({ pax: 1, price: 28 });
+    expect(travelLine).toMatchObject({ pax: 1, price: 32 });
     expect(cancelLine).toMatchObject({ pax: 2 });
     expect(cancelLine.price).toBeGreaterThan(0);
   });
@@ -405,7 +406,7 @@ describe('cancellation cover and the bags added on top', () => {
     // A 20 kg bag for traveller 1 on the way out: €35 on top of the €600 stay.
     const [row] = [...card('Ruimbagage').querySelectorAll('.ck-bagrow')];
     await pickBag(user, row, 20);
-    await waitFor(() => expect(sumRow('ruimbagage 20 kg')).toHaveTextContent('€35'));
+    await waitFor(() => expect(sumRow('ruimbagage 20 kg')).toHaveTextContent('€ 35,00'));
 
     // Cancellation cover for the party; nobody takes travel cover.
     await user.click([...card('Bescherm je reis').querySelectorAll('.ck-tr')][0]);
@@ -419,7 +420,7 @@ describe('cancellation cover and the bags added on top', () => {
     await waitFor(() => expect(document.querySelector('.ck-step.act')).toHaveTextContent(/betaling/i));
     await user.click(screen.getByRole('button', { name: /bancontact/i }));
     acceptConditions();
-    await user.click(screen.getByRole('button', { name: /^betaal /i }));
+    await user.click(screen.getByRole('button', { name: /^boek en betaal /i }));
 
     await waitFor(() => expect(post.mock.calls.some(([url]) => String(url).includes('online-bookings'))).toBe(true));
     const [, body] = post.mock.calls.find(([url]) => String(url).includes('online-bookings'));
@@ -428,5 +429,43 @@ describe('cancellation cover and the bags added on top', () => {
     // (6% of €600) refused.
     expect(cancelLine.price).toBe(36);
     expect(body.extrasTotal).toBe(35);
+  });
+});
+
+// Levent's whole-euro rules (26 Nov 2026), switched on: the base offer for the party, each paid
+// extra's line up to a whole euro, the sum is the total.
+describe('whole-euro rules at checkout (switched on)', () => {
+  afterEach(async () => { (await import('../../utils/partyRounding')).setPartyRoundingForTest(null); });
+  const totalVal = () => document.querySelector('.ck-sum-total-val')?.textContent.replace(/ /g, ' ');
+
+  it('€ 964 base + € 29,99 baggage = € 994; the bag shows as € 30,00', async () => {
+    (await import('../../utils/partyRounding')).setPartyRoundingForTest(true);
+    const user = userEvent.setup();
+    renderCheckout({ ...bookingWith({ checkedKg: 0, checkedPieces: 0, handKg: 8, infantKg: 0,
+      addOns: { checked: [{ kg: 23, price: 29.99 }], cabin: [] } }), ppPrice: 482 });
+    await toExtras(user);
+    await waitFor(() => expect(totalVal()).toBe('€ 964,00'));
+    const [row] = [...card('Ruimbagage').querySelectorAll('.ck-bagrow')];
+    await user.click(row.querySelector('.ck-bagmenu-btn'));
+    expect(menuOf(row).map((o) => o.textContent.replace(/ /g, ' '))).toEqual(['23 kg€ 30,00']);
+    await user.click(menuOf(row)[0]);
+    await waitFor(() => expect(sumRow('ruimbagage 23 kg').textContent.replace(/ /g, ' ')).toContain('€ 30,00'));
+    await waitFor(() => expect(totalVal()).toBe('€ 994,00'));
+  });
+
+  it('€ 409,61 for two travellers: the travel price and the total are € 410', async () => {
+    (await import('../../utils/partyRounding')).setPartyRoundingForTest(true);
+    const user = userEvent.setup();
+    renderCheckout({ ...bookingWith({ checkedKg: 20, checkedPieces: 0, handKg: 8, infantKg: 0 }), ppPrice: 204.805 });
+    await toExtras(user);
+    await waitFor(() => expect(totalVal()).toBe('€ 410,00'));
+    expect(sumRow('2 ×').textContent.replace(/ /g, ' ')).toMatch(/2 × € 205,00 p\.p\..*€ 410,00/);
+  });
+
+  it('switched off: the same booking is € 409,61, as before', async () => {
+    const user = userEvent.setup();
+    renderCheckout({ ...bookingWith({ checkedKg: 20, checkedPieces: 0, handKg: 8, infantKg: 0 }), ppPrice: 204.805 });
+    await toExtras(user);
+    await waitFor(() => expect(totalVal()).toBe('€ 409,61'));
   });
 });

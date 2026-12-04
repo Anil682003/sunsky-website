@@ -30,7 +30,7 @@ vi.mock('../../../utils/searchStore', () => ({
   loadSearch: () => REMEMBERED,
   saveSearch: vi.fn(),
 }));
-vi.mock('../../../utils/paxStore', () => ({ loadPax: () => null, savePax: vi.fn() }));
+vi.mock('../../../utils/paxStore', () => ({ loadPax: () => null, savePax: vi.fn(), occupancyOf: () => '', roomsFromOccupancy: () => null }));
 
 let PICK;
 vi.mock('../../../components/DestinationModal/DestinationModal', () => ({
