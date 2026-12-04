@@ -5049,9 +5049,11 @@ export default function HotelDetail() {
                                      bar at the bottom of the phone still quoted the figure
                                      (client, 4 Dec 2026). */
                                   <>
+                                    {/* Spinner only, at every width: "Bezig met controleren…" beside it
+                                        was cut off in the 88px iPad column (4 Dec 2026), and the card
+                                        under the strip already says the check is running. */}
                                     <span className="fc-check fc-checking fc-checking-row">
                                       <span className="fc-spin fc-spin-sm" aria-hidden="true" />
-                                      <span className="fc-checking-w">{t('prices.checking', 'Checking…')}</span>
                                     </span>
                                     <span className="fc-amt">{pcCard(pp)}</span>
                                     <span className="fc-pp">p.p.</span>
