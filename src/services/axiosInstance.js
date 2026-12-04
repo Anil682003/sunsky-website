@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { BASE_URL } from '../utils/ip';
+import { capitalizeForDisplay } from '../utils/displayCapitalize';
 import { bookingTokenHeaders } from './bookingAccess';
 
 const axiosInstance = axios.create({
@@ -33,7 +34,11 @@ axiosInstance.interceptors.request.use((config) => {
 let refreshPromise = null;
 
 axiosInstance.interceptors.response.use(
-  (response) => response,
+  // Names and free text are tidied for display here; the API returns them as stored.
+  (response) => {
+    capitalizeForDisplay(response?.data);
+    return response;
+  },
   async (error) => {
     const original = error.config;
 
