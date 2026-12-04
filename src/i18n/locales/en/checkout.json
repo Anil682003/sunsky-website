@@ -409,7 +409,7 @@
     "timeline": {
       "email": {
         "title": "Confirmation email",
-        "sub": "Arriving in your inbox right now"
+        "sub": "Sent once SUNSKY has confirmed your booking"
       },
       "docs": {
         "title": "Travel documents",
@@ -477,7 +477,11 @@
     "depositPaidWith": "Deposit paid with {{method}}",
     "balanceBy": "Balance to pay by {{date}}",
     "balanceLater": "Balance to pay before departure",
-    "balanceNote": "Pay the balance by card from My Bookings at any time, signed in with the email address of this booking."
+    "balanceNote": "Pay the balance by card from My Bookings at any time, signed in with the email address of this booking.",
+    "bookingReceived": "Booking received!",
+    "receivedSubStart": "Thanks{{name}}, we have your booking for",
+    "receivedSubEnd": "Our team is checking it now and will email your booking confirmation as soon as it is confirmed. Your booking reference is below.",
+    "receiptSentTo": "Payment receipt sent to"
   },
   "summary": {
     "transfer": "Transfer",
@@ -551,7 +555,10 @@
     "depositSuccess": "Deposit received and your booking is confirmed.",
     "depositPendingFinalisation": "Deposit received. Your booking is being finalised: you will receive your confirmation by email shortly.",
     "depositBalance": "Pay the remaining {{amount}} by {{date}} from My Bookings.",
-    "depositBalanceNoDate": "Pay the remaining {{amount}} before departure from My Bookings."
+    "depositBalanceNoDate": "Pay the remaining {{amount}} before departure from My Bookings.",
+    "received": "Payment received. We are checking your booking and will email your confirmation as soon as it is confirmed.",
+    "depositReceived": "Deposit received. We are checking your booking and will email your confirmation as soon as it is confirmed.",
+    "titleReceived": "Booking received"
   },
   "ageType": {
     "infant": "Infant",

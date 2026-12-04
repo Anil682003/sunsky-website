@@ -409,7 +409,7 @@
     "timeline": {
       "email": {
         "title": "Bevestigingsmail",
-        "sub": "Komt nu in je inbox aan"
+        "sub": "Verzonden zodra SUNSKY je boeking heeft bevestigd"
       },
       "docs": {
         "title": "Reisdocumenten",
@@ -477,7 +477,11 @@
     "depositPaidWith": "Voorschot betaald met {{method}}",
     "balanceBy": "Saldo te betalen uiterlijk {{date}}",
     "balanceLater": "Saldo te betalen vóór vertrek",
-    "balanceNote": "Betaal het saldo wanneer je wilt met je kaart via Mijn boekingen, aangemeld met het e-mailadres van deze boeking."
+    "balanceNote": "Betaal het saldo wanneer je wilt met je kaart via Mijn boekingen, aangemeld met het e-mailadres van deze boeking.",
+    "bookingReceived": "Boeking ontvangen!",
+    "receivedSubStart": "Bedankt{{name}}, we hebben je boeking voor",
+    "receivedSubEnd": "goed ontvangen. Ons team controleert ze nu en mailt je boekingsbevestiging zodra ze bevestigd is. Je boekingsreferentie staat hieronder.",
+    "receiptSentTo": "Betalingsbewijs verzonden naar"
   },
   "summary": {
     "transfer": "Transfer",
@@ -551,7 +555,10 @@
     "depositSuccess": "Voorschot ontvangen en je boeking is bevestigd.",
     "depositPendingFinalisation": "Voorschot ontvangen. Je boeking wordt afgerond: je ontvangt binnenkort je bevestiging per e-mail.",
     "depositBalance": "Betaal het resterende bedrag van {{amount}} uiterlijk {{date}} via Mijn boekingen.",
-    "depositBalanceNoDate": "Betaal het resterende bedrag van {{amount}} vóór vertrek via Mijn boekingen."
+    "depositBalanceNoDate": "Betaal het resterende bedrag van {{amount}} vóór vertrek via Mijn boekingen.",
+    "received": "Betaling ontvangen. We controleren je boeking en mailen je bevestiging zodra ze bevestigd is.",
+    "depositReceived": "Voorschot ontvangen. We controleren je boeking en mailen je bevestiging zodra ze bevestigd is.",
+    "titleReceived": "Boeking ontvangen"
   },
   "ageType": {
     "infant": "Baby",

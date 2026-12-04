@@ -25,7 +25,7 @@ const euros = (n) => moneyFull(sellingEuros(Number(n) || 0) ?? 0);
  * reserved when the deposit was paid, so it is not confirmed with the suppliers again. Stripe appends `payment_intent` and
  * `redirect_status` to the URL; we added `bookingId` and `mode`. This page:
  *   1. records the payment on the backend (which re-verifies the PaymentIntent),
- *   2. reserves with suppliers + confirms the booking,
+ *   2. reserves with the suppliers (the booking stays Pending until SUNSKY confirms it),
  *   3. shows the result.
  * The Stripe webhook is the safety net if the customer never lands here.
  */
@@ -74,7 +74,7 @@ export default function CheckoutReturn() {
       }
 
       // 1) Record the payment — the backend re-verifies the PaymentIntent with Stripe.
-      let paid = null;
+      let paid;
       try {
         const res = await axiosInstance.post(`/website/online-bookings/${bookingId}/payment`, { paymentIntentId });
         paid = res?.data?.data || null;
@@ -110,8 +110,8 @@ export default function CheckoutReturn() {
         return;
       }
 
-      // 2) Reserve with suppliers + confirm. Payment already succeeded, so a confirm
-      //    failure must not look like a payment failure.
+      // 2) Reserve with the suppliers; SUNSKY confirms the booking afterwards (Addendum A).
+      //    Payment already succeeded, so a reservation failure must not look like a payment failure.
       let reservationPending = false;
       try {
         await axiosInstance.post(`/website/online-bookings/${bookingId}/confirm`, { mode });
@@ -169,8 +169,8 @@ export default function CheckoutReturn() {
             ? t('checkout:return.depositPendingFinalisation', 'Deposit received. Your booking is being finalised: you will receive your confirmation by email shortly.')
             : t('checkout:return.pendingFinalisation', 'Payment received. Your booking is being finalised — you will receive your confirmation by email shortly.'))
           : (purpose === 'deposit'
-            ? t('checkout:return.depositSuccess', 'Deposit received and your booking is confirmed.')
-            : t('checkout:return.success', 'Payment received and your booking is confirmed.'))) + depositLine,
+            ? t('checkout:return.depositReceived', 'Deposit received. We are checking your booking and will email your confirmation as soon as it is confirmed.')
+            : t('checkout:return.received', 'Payment received. We are checking your booking and will email your confirmation as soon as it is confirmed.'))) + depositLine,
         booking,
       });
     })().catch((err) => {
@@ -204,7 +204,7 @@ export default function CheckoutReturn() {
       <h1 style={{ fontSize: 'var(--fs-page-title)', fontWeight: 'var(--fw-page-title)', lineHeight: 1.15, margin: '0 0 10px' }}>
         {working ? t('checkout:return.finalising', 'Finalising your payment…')
           : ok && state.title ? state.title
-          : ok ? t('checkout:return.titleConfirmed', 'Booking confirmed')
+          : ok ? t('checkout:return.titleReceived', 'Booking received')
           : pending ? t('checkout:return.titleProcessing', 'Payment processing')
           : t('checkout:return.titleNotCompleted', 'Payment not completed')}
       </h1>

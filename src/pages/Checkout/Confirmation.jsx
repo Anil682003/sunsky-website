@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '../../context/ToastContext';
@@ -145,15 +145,6 @@ export default function Confirmation({
     : payMethod === 'ideal' ? `${t('checkout:payment.ideal', 'iDEAL')} — ${idealBank || t('checkout:confirmation.yourBank', 'your bank')}`
     : payMethod === 'bancontact' ? t('checkout:payment.bancontact', 'Bancontact') : t('checkout:payment.paypal', 'PayPal');
 
-  /* days until departure — defensive parse of the display date */
-  const daysToGo = useMemo(() => {
-    const raw = booking.flight?.outDate || '';
-    const d = new Date(raw.replace(/^[A-Za-z]+\s/, '').replace('.', ''));
-    if (Number.isNaN(d.getTime())) return null;
-    const diff = Math.ceil((d - new Date()) / 86400000);
-    return diff > 0 ? diff : null;
-  }, [booking]);
-
   const copyRef = async () => {
     try {
       await navigator.clipboard.writeText(bookingRef);
@@ -275,7 +266,9 @@ export default function Confirmation({
               <path className="ckc-check-tick" d="M30 50l13 13 24-27" />
             </svg>
           </div>
-          <h1 className="ckc-title hd">{reservationPending ? t('checkout:confirmation.paymentReceived', 'Payment received!') : t('checkout:confirmation.bookingConfirmed', 'Booking confirmed!')}</h1>
+          <h1 className="ckc-title hd">{/* Critical Corrections Addendum A: a paid online booking stays Pending until SUNSKY has
+              checked and confirmed it, so this page never says "confirmed". */}
+          {reservationPending ? t('checkout:confirmation.paymentReceived', 'Payment received!') : t('checkout:confirmation.bookingReceived', 'Booking received!')}</h1>
           {reservationPending ? (
             <p className="ckc-sub">
               {t('checkout:confirmation.pendingSubStart', { name: lead.firstName ? `, ${lead.firstName}` : '', defaultValue: 'Thanks{{name}} — your payment for' })}
@@ -284,10 +277,9 @@ export default function Confirmation({
             </p>
           ) : (
             <p className="ckc-sub">
-              {t('checkout:confirmation.readySubStart', { name: lead.firstName ? `, ${lead.firstName}` : '', defaultValue: 'Pack your bags{{name}} —' })}
+              {t('checkout:confirmation.receivedSubStart', { name: lead.firstName ? `, ${lead.firstName}` : '', defaultValue: 'Thanks{{name}}, we have your booking for' })}
               {' '}<b>{destination}</b>{' '}
-              {t('checkout:confirmation.readySubCalling', 'is calling')}
-              {daysToGo ? <> {t('checkout:confirmation.inOnly', 'in only')} <b>{t('checkout:confirmation.days', { count: daysToGo, defaultValue_one: '{{count}} day', defaultValue_other: '{{count}} days' })}</b></> : ''}! ☀️
+              {t('checkout:confirmation.receivedSubEnd', 'Our team is checking it now and will email your booking confirmation as soon as it is confirmed. Your booking reference is below.')}
             </p>
           )}
           <div className="ckc-ref-row">
@@ -297,7 +289,7 @@ export default function Confirmation({
               <span className="ckc-ref-copy">{copied ? <>{ICON.check} {t('checkout:confirmation.copied', 'Copied!')}</> : <>{ICON.copy} {t('checkout:confirmation.copy', 'Copy')}</>}</span>
             </button>
           </div>
-          <div className="ckc-mail-note">{ICON.mail} {t('checkout:confirmation.confirmationSentTo', 'Confirmation sent to')} <b>{customerEmail || t('checkout:confirmation.yourEmailAddress', 'your email address')}</b></div>
+          <div className="ckc-mail-note">{ICON.mail} {t('checkout:confirmation.receiptSentTo', 'Payment receipt sent to')} <b>{customerEmail || t('checkout:confirmation.yourEmailAddress', 'your email address')}</b></div>
         </div>
       </header>
 
