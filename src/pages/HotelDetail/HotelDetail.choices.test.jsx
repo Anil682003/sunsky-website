@@ -228,7 +228,7 @@ describe('a flight the traveller picked is never swapped for another', () => {
     await waitFor(() => expect(pageCard(container).querySelector('.flight-warning')).toBeNull());
     expect(pageCard(container).textContent).toContain('TK 1940');
     expect(await screen.findByRole('button', { name: /doorgaan naar afrekenen/i })).toBeEnabled();
-  });
+  }, 45000); // the longest walk in this file (pick, filter, reset): over 20 s while the whole suite runs
 
   it('lets the page\'s own default follow the filters', async () => {
     const user = userEvent.setup();
