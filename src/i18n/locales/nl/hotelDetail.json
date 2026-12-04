@@ -260,10 +260,13 @@
       "board": "Verzorging",
       "built": "Gebouwd",
       "category": "Categorie",
+      "checkIn": "Inchecken",
+      "checkOut": "Uitchecken",
       "floors": "Verdiepingen",
       "renovated": "Gerenoveerd",
       "rooms": "Kamers",
       "starValue": "{{count}}-sterren",
+      "timeFrom": "vanaf {{time}}",
       "title": "Hotel in het kort"
     },
     "location": {

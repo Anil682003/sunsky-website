@@ -25,6 +25,7 @@ import HotelInfoBox from '../../components/HotelInfoBox/HotelInfoBox';
 import SupplierRemarks from '../../components/SupplierRemarks/SupplierRemarks';
 import { useHotelInfo } from '../../hooks/useHotelInfo';
 import { chargesOfRate } from '../../utils/hotelInfo';
+import { checkTimeOf, checkTimeText } from '../../utils/checkTimes';
 import { remarksOfRate } from '../../utils/supplierRemarks';
 import HotelImg from '../../components/HotelImg/HotelImg';
 import HotelPhotoFallback from '../../components/HotelPhotoFallback/HotelPhotoFallback';
@@ -682,6 +683,8 @@ const GLANCE_SVG = {
   floors: <S sw={2}><rect x="3" y="3" width="18" height="18" rx="2" /><line x1="3" y1="9" x2="21" y2="9" /><line x1="3" y1="15" x2="21" y2="15" /></S>,
   reno:   <S sw={2}><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" /><path d="M18.5 2.5a2.12 2.12 0 013 3L12 15l-4 1 1-4 9.5-9.5z" /></S>,
   cal:    <S sw={2}><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></S>,
+
+  clock:  <S sw={2}><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></S>,
 };
 
 // Weather shapes, keyed by whatever weatherIcon() resolves a condition code to.
@@ -6261,6 +6264,8 @@ export default function HotelDetail() {
                     `hotel?.board || 'All inclusive'` printed "All Inclusive" on hotels
                     that sell nothing of the sort, on every cold visit to this page. */}
                 {(() => {
+                  const checkInText = checkTimeText(checkTimeOf(info?.checkTimes, 'checkIn'), t);
+                  const checkOutText = checkTimeText(checkTimeOf(info?.checkTimes, 'checkOut'), t);
                   const tiles = [
                     stars > 0 && { icon: 'star', label: t('info.glance.category', 'Category'), value: t('info.glance.starValue', { count: Math.min(stars, 5), defaultValue: `${Math.min(stars, 5)}-Star` }) },
                     glance.rooms && { icon: 'bed', label: t('info.glance.rooms', 'Rooms'), value: glance.rooms },
@@ -6268,6 +6273,10 @@ export default function HotelDetail() {
                     glance.floors && { icon: 'floors', label: t('info.glance.floors', 'Floors'), value: glance.floors },
                     glance.renovated && { icon: 'reno', label: t('info.glance.renovated', 'Renovated'), value: glance.renovated },
                     !glance.renovated && glance.built && { icon: 'cal', label: t('info.glance.built', 'Built'), value: glance.built },
+                    // Check-in / check-out as Hotelbeds states them (Remarks Filter V1.2 §9): only
+                    // when the hotel record carries a reliable time, never a default (utils/checkTimes).
+                    checkInText && { icon: 'clock', label: t('info.glance.checkIn', 'Check-in'), value: checkInText },
+                    checkOutText && { icon: 'clock', label: t('info.glance.checkOut', 'Check-out'), value: checkOutText },
                   ].filter(Boolean);
                   return tiles.length >= 2 && (
                     <section className="hi-card">

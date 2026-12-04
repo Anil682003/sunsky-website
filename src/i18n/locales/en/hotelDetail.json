@@ -260,10 +260,13 @@
       "board": "Board",
       "built": "Built",
       "category": "Category",
+      "checkIn": "Check-in",
+      "checkOut": "Check-out",
       "floors": "Floors",
       "renovated": "Renovated",
       "rooms": "Rooms",
       "starValue": "{{count}}-Star",
+      "timeFrom": "from {{time}}",
       "title": "Hotel at a glance"
     },
     "location": {
