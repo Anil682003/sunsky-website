@@ -385,6 +385,24 @@ describe('while a check is running', () => {
   });
 });
 
+// Client, phone, 4 Dec 2026: the picked day emptied into a lone spinner, and went green while
+// still checking. It keeps its price (a small spinner on the "from" line) and stays blue until
+// the answer is in.
+describe('the picked day while its check runs', () => {
+  it('keeps its price with a small spinner and is not green yet', async () => {
+    const user = userEvent.setup();
+    serve({ hotel: () => new Promise(() => {}) });
+    const { container } = renderPage();
+    await runCheck(user);
+
+    await screen.findByText(/live beschikbaarheid wordt gecontroleerd/i);
+    const day = container.querySelector('.fc-col.sel');
+    expect(day).not.toHaveClass('fc-ok');
+    expect(day.querySelector('.fc-spin-sm')).toBeTruthy();
+    expect(day.querySelector('.fc-amt')?.textContent).toMatch(/€\s?\d/);
+  });
+});
+
 describe('flights nobody could price', () => {
   it('reports a flight supplier outage as an outage, not as a route with no flights', async () => {
     const user = userEvent.setup();

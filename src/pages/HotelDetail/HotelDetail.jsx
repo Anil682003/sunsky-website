@@ -4969,7 +4969,10 @@ export default function HotelDetail() {
                       // 28 Nov 2026). Same rule as the "not available" card below, so the two can
                       // never disagree.
                       const tripLive = !packageNoFlight;
-                      const isLiveOk = sel && liveChecked && roomsAv?.state === AVAILABILITY.AVAILABLE && tripLive;
+                      // Not while a check is still running: a re-check (the flight leg, today's
+                      // rate) left the day green with a spinner in it, "confirmed" and "checking"
+                      // at once (client, phone, 4 Dec 2026). Green waits for the answer.
+                      const isLiveOk = sel && liveChecked && !isLoading && roomsAv?.state === AVAILABILITY.AVAILABLE && tripLive;
                       const frac = hasPrice && priceVaries ? (shownPP(p) - pMin) / (pMax - pMin) : 0.55;
                       // A flat week fills its (shorter) canvas: with no profile to draw, a bar
                       // stopping two-thirds up is just a gap, not a reading.
@@ -5039,6 +5042,21 @@ export default function HotelDetail() {
                               <span className="fc-barin" key={p.iso}>
                                 {isEmpty ? (
                                   <span className="fc-check">{t('prices.notAvailable', 'Not available')}</span>
+                                ) : isLoading && hasPrice ? (
+                                  /* Checking a day that has a price: the price stays, with a small
+                                     spinner where "from" sits. A day that emptied into a lone
+                                     spinner looked broken next to its priced neighbours, and the
+                                     bar at the bottom of the phone still quoted the figure
+                                     (client, 4 Dec 2026). */
+                                  <>
+                                    <span className="fc-check fc-checking fc-checking-row">
+                                      <span className="fc-spin fc-spin-sm" aria-hidden="true" />
+                                      <span className="fc-checking-w">{t('prices.checking', 'Checking…')}</span>
+                                    </span>
+                                    <span className="fc-amt">{pcCard(pp)}</span>
+                                    <span className="fc-pp">p.p.</span>
+                                    <span className="fc-nts">{cellDayLabel(p)}</span>
+                                  </>
                                 ) : isLoading ? (
                                   /* A spinner, with the word beside it only where the column is wide
                                      enough. On a phone the column is ~78px and "Bezig met
