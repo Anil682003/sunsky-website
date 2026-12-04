@@ -159,6 +159,7 @@ const BOARD_LABELS = {
   FB: 'Full Board',           PB: 'Full Board + Drinks',
   CE: 'Dinner Included',      CO: 'Lunch Included',
   AI: 'All Inclusive',        AS: 'All Inclusive Premium', TL: 'All Inclusive Soft',
+  AIL: 'All Inclusive Light', // SUNSKY board code (admin Board Mapping): W2M "TL" arrives as AIL
   UAI: 'Ultra All Inclusive', TI: 'All Inclusive+',       DO: 'Dinner & B&B',
 };   // the English above is the FALLBACK; results:board.<code> is what shows
 
