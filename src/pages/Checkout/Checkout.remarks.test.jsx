@@ -79,17 +79,18 @@ describe('the hotel remarks in the checkout', () => {
     expect(heads.map((h) => Number(h.split(' ')[0]))).toEqual(heads.map((_, i) => i + 1));
   });
 
-  it('Hotelbeds rate comments are shown on the payment step, above the binding conditions', async () => {
+  // Levent, 5 Dec 2026: the remarks and the hotel information box moved from above the binding
+  // conditions into "Belangrijke reisinformatie", the dialog the travel acceptance links to.
+  it('Hotelbeds rate comments are no longer printed on the payment step itself', async () => {
     const user = userEvent.setup();
     renderCheckout();
     await toReview(user);
     await user.click(screen.getByRole('button', { name: /doorgaan naar betaling/i }));
     await waitFor(() => expect(document.querySelector('.ck-terms')).toBeTruthy());
 
-    const box = document.querySelector('.ck-pay-remarks');
-    expect(box).toBeTruthy();
-    expect(box.textContent).toContain('Cancellations follow the conditions of the booked rate.');
-    expect(box.compareDocumentPosition(document.querySelector('.ck-terms')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.querySelector('.ck-pay-remarks')).toBeNull();
+    expect(document.querySelector('.ck-pay-hotel-info')).toBeNull();
+    expect(document.body.textContent).not.toContain('Cancellations follow the conditions of the booked rate.');
   });
 
   it('a W2M rate shows no remarks at all', async () => {

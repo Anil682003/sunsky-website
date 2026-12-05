@@ -518,6 +518,7 @@
     "roomsCount_other": "{{count}} kamers",
     "roomAndBoard": "Kamer & verzorging",
     "roomType": "Kamertype",
+    "roomN": "Kamer {{n}}",
     "occupancy": "Aantal kamers",
     "transferType": "Type transfer",
     "route": "Route",

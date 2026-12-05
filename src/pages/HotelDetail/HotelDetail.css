@@ -4124,3 +4124,13 @@
   .sd .tabs { background: #fff; }
   .sd .mbar { background: #fff; }
 }
+
+/* ── "Read more" dialog of the Information section (Levent, 5 Dec 2026) ──
+   Portalled like the flight details dialog, so unscoped and on its .fdm frame and palette. */
+.fdm.about-dlg { max-width:760px; }
+.about-dlg-body { overflow-y:auto; padding:0 28px 26px; display:flex; flex-direction:column; gap:18px; }
+.about-dlg-desc { font-size:var(--fs-body); line-height:1.85; color:var(--text-sec); white-space:pre-line; }
+.about-dlg-rate { display:flex; flex-direction:column; gap:14px; padding-top:18px; border-top:1px solid var(--border-light); }
+.about-dlg-rate-label { font-size:var(--fs-small); font-weight:700; color:var(--text); }
+@media (max-width:640px) { .about-dlg-body { padding:0 18px 20px; } }
+

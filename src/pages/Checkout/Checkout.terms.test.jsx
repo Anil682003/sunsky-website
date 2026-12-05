@@ -40,9 +40,9 @@ const BOOKING = {
 };
 
 const auth = createSlice({ name: 'auth', initialState: { isAuthenticated: false, user: null }, reducers: {} });
-const renderCheckout = () => render(
+const renderCheckout = (booking = BOOKING) => render(
   <Provider store={configureStore({ reducer: { auth: auth.reducer } })}>
-    <MemoryRouter initialEntries={[{ pathname: '/checkout', state: { booking: BOOKING } }]}>
+    <MemoryRouter initialEntries={[{ pathname: '/checkout', state: { booking } }]}>
       <Routes><Route path="/checkout" element={<Checkout />} /></Routes>
     </MemoryRouter>
   </Provider>
@@ -197,6 +197,17 @@ describe('Garantie en voorwaarden', () => {
     const info = await screen.findByRole('dialog', { name: 'Belangrijke reisinformatie' });
     expect(info).toHaveTextContent('SUNSKY op als verkoper van een afzonderlijke reisdienst');
     expect(info).toHaveTextContent(/paspoort/i);
+  });
+
+  // Levent, 5 Dec 2026: the rate's remarks are in this dialog, no longer above the acceptance.
+  it('shows the Hotelbeds rate comments inside "Belangrijke reisinformatie", not on the page', async () => {
+    const user = userEvent.setup();
+    renderCheckout({ ...BOOKING, remarks: { rateKey: 'RATE-1', text: 'Speedboat transfer is compulsory.' } });
+    await reachPayment(user);
+    expect(section().parentElement.textContent).not.toContain('Speedboat transfer is compulsory.');
+    await user.click(within(section()).getByRole('button', { name: 'belangrijke reisinformatie' }));
+    const info = await screen.findByRole('dialog', { name: 'Belangrijke reisinformatie' });
+    expect(info).toHaveTextContent('Speedboat transfer is compulsory.');
   });
 
   it('blocks the booking when the conditions cannot be loaded, and offers to try again', async () => {

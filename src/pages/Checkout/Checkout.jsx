@@ -3028,7 +3028,9 @@ function CheckoutContent({ stripe, elements }) {
                       <div className="ck-rv-rows">
                       <div className="ck-rv-row">
                         <span className="ck-rv-k">{t('checkout:review.roomType', 'Room type')}</span>
-                        <span className="ck-rv-v">{<span className="ck-caps">{booking.room}</span>}</span>
+                        <span className="ck-rv-v">{booking.roomNames?.length > 1
+                          ? booking.roomNames.map((n, i) => <span className="ck-caps ck-room-line" key={i}>{t('checkout:review.roomN', { n: i + 1, defaultValue: `Room ${i + 1}` })}: {n}</span>)
+                          : <span className="ck-caps">{booking.room}</span>}</span>
                       </div>
                       <div className="ck-rv-row">
                         <span className="ck-rv-k">{t('checkout:review.occupancy', 'Occupancy')}</span>
@@ -3149,6 +3151,13 @@ function CheckoutContent({ stripe, elements }) {
         <section>
           <h3 className="hd">{t('checkout:terms.supplierTitle', 'Voorwaarden en opmerkingen van de accommodatie')}</h3>
           <SupplierRemarks text={hotelRemarks} />
+        </section>
+      )}
+      {/* "Belangrijke informatie van het hotel" (local charges, transfer notice, deposit, age):
+          here since 5 Dec 2026 (Levent), no longer above the acceptance ticks. */}
+      {!isFlight && !isTransfer && hotelInfo?.live && (
+        <section className="ck-terms-hotel-info">
+          <HotelInfoBox info={hotelInfo} localCharges={hotelCharges} partyHasChildren={(Number(srch.children) || 0) > 0} />
         </section>
       )}
       {!isFlight && !isTransfer && quote.localCost && (
@@ -4537,12 +4546,9 @@ function CheckoutContent({ stripe, elements }) {
                     {t('checkout:payment.billingAddressSame', 'Billing address is the same as my customer details')}
                   </Check>
 
-                  {/* The hotel's remarks once more, right above the ticks that make the booking
-                      binding ("I have read the information relating to this holiday"), so they
-                      are in reach before the final step (Levent, 20 Nov 2026). The text verified
-                      for this rate; no new supplier call. */}
-                  {!isFlight && !isTransfer && <HotelInfoBox info={hotelInfo} localCharges={hotelCharges} partyHasChildren={(Number(srch.children) || 0) > 0} className="ck-pay-hotel-info" />}
-                  <SupplierRemarks text={hotelRemarks} className="ck-pay-remarks" />
+                  {/* The hotel's information box and remarks are in "Belangrijke reisinformatie"
+                      (Levent, 5 Dec 2026), the dialog the travel acceptance below links to, no
+                      longer on the page above it. */}
 
                   {/* ── Garantie en voorwaarden (checkout T&C spec V1.3) ──
                       Travel information and the documents behind it, ONE mandatory travel
@@ -4685,7 +4691,9 @@ function CheckoutContent({ stripe, elements }) {
                   <>
                     <div className="ck-sum-sec">{ICON.bed} {t('checkout:summary.roomAndBoard', 'Room & board')}</div>
                     <div className="ck-sum-room">
-                      <span className="ck-caps">{booking.room}</span>
+                      {booking.roomNames?.length > 1
+                        ? booking.roomNames.map((n, i) => <span className="ck-caps ck-room-line" key={i}>{t('checkout:review.roomN', { n: i + 1, defaultValue: `Room ${i + 1}` })}: {n}</span>)
+                        : <span className="ck-caps">{booking.room}</span>}
                       <small><span className="ck-caps">{booking.meal}</span> · {t('checkout:confirmation.includedInPrice', 'included in price')}</small>
                     </div>
                   </>

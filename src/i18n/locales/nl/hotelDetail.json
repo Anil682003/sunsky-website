@@ -247,6 +247,7 @@
   },
   "info": {
     "about": "Over {{hotelName}}",
+    "forSelectedRoom": "Voor je gekozen kamer: {{room}}",
     "contact": {
       "booking": "Boekingen",
       "copyNumber": "{{label}}nummer kopiëren",
@@ -335,7 +336,7 @@
       "wellness": "Wellness & Spa",
       "sports": "Sport & Fitness",
       "entertainment": "Entertainment",
-      "transport": "Vervoer & Parkeren",
+      "transport": "Vervoer",
       "shops": "Winkels & Diensten",
       "internet": "Internet",
       "accessibility": "Toegankelijkheid",
@@ -585,6 +586,7 @@
     "roomTypeCount_other": "{{count}} kamertypes",
     "showAllMealPlans": "Toon alle verzorgingsopties",
     "showFewerRooms": "Minder kamers tonen",
+    "showNextRooms": "Toon {{n}} kamers meer · nog {{count}}",
     "showMoreRooms_one": "Meer kamers tonen · {{count}} meer",
     "showMoreRooms_other": "Meer kamers tonen · {{count}} meer",
     "vsCheapest": "t.o.v. goedkoopste",

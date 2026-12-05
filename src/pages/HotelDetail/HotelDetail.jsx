@@ -24,7 +24,7 @@ import LocalCosts from '../../components/LocalCosts/LocalCosts';
 import HotelInfoBox from '../../components/HotelInfoBox/HotelInfoBox';
 import SupplierRemarks from '../../components/SupplierRemarks/SupplierRemarks';
 import { useHotelInfo } from '../../hooks/useHotelInfo';
-import { chargesOfRate } from '../../utils/hotelInfo';
+import { chargesOfRate, hotelInfoSections } from '../../utils/hotelInfo';
 import { checkTimeOf, checkTimeText } from '../../utils/checkTimes';
 import { remarksOfRate } from '../../utils/supplierRemarks';
 import HotelImg from '../../components/HotelImg/HotelImg';
@@ -73,6 +73,7 @@ import { useToast } from '../../context/ToastContext';
 import { fetchUnpricedHotels } from '../../api/unpricedHotels';
 import { splitFareTypes } from '../../utils/fareTypes';
 import { roomDelta } from './roomDelta';
+import { roomNamesOf } from '../../utils/roomLabel';
 import { readRestore, makeRestore, saveRestore, consumeRestore } from './selectionRestore';
 import {
   packageFromParams, packageApplies, flightQuestion, confirmBody, mergePackageFlight, PACKAGE_FLIGHT,
@@ -1249,6 +1250,44 @@ function BaggageTable({ dir, legs, baggage }) {
 }
 
 /**
+ * "Read more" on the Information section (Levent, 5 Dec 2026): the full description and, once a
+ * rate is checked, the hotel's important information and the rate's remarks, which used to sit
+ * between the price details and the total. Portalled to <body> like the flight details dialog,
+ * for the same reason (a transformed ancestor would trap position:fixed).
+ */
+export function HotelAboutModal({ title, description, rateLabel = '', children = null, onClose }) {
+  const { t } = useTranslation('hotelDetail');
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => { document.body.style.overflow = prev; document.removeEventListener('keydown', onKey); };
+  }, [onClose]);
+  return createPortal((
+    <div className="modal-overlay show fdm-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="fdm about-dlg" role="dialog" aria-modal="true" aria-labelledby="about-dlg-title">
+        <div className="fdm-head">
+          <div className="fdm-title" id="about-dlg-title">{title}</div>
+          <button className="modal-close" onClick={onClose} aria-label={t('actions.close', 'Close')}>
+            <S sw={2.5}><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></S>
+          </button>
+        </div>
+        <div className="about-dlg-body">
+          {description && <div className="about-dlg-desc">{description}</div>}
+          {children && (
+            <div className="about-dlg-rate">
+              {rateLabel && <div className="about-dlg-rate-label">{t('info.forSelectedRoom', { room: rateLabel, defaultValue: 'For your selected room: {{room}}' })}</div>}
+              {children}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  ), document.body);
+}
+
+/**
  * The dialog itself. `flight` carries the legs and the fare's single baggage allowance.
  *
  * Exported for its own test: reaching it through the page means standing up the whole live
@@ -2086,7 +2125,7 @@ export default function HotelDetail() {
     return () => obs.disconnect();
   }, [infoNear]);
   const [saved, setSaved] = useState(false);
-  const [expanded, setExpanded] = useState({});
+  const [aboutOpen, setAboutOpen] = useState(false);   // the Information section's "Read more" dialog
   const isAuth = useSelector((s) => s.auth?.isAuthenticated);
   const { showToast } = useToast();
 
@@ -2389,7 +2428,6 @@ export default function HotelDetail() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const toggleExpand = (id) => setExpanded((p) => ({ ...p, [id]: !p[id] }));
 
   // ── Flight + Hotel: the strip is the package matrix (usePackageMatrix) ──
   // Departure dates with a complete package of this hotel, each priced flight + hotel from the
@@ -3314,10 +3352,13 @@ export default function HotelDetail() {
   // already cheapest-first, so this is the first board of the first group.
   const cheapestIndex = roomGroups[0]?.cheapest?.index ?? null;
 
-  // Big resorts return 15+ room types; show a readable set and let the traveller open the rest.
-  const [showAllRooms, setShowAllRooms] = useState(false);
-  const ROOMS_COLLAPSED = 6;
-  const visibleGroups = showAllRooms ? listGroups : listGroups.slice(0, ROOMS_COLLAPSED);
+  // Big resorts return 15+ room types (57 for a 2-room party at Royal Holiday Palace); show six
+  // and let the traveller open six more at a time, never the whole list in one go (Levent, 5 Dec
+  // 2026: one click opened 51 rooms).
+  const ROOMS_STEP = 6;
+  const [roomsShown, setRoomsShown] = useState(ROOMS_STEP);
+  const visibleGroups = listGroups.slice(0, roomsShown);
+  const roomsLeft = Math.max(0, listGroups.length - roomsShown);
 
   // ── Flight modal: real filtering and sorting over the LIVE result set ──────────────
   // Every flight keeps `idx`, its position in `liveFlights.flights`, because that is what
@@ -3721,6 +3762,16 @@ export default function HotelDetail() {
   // page refuses to book (a failed or unpriced flight check, or a flight still to be chosen).
   // Recomputing the rounding here would just be a second chance to disagree with it.
   const ovBase = liveTotal;
+  // The checked rate's information for the "Read more" dialog: the hotel box (local charges,
+  // transfer notice, deposit, age) and the Hotelbeds rate comments (certification 3.9; Levent
+  // 28 Nov 2026, in English as received; other suppliers' remarks stay internal).
+  const aboutRateInfo = ovBase != null && !!liveRoom && !liveBusy;
+  const aboutRemarks = aboutRateInfo && String(liveRoom.supplier || 'hotelbeds').toLowerCase() === 'hotelbeds' ? liveRemarks : null;
+  const aboutHasBox = aboutRateInfo && !!hotelInfo?.live && hotelInfoSections({
+    localCharges: liveCharges, deposit: hotelInfo?.deposit, notice: hotelInfo?.notice,
+    adultsOnly: !!hotelInfo?.adultsOnly, partyHasChildren,
+  }).length > 0;
+  const aboutHasRateInfo = aboutHasBox || !!String(aboutRemarks || '').trim();
   // PROMOTIONS & DISCOUNTS (spec v1.2 §5): an automatic promotion this stay qualifies for, as the
   // ONE central calculation answers it (utils/promotions). Only once there is a reliable live
   // price, and only automatic ones: a promo code is typed at checkout. The trip price stays as
@@ -4119,6 +4170,9 @@ export default function HotelDetail() {
         // the entity intact and React — correctly — prints it literally. Decode on the way in,
         // so every consumer downstream (card, grouping, checkout hand-off) gets real characters.
         name: decodeEntities(r.roomName) || 'Room',
+        // A multi-room offer: one name per room, listed room by room in the trip summary and at
+        // the checkout (Levent, 5 Dec 2026). The room card keeps the offer's own name.
+        roomNames: roomNamesOf((r.roomNames || []).map(decodeEntities)),
         board: decodeEntities(r.boardName) || r.boardCode || '',
         price: r.sellingRate ?? r.net ?? r.price ?? null, currency: r.currency || 'EUR', supplier: r.supplier,
         // Prefer the supplier's explicit refundable flag (W2M sets it); else derive from policies.
@@ -4414,6 +4468,8 @@ export default function HotelDetail() {
           trip,
           flight: dispFlight,
           room: roomName,
+          // One name per room for a multi-room offer, listed line by line at the checkout.
+          roomNames: useLive ? (liveRoom.roomNames || null) : null,
           roomExtra: 0,
           // The board the supplier actually quoted, never a demo meal plan at a made-up price.
           meal: useLive ? (liveRoom.board || 'Room only') : '',
@@ -5872,12 +5928,12 @@ export default function HotelDetail() {
                         );
                       })}
 
-                      {listGroups.length > ROOMS_COLLAPSED && (
-                        <button type="button" className="room-more" onClick={() => setShowAllRooms((s) => !s)}>
+                      {listGroups.length > ROOMS_STEP && (
+                        <button type="button" className="room-more" onClick={() => setRoomsShown((n) => (n < listGroups.length ? n + ROOMS_STEP : ROOMS_STEP))}>
                           {ICON.bed}
-                          {showAllRooms
-                            ? t('rooms.showFewerRooms', 'Show fewer rooms')
-                            : t('rooms.showMoreRooms', { count: listGroups.length - ROOMS_COLLAPSED, defaultValue: `Show more rooms · ${listGroups.length - ROOMS_COLLAPSED} more` })}
+                          {roomsLeft
+                            ? t('rooms.showNextRooms', { n: Math.min(ROOMS_STEP, roomsLeft), count: roomsLeft, defaultValue: `Show ${Math.min(ROOMS_STEP, roomsLeft)} more rooms · ${roomsLeft} left` })
+                            : t('rooms.showFewerRooms', 'Show fewer rooms')}
                         </button>
                       )}
                     </div>
@@ -5984,7 +6040,8 @@ export default function HotelDetail() {
                           {liveRoom ? Array.from({ length: Math.max(1, availRooms) }, (_, i) => (
                             <span className="overview-trip-room" key={i}>
                               <b>{t('overview.roomN', { n: i + 1, defaultValue: `Room ${i + 1}` })}</b>
-                              <em>{liveRoom.name}</em>
+                              {/* Each room its own name, not the offer's label once per room. */}
+                              <em>{liveRoom.roomNames?.[i] || liveRoom.name}</em>
                               {liveBoard && <em>{liveBoard}</em>}
                             </span>
                           )) : (
@@ -6084,13 +6141,12 @@ export default function HotelDetail() {
                       it there is no rate for them to belong to. */}
                   {/* "Belangrijke informatie van het hotel": the agreed specific information only. The
                       supplier's original remarks are internal (Levent, 27 Nov 2026). */}
-                  {ovBase != null && liveRoom && !liveBusy && (
+                  {/* Since 5 Dec 2026 (Levent) the box and the rate's remarks are in the "Read
+                      more" dialog of the Information section, not above the total. Kept here only
+                      for an Adults Only hotel with a child in the party: that one blocks the
+                      booking, and the reason must be where the traveller is. */}
+                  {aboutRateInfo && adultsOnlyBlocked && (
                     <HotelInfoBox info={hotelInfo} localCharges={liveCharges} partyHasChildren={partyHasChildren} className="overview-hotel-info" />
-                  )}
-                  {/* Hotelbeds rate comments of the checked rate (certification 3.9; Levent 28 Nov
-                      2026), in English as received; other suppliers' remarks stay internal. */}
-                  {ovBase != null && liveRoom && !liveBusy && String(liveRoom.supplier || 'hotelbeds').toLowerCase() === 'hotelbeds' && (
-                    <SupplierRemarks text={liveRemarks} className="overview-remarks" />
                   )}
                   <div className="overview-total">
                     <span className="overview-total-label">
@@ -6228,19 +6284,22 @@ export default function HotelDetail() {
                     stunning boutique hotel nestled on the pristine shores of…", which for
                     the 3% of records with no description was fiction with a hotel's name
                     on it. Nothing to say → the block does not render. */}
-                {(description || hasPhotos) && (
+                {(description || hasPhotos || aboutHasRateInfo) && (
                   <section className="hi-card hi-about">
-                    {description && (
+                    {(description || aboutHasRateInfo) && (
                       <div className="hi-about-copy">
                         <div className="hi-card-head">
                           <div className="hi-card-icon">{ICON.info}</div>
                           <h3 className="hi-card-title">{t('info.about', { hotelName, defaultValue: `About ${hotelName}` })}</h3>
                         </div>
-                        <div className={`hi-desc${expanded.d1 ? ' exp' : ''}`}>{description}</div>
-                        {description.length > 260 && (
-                          <button className="hi-link" onClick={() => toggleExpand('d1')}>
-                            {expanded.d1 ? t('actions.showLess', 'Show less') : t('actions.readMore', 'Read more')}
-                            <S size={14} sw={2.5}><path d={expanded.d1 ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'} /></S>
+                        {description && <div className="hi-desc">{description}</div>}
+                        {/* "Read more" opens the full description with the checked rate's
+                            information (Levent, 5 Dec 2026), so it is offered whenever there is
+                            more to read than the six lines shown. */}
+                        {(description.length > 260 || aboutHasRateInfo) && (
+                          <button type="button" className="hi-link" onClick={() => setAboutOpen(true)} aria-haspopup="dialog">
+                            {t('actions.readMore', 'Read more')}
+                            <S size={14} sw={2.5}><path d="M9 6l6 6-6 6" /></S>
                           </button>
                         )}
                       </div>
@@ -6974,6 +7033,22 @@ export default function HotelDetail() {
             ))}
           </div>
         </div>
+      )}
+
+      {aboutOpen && (
+        <HotelAboutModal
+          title={t('info.about', { hotelName, defaultValue: `About ${hotelName}` })}
+          description={description}
+          rateLabel={aboutHasRateInfo ? [liveRoom?.name, liveRoom?.board || liveBoard].filter(Boolean).join(' · ') : ''}
+          onClose={() => setAboutOpen(false)}
+        >
+          {aboutHasRateInfo ? (
+            <>
+              {aboutHasBox && <HotelInfoBox info={hotelInfo} localCharges={liveCharges} partyHasChildren={partyHasChildren} className="about-dlg-info" />}
+              {aboutRemarks && <SupplierRemarks text={aboutRemarks} className="about-dlg-remarks" />}
+            </>
+          ) : null}
+        </HotelAboutModal>
       )}
 
       {/* Flight modal — every control here acts on the live result set. The groups are built

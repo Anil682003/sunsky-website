@@ -247,6 +247,7 @@
   },
   "info": {
     "about": "About {{hotelName}}",
+    "forSelectedRoom": "For your selected room: {{room}}",
     "contact": {
       "booking": "Booking",
       "copyNumber": "Copy {{label}} number",
@@ -335,7 +336,7 @@
       "wellness": "Wellness & Spa",
       "sports": "Sports & Fitness",
       "entertainment": "Entertainment",
-      "transport": "Transport & Parking",
+      "transport": "Transport",
       "shops": "Shops & Services",
       "internet": "Internet",
       "accessibility": "Accessibility",
@@ -585,6 +586,7 @@
     "roomTypeCount_other": "{{count}} room types",
     "showAllMealPlans": "Show all meal plans",
     "showFewerRooms": "Show fewer rooms",
+    "showNextRooms": "Show {{n}} more rooms · {{count}} left",
     "showMoreRooms_one": "Show more rooms · {{count}} more",
     "showMoreRooms_other": "Show more rooms · {{count}} more",
     "vsCheapest": "vs cheapest",

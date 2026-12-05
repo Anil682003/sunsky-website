@@ -518,6 +518,7 @@
     "roomsCount_other": "{{count}} rooms",
     "roomAndBoard": "Room & board",
     "roomType": "Room type",
+    "roomN": "Room {{n}}",
     "occupancy": "Rooms",
     "transferType": "Transfer type",
     "route": "Route",

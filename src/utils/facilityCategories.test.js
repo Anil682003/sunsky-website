@@ -293,3 +293,21 @@ describe('Dutch facility names', () => {
     expect(out.map((n) => n.key)).toEqual(['beach', 'airport']);
   });
 });
+
+// Levent, 5 Dec 2026: parking is shown in Hotel Services; getting there stays in Transport.
+describe('parking under Hotel Services', () => {
+  it('car park, garage and valet parking are Hotel Services; the shuttle is Transport', () => {
+    const { categories } = categoriseFacilities([
+      f('Facilities', '24-hour reception'),
+      f('Facilities', 'Car park', { isPaid: true }),
+      f('Facilities', 'Garage'),
+      f('Facilities', 'Valet parking'),
+      f('Facilities', 'Airport Shuttle'),
+    ]);
+    const byKey = Object.fromEntries(categories.map((c) => [c.key, c]));
+    expect(byKey.services.items.map((i) => i.name)).toEqual(['24-hour reception', 'Car park', 'Garage', 'Valet parking']);
+    expect(byKey.services.items.find((i) => i.name === 'Car park').isPaid).toBe(true);
+    expect(byKey.transport.title).toBe('Transport');
+    expect(byKey.transport.items.map((i) => i.name)).toEqual(['Airport Shuttle']);
+  });
+});

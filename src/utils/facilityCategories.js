@@ -92,11 +92,14 @@ const CATEGORIES = [
     key: 'entertainment', title: 'Entertainment', icon: 'entertainment',
     match: (g) => g === 'Entertainment',
   },
+  // Parking (car park, garage, valet) is not claimed here: it belongs in Hotel Services, the
+  // first card a traveller reads (Levent, 5 Dec 2026). Getting there stays in Transport.
   {
-    key: 'transport', title: 'Transport & Parking', icon: 'parking',
+    key: 'transport', title: 'Transport', icon: 'parking',
     match: (g, n) =>
       g === 'Facilities' &&
-      /car park|garage|parking|valet|shuttle|transfer service|car hire|bicycle|bike|ski (storage|to door)|electric vehicle/i.test(n),
+      !/car park|garage|parking|valet/i.test(n) &&
+      /shuttle|transfer service|car hire|bicycle|bike|ski (storage|to door)|electric vehicle/i.test(n),
   },
   {
     key: 'shops', title: 'Shops & Services', icon: 'shop',

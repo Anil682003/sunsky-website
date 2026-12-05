@@ -1324,3 +1324,6 @@ img.ck-air-mark { background:#fff; border:1px solid var(--border-light); padding
   .ck-step.act { flex-shrink:0; }
   .ck-step-line { min-width:14px; }
 }
+
+/* A multi-room booking: one line per room (Levent, 5 Dec 2026). */
+.ck-room-line { display:block; }
