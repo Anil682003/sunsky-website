@@ -121,12 +121,22 @@
   box-shadow: 0 18px 44px rgba(15, 40, 100, 0.16);
   display: flex; flex-direction: column; gap: 12px;
 }
+/* Every panel has a FIXED size of its own (Levent, 5 Dec 2026): it no longer takes the width of
+   the field it opens under, and it does not grow or shrink while its content changes (another
+   month, a duration picked, a room or a child added, the airports loading). Content that does
+   not fit scrolls inside the panel. Never wider than the screen. */
+.barPop_scope, .barPop_date, .barPop_duration, .barPop_travellers, .barPop_transport, .barPop_origins {
+  max-width: calc(100vw - 32px); max-height: none;
+}
 /* The destination picker's own lists float out of their fields, so this panel must not clip. */
-.barPop_scope { width: max(100%, 420px); overflow: visible; max-height: none; }
-.barPop_date { width: auto; padding: 6px; }
-.barPop_duration { width: max(100%, 380px); }
-.barPop_travellers { width: max(100%, 360px); }
-.barPop_origins { width: max(100%, 380px); right: 0; left: auto; }
+.barPop_scope { width: 420px; overflow: visible; }
+.barPop_date { width: 400px; height: 452px; padding: 16px 8px; }
+.barPop_duration { width: 400px; height: 420px; }
+.barPop_travellers { width: 400px; height: 460px; }
+.barPop_transport { width: 340px; }
+.barPop_origins { width: 400px; height: 420px; right: 0; left: auto; }
+/* The travellers' "apply" stays in sight while the rooms scroll under it. */
+.barPop_travellers .applyBtn { position: sticky; bottom: 0; flex-shrink: 0; box-shadow: 0 -10px 14px var(--white); }
 /* Behind the panel, catching the click that closes it. */
 .barScrim {
   position: fixed; inset: 0; z-index: 55;
@@ -154,6 +164,8 @@
   .barField { flex: 1 1 calc(33.333% - 7px); }
   .barFieldWide { flex: 1 1 calc(33.333% - 7px); }
   .barSearch { flex: 1 1 100%; height: 52px; }
+  /* Third column: the panel opens towards the left, so it stays on the screen. */
+  .barField[data-bar='duration'] .barPop { right: 0; left: auto; }
 }
 /* Phones: two columns, the destination and the button full width; panels become a sheet. */
 @media (max-width: 640px) {
@@ -167,11 +179,15 @@
   .barValue { font-size: var(--fs-small); }
   .barChev { display: none; }
   .barSearch { height: 50px; }
-  .barPop, .barPop_scope, .barPop_date, .barPop_duration, .barPop_travellers, .barPop_origins {
+  .barPop, .barPop_scope, .barPop_date, .barPop_duration, .barPop_travellers, .barPop_transport, .barPop_origins {
     position: fixed; z-index: 1100;
     left: 12px; right: 12px; top: auto; bottom: 12px;
-    width: auto; max-height: 78vh;
+    width: auto; max-width: none; max-height: 78vh;
   }
+  /* Phones: the same fixed sizes, as a sheet (Levent, 5 Dec 2026). */
+  .barPop_date { height: auto; }
+  .barPop_duration, .barPop_travellers, .barPop_origins { height: min(78vh, 520px); }
+  .barField[data-bar='duration'] .barPop { left: 12px; right: 12px; }
   .barScrim { z-index: 1050; background: rgba(26, 39, 68, 0.38); }
   /* Docked at the top instead, so the picker's lists drop down into the screen. */
   .barPop_scope { top: 12px; bottom: auto; max-height: none; overflow: visible; }
@@ -314,6 +330,17 @@
   align-self: flex-start;
   padding: 2px 4px 8px 2px;
 }
+/* The filters one size smaller than the rest of the page (Levent, 5 Dec 2026): each type size
+   steps down once inside the filter column and the phone's filter drawer. 12px stays the
+   smallest size. The drawer keeps 16px in its input fields, so a phone does not zoom in on them. */
+.sidebar, .drawerBody {
+  --fs-card-title: 1rem;
+  --fs-body: 0.875rem;
+  --fs-control: 0.875rem;
+  --fs-key: 0.875rem;
+  --fs-small: 0.8125rem;
+}
+.drawerBody input, .drawerBody select { font-size: 1rem; }
 .filterCard {
   background: var(--white); border-radius: var(--r-card);
   border: 1px solid var(--line);

@@ -68,7 +68,9 @@
   color:var(--text-light);
   padding-bottom:6px;
 }
-.grid { gap:2px; }
+/* Always the room of six weeks, so the calendar keeps its size from month to month (Levent,
+   5 Dec 2026): a month that fits in five weeks no longer makes everything under it jump. */
+.grid { gap:4px 2px; grid-auto-rows:38px; min-height:calc(6 * 38px + 5 * 4px); align-content:start; }
 .blank { height:38px; }
 
 .day {
@@ -207,6 +209,7 @@
   .month + .month { display:none; }
   .month { padding:0; }
   .day, .blank { height:42px; }
+  .grid { grid-auto-rows:42px; min-height:calc(6 * 42px + 5 * 4px); }
   .foot { justify-content:center; }
   .flexRow { justify-content:center; }
   .calDone { width:100%; }
