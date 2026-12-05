@@ -68,8 +68,8 @@
 .barFieldWide { flex: 1.4 1 auto; }
 .barBtn {
   width: 100%; height: 100%; min-height: 60px; box-sizing: border-box;
-  display: flex; align-items: center; gap: 10px;
-  padding: 8px 12px 8px 14px;
+  display: flex; align-items: center; gap: 12px;
+  padding: 8px 14px;
   border: 1px solid #E6ECF5; border-radius: 16px;
   background: var(--white);
   font-family: inherit; text-align: left; color: var(--text);
@@ -81,15 +81,17 @@
 .barFieldOn .barBtn { border-color: var(--blue-deep); background: var(--blue-bg); }
 .barBtn:disabled { cursor: not-allowed; opacity: 0.55; }
 .barIcon { flex-shrink: 0; display: flex; color: var(--blue-deep); }
-.barText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+/* Label and value one size smaller than before (Levent, 5 Dec 2026): 12 and 14 at every
+   desktop width, where wide screens had 14 and 16. */
+.barText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .barLabel {
-  font-size: var(--fs-small); font-weight: 500; line-height: 1.2;
+  font-size: var(--fs-micro); font-weight: 500; line-height: 1.2;
   color: var(--text);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .barValue {
   font-family: 'Sora', sans-serif;
-  font-size: var(--fs-body); font-weight: 700; line-height: 1.25;
+  font-size: var(--fs-small); font-weight: 700; line-height: 1.25;
   color: var(--text);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
