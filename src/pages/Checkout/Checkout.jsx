@@ -2914,7 +2914,11 @@ function CheckoutContent({ stripe, elements }) {
   // (payment step, important travel information), never in the cart ("Controleer je boeking").
   // Other suppliers' remarks stay internal.
   const hotelIsHotelbeds = String(booking.api?.hotel?.supplier || 'hotelbeds').toLowerCase() === 'hotelbeds';
-  const hotelRemarks = (!isFlight && !isTransfer && hotelIsHotelbeds) ? (quote.remarks?.text || null) : null;
+  // The selected rate's comments as the supplier sent them, for EVERY supplier: "Belangrijke
+  // reisinformatie" shows the same as the hotel page's "Read more" (Levent, 5 Dec 2026).
+  const hotelRemarks = (!isFlight && !isTransfer) ? (quote.remarks?.text || null) : null;
+  const hotelBoxShown = !isFlight && !isTransfer && !!hotelInfo?.live;
+  const selectedRoomLabel = [booking.roomNames?.length > 1 ? booking.roomNames.join(' · ') : booking.room, booking.meal].filter(Boolean).join(' · ');
   // "Check your booking" numbers the sections it SHOWS, in order: an optional section that is
   // absent leaves no gap ("6 Travellers" after insurance when no bag was bought). The list
   // below carries the same conditions as the sections themselves, in the order they are drawn.
@@ -3135,6 +3139,16 @@ function CheckoutContent({ stripe, elements }) {
      when full supplier remarks are not shown elsewhere. */
   const importantInfo = (
     <div className="ck-terms-important">
+      {/* The same as the hotel page's "Read more" (Levent, 5 Dec 2026): the selected room, the
+          hotel information box (local charges, transfer notice, deposit, age), then the rate
+          comments exactly as the supplier sent them. */}
+      {(hotelBoxShown || hotelRemarks) && (
+        <section className="ck-terms-hotel-info">
+          {selectedRoomLabel && <div className="ck-terms-room-label">{t('checkout:terms.forSelectedRoom', { room: selectedRoomLabel, defaultValue: 'Voor je gekozen kamer: {{room}}' })}</div>}
+          {hotelBoxShown && <HotelInfoBox info={hotelInfo} localCharges={hotelCharges} partyHasChildren={(Number(srch.children) || 0) > 0} />}
+          {hotelRemarks && <SupplierRemarks text={hotelRemarks} />}
+        </section>
+      )}
       {terms?.legalRoleLabel && (
         <section>
           <h3 className="hd">{t('checkout:terms.roleTitle', 'De rol van SUNSKY')}</h3>
@@ -3145,19 +3159,6 @@ function CheckoutContent({ stripe, elements }) {
         <section>
           <h3 className="hd">{t('checkout:nonRefundable.title', 'Non-refundable accommodation')}</h3>
           <p>{NR_CONSENT.notice()}</p>
-        </section>
-      )}
-      {hotelRemarks && (
-        <section>
-          <h3 className="hd">{t('checkout:terms.supplierTitle', 'Voorwaarden en opmerkingen van de accommodatie')}</h3>
-          <SupplierRemarks text={hotelRemarks} />
-        </section>
-      )}
-      {/* "Belangrijke informatie van het hotel" (local charges, transfer notice, deposit, age):
-          here since 5 Dec 2026 (Levent), no longer above the acceptance ticks. */}
-      {!isFlight && !isTransfer && hotelInfo?.live && (
-        <section className="ck-terms-hotel-info">
-          <HotelInfoBox info={hotelInfo} localCharges={hotelCharges} partyHasChildren={(Number(srch.children) || 0) > 0} />
         </section>
       )}
       {!isFlight && !isTransfer && quote.localCost && (

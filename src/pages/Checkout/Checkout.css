@@ -1325,5 +1325,8 @@ img.ck-air-mark { background:#fff; border:1px solid var(--border-light); padding
   .ck-step-line { min-width:14px; }
 }
 
+/* "Belangrijke reisinformatie": the hotel part as on the hotel page's "Read more". */
+.ck-terms-hotel-info { display:flex; flex-direction:column; gap:14px; }
+.ck-terms-room-label { font-size:var(--fs-small); font-weight:700; color:var(--text); }
 /* A multi-room booking: one line per room (Levent, 5 Dec 2026). */
 .ck-room-line { display:block; }

@@ -769,6 +769,7 @@
     "insuranceDocsPending": "De documenten van de verzekeraar volgen",
     "descriptionTitle": "Beschrijving van je reis",
     "importantTitle": "Belangrijke reisinformatie",
+    "forSelectedRoom": "Voor je gekozen kamer: {{room}}",
     "roleTitle": "De rol van SUNSKY",
     "roleText": "Voor deze boeking treedt SUNSKY op als {{role}}.",
     "supplierTitle": "Voorwaarden en opmerkingen van de accommodatie",

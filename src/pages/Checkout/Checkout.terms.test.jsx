@@ -210,6 +210,19 @@ describe('Garantie en voorwaarden', () => {
     expect(info).toHaveTextContent('Speedboat transfer is compulsory.');
   });
 
+  // Levent, 5 Dec 2026: the same as the hotel page's "Read more", for every supplier.
+  it('shows a World2Meet rate comment too, under the selected room', async () => {
+    const user = userEvent.setup();
+    const w2m = { ...BOOKING, meal: 'Bed & Breakfast', remarks: { rateKey: null, text: 'Seaplane transfer USD 780 p.p. payable at the hotel.' },
+      api: { hotel: { ...BOOKING.api.hotel, supplier: 'w2m', rateKey: null } } };
+    renderCheckout(w2m);
+    await reachPayment(user);
+    await user.click(within(section()).getByRole('button', { name: 'belangrijke reisinformatie' }));
+    const info = await screen.findByRole('dialog', { name: 'Belangrijke reisinformatie' });
+    expect(info).toHaveTextContent('Seaplane transfer USD 780 p.p. payable at the hotel.');
+    expect(info).toHaveTextContent('Voor je gekozen kamer: Double Room · Bed & Breakfast');
+  });
+
   it('blocks the booking when the conditions cannot be loaded, and offers to try again', async () => {
     const user = userEvent.setup();
     vi.mocked(fetchCheckoutTerms).mockImplementation(() => Promise.reject(new Error('offline')));

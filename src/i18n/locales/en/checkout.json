@@ -769,6 +769,7 @@
     "insuranceDocsPending": "The insurer documents will follow",
     "descriptionTitle": "Description of your trip",
     "importantTitle": "Important travel information",
+    "forSelectedRoom": "For your selected room: {{room}}",
     "roleTitle": "SUNSKY's role",
     "roleText": "For this booking SUNSKY acts as {{role}}.",
     "supplierTitle": "Conditions and remarks of the accommodation",
