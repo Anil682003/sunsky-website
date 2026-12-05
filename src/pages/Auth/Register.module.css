@@ -735,6 +735,12 @@
 /* Not enough height for the line at the foot of the column to clear the promises. */
 @media (max-height: 640px) { .quote { display: none; } }
 
+/* iPad landscape (981-1180px): the split layout stays, but three fields a row cut the values
+   off ("john@exampl…", "Selecteer n…"; client, 5 Dec 2026). Two a row, as on smaller tablets. */
+@media (min-width: 981px) and (max-width: 1180px) {
+  .gridDetails, .gridPersonal, .gridAddress { grid-template-columns: 1fr 1fr; }
+}
+
 /* Phones and small tablets: the card is the page, and the page scrolls. */
 @media (max-width: 980px) {
   .page {

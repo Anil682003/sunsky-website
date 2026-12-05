@@ -92,7 +92,7 @@ describe('before the visitor has agreed to it', () => {
     consented = false;
     const Trustpilot = await withConfig(CONFIGURED);
     render(<Trustpilot />);
-    expect(screen.getByText(/reviews hidden/i)).toBeInTheDocument();
+    expect(screen.getByText(/reviews (hidden|verborgen)/i)).toBeInTheDocument();
     expect(document.querySelector('.trustpilot-widget')).toBeNull();
   });
 
@@ -104,8 +104,8 @@ describe('before the visitor has agreed to it', () => {
     decided = false;
     const Trustpilot = await withConfig(CONFIGURED);
     render(<Trustpilot />);
-    expect(screen.queryByText(/you declined/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/once you allow optional cookies/i)).toBeInTheDocument();
+    expect(screen.queryByText(/you declined|je hebt optionele cookies geweigerd/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/once you allow optional cookies|zodra je optionele cookies toestaat/i)).toBeInTheDocument();
   });
 
   it('a host with no room for a sentence can render nothing instead', async () => {
@@ -119,7 +119,7 @@ describe('before the visitor has agreed to it', () => {
     consented = false;
     const Trustpilot = await withConfig(CONFIGURED);
     render(<Trustpilot />);
-    expect(screen.getByRole('button', { name: /cookie settings/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /cookie settings|cookie-instellingen/i })).toBeInTheDocument();
   });
 
   it('puts no third-party script in the document', async () => {

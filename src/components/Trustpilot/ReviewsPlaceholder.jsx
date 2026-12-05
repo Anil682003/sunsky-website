@@ -1,4 +1,5 @@
 import styles from './Trustpilot.module.css';
+import { useTranslation } from 'react-i18next';
 import { useConsent } from '../../context/ConsentContext';
 
 /**
@@ -14,6 +15,7 @@ import { useConsent } from '../../context/ConsentContext';
  */
 export default function ReviewsPlaceholder({ className = '' }) {
   const { reopen, decided } = useConsent();
+  const { t } = useTranslation('common');
   return (
     <p className={`${styles.placeholder} ${className}`.trim()}>
       {/* "No decision yet" and "said no" both leave consent false, but they are not the same
@@ -21,10 +23,10 @@ export default function ReviewsPlaceholder({ className = '' }) {
           is still on screen asking them to choose — is simply untrue, and it is the one claim
           on this page about what the visitor themselves did. */}
       {decided
-        ? 'Reviews hidden — you declined optional cookies. '
-        : 'Reviews load once you allow optional cookies. '}
+        ? t('review.hiddenDeclined', 'Reviews hidden: you declined optional cookies. ')
+        : t('review.loadOnConsent', 'Reviews load once you allow optional cookies. ')}
       <button type="button" className={styles.placeholderBtn} onClick={reopen}>
-        Cookie settings
+        {t('review.cookieSettings', 'Cookie settings')}
       </button>
     </p>
   );

@@ -164,7 +164,9 @@
 .inviteAction { flex-shrink:0; display:flex; align-items:center; }
 .trustCollector { width:100%; min-width:200px; min-height:52px; }
 
-@media (max-width:720px) {
+/* Stacked up to iPad portrait too: beside the Trustpilot button (or the cookie notice that
+   stands in for it) the question was squeezed into a ~120px column (client, 5 Dec 2026). */
+@media (max-width:1000px) {
   .invite { flex-direction:column; align-items:stretch; text-align:center; gap:18px; padding:22px 20px; }
   .inviteSub { max-width:none; }
   .inviteAction { justify-content:center; }
@@ -187,6 +189,13 @@
 .bottomLinks a:focus-visible,
 .bottomLinks button:focus-visible { outline:2px solid var(--blue-deep); outline-offset:3px; border-radius:3px; }
 
+/* iPad landscape (1001-1180px): beside the brand block the link groups were four ~160px
+   columns, long legal links wrapped to three lines and the payment badges dropped a row.
+ The brand takes its own row and the groups share the full width. */
+@media (min-width:1001px) and (max-width:1180px) {
+  .inner { grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); }
+  .brand { grid-column:1 / -1; }
+}
 /* Brand goes full width once the columns can no longer sit beside it */
 @media(max-width:1000px) {
   .inner { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:28px 24px; }

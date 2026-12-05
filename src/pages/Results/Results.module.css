@@ -1094,7 +1094,7 @@
 }
 .rcReviewOutOf { font-size: var(--fs-micro); font-weight: 700; opacity: 0.8; margin-left: 2px; }
 .rcReviewWord { font-family: 'Sora', sans-serif; font-size: var(--fs-key); font-weight: var(--fw-key); color: var(--text); }
-.rcReviewCount { font-size: var(--fs-small); font-weight: var(--fw-small); color: var(--text-sec); }
+.rcReviewCount { font-size: var(--fs-small); font-weight: var(--fw-small); color: var(--text-sec); white-space: nowrap; }
 
 /* The trip: a two-column grid, a 24px glyph gutter and the text, so every glyph is centred on
    one axis and every line starts at one x whatever the glyph's shape. Each row's glyph is
@@ -1417,6 +1417,13 @@
   .skeletonCard { flex-direction: column; }
   .skImg { width: 100%; height: 190px; min-height: 0; }
   .skRail { display: none; }
+}
+/* iPad portrait (561-820px): the photo stays beside the details and only the price becomes a
+   band underneath. Fully stacked, one card took ~660px and a screen showed little more than one
+   hotel (client, 5 Dec 2026: tablet view). Phones (560px and less) keep the stacked card. */
+@media (min-width: 561px) and (max-width: 820px) {
+  .rcImg { width: 40%; height: auto; min-height: 220px; }
+  .rcContent { width: auto; flex: 1 1 0; min-width: 0; padding: 16px 18px 0; }
 }
 @media (max-width: 560px) {
   /* Only the padding tightens here; the clearance itself comes from --nav-h. */

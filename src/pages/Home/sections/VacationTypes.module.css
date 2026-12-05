@@ -226,8 +226,15 @@
 }
 
 /* ── Responsive ── */
+/* Three across down to iPad portrait (768/820px, ~230px a card); two only on narrower
+   screens. In two columns an odd last card spans the row instead of standing alone next to an
+   empty half (client, 5 Dec 2026: "Luxury Collection" alone on iPad). */
 @media (max-width: 1000px) {
-  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+  .grid { gap: 20px; }
+}
+@media (max-width: 700px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 @media (max-width: 640px) {
   .grid { grid-template-columns: 1fr; gap: 16px; }

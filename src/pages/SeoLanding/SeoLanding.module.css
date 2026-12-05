@@ -9,7 +9,9 @@
 .page {
   max-width: 820px;
   margin: 0 auto;
-  padding: 28px 20px 64px;
+  /* Clears the fixed header like every other page; without it the title (and the 404's
+     "Deze pagina bestaat niet") sat under the header bar. */
+  padding: calc(var(--nav-h) + 28px) 20px 64px;
 }
 
 /* ── breadcrumbs (§13) ── */

@@ -213,6 +213,9 @@
     "applyShort": "Apply"
   },
   "review": {
+    "hiddenDeclined": "Reviews hidden: you declined optional cookies. ",
+    "loadOnConsent": "Reviews load once you allow optional cookies. ",
+    "cookieSettings": "Cookie settings",
     "guestRating": "Guest rating",
     "reviews_one": "{{countFormatted}} review",
     "reviews_other": "{{countFormatted}} reviews",

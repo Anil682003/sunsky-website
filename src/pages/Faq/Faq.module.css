@@ -783,6 +783,18 @@
   .side { position: static; }
 }
 
+/* Tablets (721-1080px): every stage on one row. auto-fit put four on the first row and left
+   the fifth alone under them on iPad (client, 5 Dec 2026). */
+@media (min-width: 721px) and (max-width: 1080px) {
+  .stageTrack {
+    grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(170px, 1fr); gap: 10px;
+    /* Under ~900px five cards no longer fit at a readable width: the row scrolls sideways, as on a phone. */
+    overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; padding-bottom: 6px;
+  }
+  .stageTrack::-webkit-scrollbar { display: none; }
+  .stageCard { scroll-snap-align: start; }
+}
+
 @media (max-width: 900px) {
   .heroInner, .body { padding-left: 32px; padding-right: 32px; }
 }

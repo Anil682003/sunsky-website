@@ -1688,6 +1688,19 @@
   .addFlightBtn { width:100%; padding:16px; margin-top:6px; }
 }
 
+/* Tablets (769-1024px): the stacked fields go two a row, destination across the top and the
+   button across the bottom. Five full-width rows put "Toon vakanties" under the fold on an iPad
+   in landscape (client, 5 Dec 2026). The fields stop being the panels' anchor here, so every
+   panel (calendar, airports, travellers) opens under the whole bar at its full width instead of
+   squeezing into half a row. */
+@media (min-width:769px) and (max-width:1024px) {
+  .searchBar { display:grid; grid-template-columns:1fr 1fr; column-gap:10px; position:relative; }
+  .searchBar > .sfDivider { display:none; }
+  .searchBar > .sf { position:static; border-bottom:1px solid rgba(15,40,100,0.12); border-radius:0; }
+  .searchBar > .sfDest { grid-column:1 / -1; }
+  .searchBar > .searchBtn { grid-column:1 / -1; margin-top:12px; }
+}
+
 @media(max-width:768px) {
   .searchBar { flex-direction:column; border-radius:var(--r-lg); padding:16px; gap:0; }
   .sf { padding:14px 16px; }

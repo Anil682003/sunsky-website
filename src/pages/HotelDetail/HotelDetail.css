@@ -3964,7 +3964,7 @@
   .sd .hi-wx { grid-template-columns: 1fr; }
 }
 @media (max-width: 700px) {
-  .sd .hi-wx-days { grid-template-columns: repeat(5, 1fr); gap: 4px; }
+  .sd .hi-wx-days { gap: 4px; }
   .sd .hi-wx-day { padding: 10px 2px; }
   .sd .hi-wx-day-icon svg { width: 20px; height: 20px; }
   .sd .hi-wx-day-max { font-size: var(--fs-key); }
@@ -4104,4 +4104,23 @@
   .sd .fc-amt { font-size:clamp(13px, 3.9vw, 16px); letter-spacing:-.02em; white-space:nowrap; }
   .sd .fc-cents { font-size:.74em; letter-spacing:0; }
   .sd .fc-col.sel .fc-amt { padding:1px 5px; }
+}
+
+/* ── Tablet (client, 5 Dec 2026: "for tab view everything should be super responsive") ──
+   1. The forecast row fills its panel whatever the number of days. The weather plan returns
+      3, and a fixed 5-column grid left the right half of the panel empty on iPad.
+   2. iPad landscape (901-1180px): three weather panels side by side were too narrow; the
+      humidity value ran past its card and "Min / Max" wrapped. Current + today's conditions
+      share the first row, the forecast takes the full second row.
+   3. The sticky tab pill and the bottom price bar scroll over the page on a tablet, where the
+      glass let the text underneath read straight through them. Solid on touch-size screens;
+      the desktop keeps its glass. */
+.sd .hi-wx-days { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
+@media (min-width: 901px) and (max-width: 1180px) {
+  .sd .hi-wx { grid-template-columns: 1fr 1fr; grid-auto-flow: dense; }
+  .sd .hi-wx > .hi-wx-panel:has(.hi-wx-days) { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (max-width: 1180px) {
+  .sd .tabs { background: #fff; }
+  .sd .mbar { background: #fff; }
 }

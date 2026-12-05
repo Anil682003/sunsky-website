@@ -213,6 +213,9 @@
     "applyShort": "Toepassen"
   },
   "review": {
+    "hiddenDeclined": "Reviews verborgen: je hebt optionele cookies geweigerd. ",
+    "loadOnConsent": "Reviews verschijnen zodra je optionele cookies toestaat. ",
+    "cookieSettings": "Cookie-instellingen",
     "guestRating": "Gastenbeoordeling",
     "reviews_one": "{{countFormatted}} beoordeling",
     "reviews_other": "{{countFormatted}} beoordelingen",
