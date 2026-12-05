@@ -889,7 +889,9 @@ img.ck-air-mark { background:#fff; border:1px solid var(--border-light); padding
 
 /* The trip description and important information dialogs. */
 .ck-terms-modal { max-width:760px; }
-.ck-terms-modal .ck-modal-body { padding:6px 24px 24px; }
+/* One column: the review dialog's 300px summary column has nothing to hold here and left a third
+   of the dialog empty (5 Dec 2026). */
+.ck-terms-modal .ck-modal-body { display:block; padding:6px 24px 24px; }
 /* Opened from the payment step, where the site header is sticky (z-index 1000): above it, so
    the title and the close button are never hidden under the header. */
 .ck-modal-wrap.ck-terms-wrap { z-index:1100; }
