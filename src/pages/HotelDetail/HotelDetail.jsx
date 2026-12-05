@@ -3763,10 +3763,11 @@ export default function HotelDetail() {
   // Recomputing the rounding here would just be a second chance to disagree with it.
   const ovBase = liveTotal;
   // The checked rate's information for the "Read more" dialog: the hotel box (local charges,
-  // transfer notice, deposit, age) and the Hotelbeds rate comments (certification 3.9; Levent
-  // 28 Nov 2026, in English as received; other suppliers' remarks stay internal).
+  // transfer notice, deposit, age) and the rate comments, in English as received.
   const aboutRateInfo = ovBase != null && !!liveRoom && !liveBusy;
-  const aboutRemarks = aboutRateInfo && String(liveRoom.supplier || 'hotelbeds').toLowerCase() === 'hotelbeds' ? liveRemarks : null;
+  // The selected rate's comments from EVERY supplier (W2M's come from its own check), as the box
+  // above the total showed them before (Levent, 5 Dec 2026: the transfer comment was missing).
+  const aboutRemarks = aboutRateInfo ? liveRemarks : null;
   const aboutHasBox = aboutRateInfo && !!hotelInfo?.live && hotelInfoSections({
     localCharges: liveCharges, deposit: hotelInfo?.deposit, notice: hotelInfo?.notice,
     adultsOnly: !!hotelInfo?.adultsOnly, partyHasChildren,
