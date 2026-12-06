@@ -155,12 +155,15 @@ describe('FAQ page', () => {
     expect(open[0]).toHaveTextContent('Kan ik mijn boeking wijzigen?');
   });
 
-  it('shows the contact details and the emergency line', async () => {
+  it('shows the contact details and hours, without the "Al op reis?" block (Levent, 6 Dec 2026)', async () => {
     draw();
     const side = await screen.findByRole('complementary', { name: 'Meer hulp' });
     expect(within(side).getByText('info@sunsky.be')).toBeInTheDocument();
     expect(within(side).getByText('+32 11 57 44 27')).toBeInTheDocument();
-    expect(within(side).getByText('+32 497 54 38 16')).toBeInTheDocument();
+    expect(within(side).getByText('ma t/m vr 10:00-18:30')).toBeInTheDocument();
+    expect(within(side).getByText('za 10:00-16:00')).toBeInTheDocument();
+    expect(within(side).queryByText('+32 497 54 38 16')).toBeNull();
+    expect(within(side).queryByText(/al op reis/i)).toBeNull();
   });
 });
 

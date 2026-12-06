@@ -4,6 +4,10 @@ import styles from './StayBar.module.css';
 import DateCalendar from '../DateCalendar/DateCalendar';
 import { earliestCheckInISO, lastDateFor } from '../../utils/leadTime';
 import { DURATION_BANDS, bandByLabel, bandForNights, bandForTravelDays, daysInBand, stayDaysToNights } from '../../utils/durations';
+import DateInput from '../DateInput/DateInput';
+
+// Where an empty child birth-date calendar opens: a few years back, not on this month.
+const CHILD_DOB_OPEN_AT = `${new Date().getFullYear() - 8}-01-01`;
 
 // The "edit my search" bar on the hotel page: departure date, who's travelling, board,
 // departure airport and length of stay.
@@ -311,9 +315,10 @@ export default function StayBar({
                             <span className={styles.dobLabel}>
                               {t('home:hero.rooms.child', { number: ci + 1, defaultValue: `Child ${ci + 1}` })}{age != null ? <em className={styles.dobAge}>{t('home:hero.rooms.years', { count: age, defaultValue: `${age} yr${age === 1 ? '' : 's'}` })}</em> : ''}
                             </span>
-                            <input type="date" className={styles.dobInput} value={dob} max={today}
-                              onChange={(e) => updateChildDob(ri, ci, e.target.value)}
-                              aria-label={t('stayBar.dobAriaLabel', { child: ci + 1, room: ri + 1, defaultValue: `Date of birth of child ${ci + 1} in room ${ri + 1}` })} />
+                            <DateInput className={styles.dobWrap} inputClassName={styles.dobInput} value={dob} max={today}
+                              openAt={CHILD_DOB_OPEN_AT}
+                              onChange={(iso) => updateChildDob(ri, ci, iso)}
+                              ariaLabel={t('stayBar.dobAriaLabel', { child: ci + 1, room: ri + 1, defaultValue: `Date of birth of child ${ci + 1} in room ${ri + 1}` })} />
                           </div>
                         );
                       })}

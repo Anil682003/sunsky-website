@@ -486,6 +486,7 @@
     "livePrice": "Live prijs",
     "livePriceUnavailable": "Live prijs niet beschikbaar",
     "livePriceUnavailableEstimate": "Live prijs niet beschikbaar — schatting getoond",
+    "baggageBeingChecked": "Wordt gecontroleerd…",
     "lastKnownPrice": "Laatst bekende prijs",
     "checkingTodaysPrice": "Prijs van vandaag wordt gecontroleerd…",
     "liveRoomPrice": "Live kamerprijs · {{nights}}",

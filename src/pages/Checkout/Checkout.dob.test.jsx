@@ -77,7 +77,7 @@ const cta = () => screen.getByRole('button', { name: /doorgaan naar extra's|opni
 // What each traveller card's editable date of birth reads. A locked row has no input at all —
 // it prints the date instead of offering it — so it contributes ''.
 const dobValues = () => [...document.querySelectorAll('.ck-trav')]
-  .map((card) => card.querySelector('input[type="date"]')?.value || '');
+  .map((card) => card.querySelector('input[data-date-input]')?.dataset.iso || '');
 
 // Open the child's date of birth and put a new one in. The child row is the third traveller
 // (2 adults + 1 child), and its is the only card with a locked date to open.

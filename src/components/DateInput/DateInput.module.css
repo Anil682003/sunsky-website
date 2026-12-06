@@ -1,0 +1,48 @@
+/* The field keeps whatever input look its form already has (inputClassName); this only adds
+   the calendar icon inside its right edge and the calendar panel. */
+.wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+.input {
+  width: 100%;
+  min-width: 0;
+  padding-right: 40px !important;
+}
+.calBtn {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-sec, #6F7C96);
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+.calBtn svg { width: 18px; height: 18px; }
+.calBtn:hover { background: var(--ss-info, var(--blue-bg2, #EEF5FF)); color: var(--ss-azure, var(--blue-deep, #1F4FD8)); }
+.calBtn:focus-visible { outline: 3px solid rgba(10, 151, 243, 0.35); outline-offset: -3px; }
+
+/* Same panel as the search bar's calendar pop-ups: white, 16px radius, soft shadow, fixed size. */
+.pop {
+  position: fixed;
+  z-index: 4000;
+  width: min(340px, calc(100vw - 16px));
+  padding: 16px 8px 14px;
+  background: #FFFFFF;
+  border: 1px solid #E3EBF8;
+  border-radius: 16px;
+  box-shadow: 0 18px 48px rgba(7, 20, 60, 0.18), 0 2px 8px rgba(7, 20, 60, 0.06);
+  box-sizing: border-box;
+  text-align: left;
+}

@@ -14,6 +14,8 @@ import { countryName } from '../../utils/countryName';
 import { flagUrl } from '../../utils/countryFlag';
 import i18n from '../../i18n';
 import RegisterVerify from './RegisterVerify';
+import SelectMenu from '../../components/SelectMenu/SelectMenu';
+import CalendarPopover from '../../components/DateInput/CalendarPopover';
 
 /* The option lists below are the dashboard's lists, verbatim. Registrations
    land in the same tables agents type into, so the values have to match or a
@@ -270,21 +272,18 @@ function Field({
       <div className={`${styles.control} ${select ? styles.controlSelect : ''} ${error ? styles.controlError : ''} ${select && !value ? styles.controlEmpty : ''}`}>
         {Icon && <Icon className={styles.controlIcon} aria-hidden="true" />}
         {select ? (
-          <select
+          // The SUNSKY dropdown, not the browser's (Levent, 6 Dec 2026). It answers with the
+          // value itself; the form's handlers read e.target.value, so it is wrapped to match.
+          <SelectMenu
             id={id}
-            name={name}
-            className={styles.input}
+            triggerClassName={styles.input}
             value={value}
-            onChange={onChange}
+            options={options}
+            placeholder={placeholder}
+            onChange={(v) => onChange?.({ target: { value: v, name } })}
             onBlur={onBlur}
-            aria-invalid={Boolean(error)}
-          >
-            <option value="">{placeholder}</option>
-            {options.map((o) => (typeof o === 'string'
-              ? <option key={o} value={o}>{o}</option>
-              : <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
+            invalid={Boolean(error)}
+          />
         ) : (
           <input
             id={id}
@@ -307,25 +306,23 @@ function Field({
   );
 }
 
-/* Date of birth: typed as dd / mm / yyyy, with the browser's own calendar one click away
-   on the icon at the right. The native picker lives in a hidden date input. */
+/* Date of birth: typed as dd / mm / yyyy, with the SUNSKY calendar one click away on the
+   icon at the right (Levent, 6 Dec 2026: the same calendar as the search, not the browser's).
+   It opens thirty years back, and its month name jumps straight to a year. */
 function DateField({ label, value, onChange, onBlur, error, className = '' }) {
   const { t } = useTranslation('auth');
   const id = useId();
-  const pickerRef = useRef(null);
-  const today = new Date().toISOString().split('T')[0];
-
-  const openPicker = () => {
-    const picker = pickerRef.current;
-    if (!picker) return;
-    picker.value = dobToIso(value) || '';
-    try { picker.showPicker(); } catch { picker.focus(); }
-  };
+  const controlRef = useRef(null);
+  const [calOpen, setCalOpen] = useState(false);
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const openAt = `${now.getFullYear() - 30}-01-01`;
 
   return (
     <div className={`${styles.field} ${className}`}>
       <label className={styles.fieldLabel} htmlFor={id}>{label}</label>
-      <div className={`${styles.control} ${error ? styles.controlError : ''}`}>
+      <div ref={controlRef} className={`${styles.control} ${error ? styles.controlError : ''}`}>
         <Calendar className={styles.controlIcon} aria-hidden="true" />
         <input
           id={id}
@@ -339,19 +336,20 @@ function DateField({ label, value, onChange, onBlur, error, className = '' }) {
           onBlur={onBlur}
           aria-invalid={Boolean(error)}
         />
-        <button type="button" className={styles.calendarBtn} onClick={openPicker} aria-label={t('auth:register.openCalendar', 'Open calendar')}>
+        <button type="button" className={styles.calendarBtn} onClick={() => setCalOpen((o) => !o)} aria-expanded={calOpen} aria-label={t('auth:register.openCalendar', 'Open calendar')}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <rect x="4" y="5" width="16" height="15" rx="2.5" /><path d="M4 10h16" />
           </svg>
         </button>
-        <input
-          ref={pickerRef}
-          type="date"
-          className={styles.nativeDate}
+        <CalendarPopover
+          anchorRef={controlRef}
+          open={calOpen}
+          onClose={() => setCalOpen(false)}
+          value={dobToIso(value) || ''}
+          onPick={(iso) => onChange(isoToDob(iso))}
+          min="1900-01-01"
           max={today}
-          tabIndex={-1}
-          aria-hidden="true"
-          onChange={(e) => { if (e.target.value) onChange(isoToDob(e.target.value)); }}
+          openAt={openAt}
         />
       </div>
       {error && <span className={styles.errorText}>{error}</span>}

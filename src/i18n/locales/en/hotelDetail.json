@@ -486,6 +486,7 @@
     "livePrice": "Live price",
     "livePriceUnavailable": "Live price unavailable",
     "livePriceUnavailableEstimate": "Live price unavailable — estimate shown",
+    "baggageBeingChecked": "Being checked…",
     "lastKnownPrice": "Last known price",
     "checkingTodaysPrice": "Checking today’s price…",
     "liveRoomPrice": "Live room price · {{nights}}",

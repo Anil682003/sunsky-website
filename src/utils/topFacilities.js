@@ -58,12 +58,13 @@ const MAX_SHOWN = 5;
 
 /**
  * @param {Array<{facilityName?:string, facilityGroupName?:string}>} facilities raw bulk rows
+ * @param {number} [max] how many to return at most (5 by default)
  * @returns {{ top: Array<{icon:string,label:string}>, more: number }}
- *   top  — at most 5 curated amenities, ladder order
+ *   top  — at most `max` curated amenities, ladder order
  *   more — how many FURTHER distinct guest-facing amenities the hotel has (the "+12" chip);
  *          0 when everything fit.
  */
-export function topFacilities(facilities) {
+export function topFacilities(facilities, max = MAX_SHOWN) {
   if (!Array.isArray(facilities) || facilities.length === 0) return { top: [], more: 0 };
 
   // Distinct guest-facing names, junk excluded.
@@ -78,7 +79,7 @@ export function topFacilities(facilities) {
   const top = [];
   const claimed = new Set();   // names consumed by a ladder slot
   for (const rung of LADDER) {
-    if (top.length >= MAX_SHOWN) break;
+    if (top.length >= max) break;
     for (const name of names) {
       if (claimed.has(name)) continue;
       if (rung.re.test(name) && !(rung.not && rung.not.test(name))) {

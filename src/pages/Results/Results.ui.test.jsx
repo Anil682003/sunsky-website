@@ -6,6 +6,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import Results from './Results';
+import { filterDefaults } from './filterDefaults';
 
 // The search controls live in the search bar's panels (client mock, 23/11/2026): a field's
 // panel has to be opened before its controls exist.
@@ -61,6 +62,8 @@ const results = Array.from({ length: 20 }, (_, i) => ({
 }));
 
 beforeEach(() => {
+  // Most tests drive the filters; the collapsed start is covered in Results.ui.test.jsx.
+  filterDefaults.allOpen = true;
   globalThis.fetch = vi.fn((url) =>
     Promise.resolve({
       ok: true,
@@ -275,6 +278,36 @@ describe('sidebar layout', () => {
     // has since been removed too, so neither spelling of this filter may reappear.
     expect(screen.queryByText('Rate Type')).not.toBeInTheDocument();
     expect(screen.queryByText('Cancellation')).not.toBeInTheDocument();
+  });
+});
+
+// Levent, 6 Dec 2026: the sidebar opens calm. Every section is shut except the price, and a
+// list longer than six shows six plus "Alle N tonen".
+describe('filter sections start collapsed', () => {
+  beforeEach(() => { filterDefaults.allOpen = false; });
+
+  it('shows the board options only once the section is opened', async () => {
+    const user = userEvent.setup();
+    renderResults();
+    await settled();
+    expect(screen.queryAllByRole('checkbox', { name: /^All inclusive/ })).toHaveLength(0);
+    // the price range is the one section that stays open
+    expect(screen.getAllByRole('slider').length).toBeGreaterThan(0);
+    await user.click(screen.getAllByRole('heading', { name: 'Verzorging' })[0]);
+    expect(boardCheck('Halfpension')).toBeInTheDocument();
+  });
+
+  it('caps a long list at six with a "show all" toggle', async () => {
+    const user = userEvent.setup();
+    renderResults();
+    await settled();
+    await user.click(screen.getAllByRole('heading', { name: 'Verzorging' })[0]);
+    // seven boards: the seventh waits behind the toggle
+    expect(screen.queryAllByRole('checkbox', { name: /^Ultra all inclusive/ })).toHaveLength(0);
+    await user.click(screen.getAllByRole('button', { name: /Alle 7 tonen/ })[0]);
+    expect(boardCheck('Ultra all inclusive')).toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: /Minder tonen/ })[0]);
+    expect(screen.queryAllByRole('checkbox', { name: /^Ultra all inclusive/ })).toHaveLength(0);
   });
 });
 

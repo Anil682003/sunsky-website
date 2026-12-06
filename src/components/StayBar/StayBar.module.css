@@ -143,11 +143,13 @@
   color: var(--ss-ink, #18344F); background: var(--ss-info, #E8F3FE);
   padding: 2px 8px; border-radius: 999px;
 }
+/* The site's date field (typed or picked on the SUNSKY calendar), at the old width. */
+.dobWrap { flex: 0 0 auto; width: 164px; }
 .dobInput {
-  flex: 0 0 auto; width: 152px; padding: 9px 12px; border-radius: 10px;
+  width: 100%; padding: 9px 12px; border-radius: 10px; box-sizing: border-box;
   border: 1px solid var(--ss-border, #DCE7F0); background: var(--ss-white, #FFFFFF);
   font-family: inherit; font-size: var(--fs-control); font-weight: var(--fw-control); color: var(--ss-ink, #18344F);
-  cursor: pointer; transition: border-color .2s, box-shadow .2s;
+  transition: border-color .2s, box-shadow .2s;
 }
 .dobInput:focus { outline: none; border-color: var(--ss-azure, #0A97F3); box-shadow: 0 0 0 3px rgba(10, 151, 243, .18); }
 .dobHint { font-size: var(--fs-small); color: var(--ss-ink-2, #526987); line-height: 1.45; }

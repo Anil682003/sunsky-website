@@ -5,8 +5,8 @@
 
 .wrap { display: flex; flex-direction: column; gap: 6px; }
 
-/* Above the fields, not beside them. Beside them the three selects were squeezed into
-   whatever the label left over, which on a phone was not enough to hit reliably. */
+/* Above the field, not beside it: beside it the control was squeezed into whatever the
+   label left over, which on a phone was not enough to hit reliably. */
 .label {
   font-size: var(--fs-small);
   font-weight: var(--fw-small);
@@ -15,20 +15,12 @@
   letter-spacing: 0.1px;
 }
 
-/* Day is narrowest, year is fixed, month takes the slack — a month name is the only one of
-   the three whose width varies with the language. */
-.fields {
-  display: grid;
-  grid-template-columns: minmax(58px, 0.8fr) minmax(0, 1.5fr) minmax(74px, 0.9fr);
-  gap: 7px;
-}
-
 .field {
   width: 100%;
-  min-width: 0;             /* grid children default to min-content: without this "September" widens the column */
+  min-width: 0;
   box-sizing: border-box;
   min-height: 40px;         /* the same height as the other controls in the panel */
-  padding: 0 9px;
+  padding: 0 12px;
   border: 1.5px solid #e2eaf5;
   border-radius: var(--r-sm);
   background: #f8fbff;
@@ -37,16 +29,7 @@
   font-weight: var(--fw-control);
   color: var(--text);
   outline: none;
-  cursor: pointer;
   transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
-  /* Keep the native dropdown behaviour (it is the right control on a phone) while taking
-     back the chrome around it. */
-  appearance: none;
-  -webkit-appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235a6b85' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 9px center;
-  padding-right: 26px;
 }
 
 .field:hover { border-color: #c7d8f2; }
@@ -80,11 +63,4 @@
   font-size: var(--fs-small);
   font-weight: 600;
   color: var(--text-light);
-}
-
-/* Below this the sidebar is narrow enough that three columns start truncating the month.
-   Day and month share the top row, the year takes the second. */
-@media (max-width: 380px) {
-  .fields { grid-template-columns: minmax(54px, 0.8fr) minmax(0, 1.4fr); }
-  .fields > .field:last-child { grid-column: 1 / -1; }
 }

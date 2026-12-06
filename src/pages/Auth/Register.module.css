@@ -443,7 +443,6 @@
   padding-right: calc(40 * var(--s));
   cursor: pointer;
 }
-.controlSelect .input option { color: var(--ink); background: #FFFFFF; }
 /* The placeholder option reads as a placeholder until something is chosen. */
 .controlEmpty .input { color: #4F5A70; }
 .chevron {
@@ -490,17 +489,6 @@
 .calendarBtn svg { width: max(12px, calc(15 * var(--s))); height: max(12px, calc(15 * var(--s))); }
 .calendarBtn:hover { color: var(--blue-deep); }
 .calendarBtn:focus-visible { outline: 3px solid rgba(10, 151, 243, 0.35); outline-offset: -3px; }
-.nativeDate {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  border: 0;
-  padding: 0;
-  pointer-events: none;
-}
 
 /* Phone: flag + code, a hairline, then the number */
 .phoneControl { padding-left: 0; }

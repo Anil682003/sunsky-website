@@ -25,16 +25,13 @@ import { STAGES, stageForTitle, FALLBACK_FAQS } from './faqContent';
    taken from the Contact section of /p/about-sunsky so the help centre cannot
    drift from the page that already states them.
 
-   The emergency line is listed separately and labelled, because it is for
-   travellers in difficulty during a trip and not a second general number. The
-   About page is explicit about that, and this page should be too. */
+   No emergency line here: the "Already travelling?" block and its number were
+   taken off this page (Levent, 6 Dec 2026). */
 const CONTACT = {
   phone: '+32 11 57 44 27',
   phoneHref: 'tel:+3211574427',
   email: 'info@sunsky.be',
   hours: 'Mon to Fri 10:00-18:30, Sat 10:00-16:00',
-  emergency: '+32 497 54 38 16',
-  emergencyHref: 'tel:+32497543816',
 };
 
 /* Where "Contact us" goes.
@@ -775,23 +772,17 @@ export default function Faq() {
                 <span className={styles.contactIcon} aria-hidden="true">{ICON.mail}</span>
                 <a href={`mailto:${CONTACT.email}`} className={styles.contactLink}>{CONTACT.email}</a>
               </li>
-              {CONTACT.hours && (
-                <li>
-                  <span className={styles.contactIcon} aria-hidden="true">{ICON.clock}</span>
-                  <span className={styles.contactPlain}>{CONTACT.hours}</span>
-                </li>
-              )}
+              {/* In the reader's language, one line per set of days rather than wrapping
+                  wherever the column happens to end. */}
+              <li className={styles.contactHours}>
+                <span className={styles.contactIcon} aria-hidden="true">{ICON.clock}</span>
+                <span className={styles.contactPlain}>
+                  {t('side.hours', CONTACT.hours).split(/,\s*/).map((line) => (
+                    <span key={line} className={styles.contactHoursLine}>{line}</span>
+                  ))}
+                </span>
+              </li>
             </ul>
-
-            {CONTACT.emergency && (
-              <p className={styles.emergency}>
-                <span className={styles.emergencyLabel}>{t('side.emergencyLabel', 'Already travelling?')}</span>
-                {t('side.emergencyText', 'Urgent problems that cannot wait for opening hours:')}{' '}
-                <a href={CONTACT.emergencyHref} className={styles.contactLink}>
-                  {CONTACT.emergency}
-                </a>
-              </p>
-            )}
           </section>
 
           <section className={`${styles.card} ${styles.cardTip}`}>

@@ -59,3 +59,20 @@ export function renderHeroTitle(raw, scriptClass) {
       : titleLines(p)
   );
 }
+
+/**
+ * The whole hero headline, or null when the dashboard has cleared it.
+ *
+ * Same rule as heroCopy for the badge and subtitle (Levent, 6 Dec 2026): a
+ * title the dashboard never set shows the built-in line, but a title it set to
+ * nothing shows nothing. Before this, clearing the title brought the built-in
+ * "Waar ga jij de zon achterna?" back, because '' read as "never configured".
+ *
+ * `parts` is the three-field title (null while the dashboard has never written
+ * one), `title` the older single field (null or undefined when unset).
+ */
+export function heroTitleNode({ parts, title, fallback }, scriptClass) {
+  if (parts) return renderHeroTitleParts(parts, scriptClass);
+  if (title != null) return String(title).trim() ? renderHeroTitle(String(title), scriptClass) : null;
+  return renderHeroTitle(fallback, scriptClass);
+}

@@ -1,31 +1,25 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from './DobPicker.module.css';
-import {
-  dobToParts, partsToDob, daysInMonth, validateDob, DOB_ERROR,
-} from '../../utils/childDob';
+import DateInput, { textToIso } from '../DateInput/DateInput';
+import { validateDob, DOB_ERROR } from '../../utils/childDob';
 
 /**
- * A child's date of birth, as three fields.
+ * A child's date of birth on the results page.
  *
- * WHY NOT THE TRAVEL CALENDAR. It was an `<input type="date">`, which opens the browser's own
- * picker on the month you are travelling — so entering a 2018 birthday meant paging back
- * ninety months, on a control that looks like Chrome on Chrome and like Safari on Safari. A
- * birth date and a departure date are opposite problems: one is a known number you want to
- * type, the other is a choice you want to see laid out. They should not share a component.
+ * It was three browser dropdowns (day / month / year). Since 6 Dec 2026 it is the site's one
+ * date field (Levent: the same calendar on every form): typed as dd/mm/jjjj, or picked on the
+ * SUNSKY calendar, whose month name jumps straight to a year — so a 2018 birthday is three
+ * clicks, not ninety months of paging, which is why the travel calendar alone was never used.
  *
- * WHY THE DAY LIST IS BUILT FROM THE MONTH. Offering 31 days in February and then rejecting
- * the 30th is a form arguing with the person filling it in. The list shortens as soon as the
- * month is known; with no year yet it allows the 29th, because a leap year is still possible.
- *
- * The label sits ABOVE the fields. On one line with them, as it was, the whole control was
- * squeezed into whatever space the label left and became unusable on a phone.
+ * The label sits ABOVE the field. On one line with it, the control was squeezed into whatever
+ * space the label left and became unusable on a phone.
  */
 
-const MONTHS_EN = 'January,February,March,April,May,June,July,August,September,October,November,December';
-
-/** Nobody booking a children's fare was born before this. Keeps the year list finite. */
+/** Nobody booking a children's fare was born before this many years ago. */
 const OLDEST_YEARS = 30;
+
+const pad2 = (n) => String(n).padStart(2, '0');
 
 export default function DobPicker({
   label,
@@ -37,116 +31,57 @@ export default function DobPicker({
   id,
 }) {
   const { t } = useTranslation('common');
-  const months = t('dob.months', MONTHS_EN).split(',');
+  // What is typed, so a complete but impossible date ("31/02/2018") is called out at once,
+  // while the value the parent holds for it is still '' (it is not a date).
+  const [typed, setTyped] = useState('');
 
-  /**
-   * THE HALF-BUILT DATE LIVES HERE, not in the parent.
-   *
-   * The parent stores one ISO string, and a day with no month and no year is not one — so
-   * every partial selection assembles to '' and, if that were the only state, came straight
-   * back as an empty control. Picking "14" cleared itself and no date could ever be entered.
-   *
-   * So the three fields are held locally and only published once they make a real date. The
-   * parent's value still wins whenever it changes from outside (a child removed from a room
-   * shifts everyone else's date up a slot), which is the adjust-state-on-prop-change pattern
-   * rather than an effect: it re-renders once, before anything is painted.
-   */
-  const [parts, setParts] = useState(() => dobToParts(value));
-  const [lastValue, setLastValue] = useState(value);
-  if (value !== lastValue) {
-    setLastValue(value);
-    // Only when it disagrees with what is on screen — otherwise publishing our own complete
-    // date would bounce straight back and wipe the parts we just set.
-    if (value !== partsToDob(parts)) setParts(dobToParts(value));
-  }
+  const now = new Date();
+  const today = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+  const oldest = `${now.getFullYear() - OLDEST_YEARS}-01-01`;
+  const openAt = `${now.getFullYear() - 8}-01-01`;
 
-  const thisYear = new Date().getFullYear();
-  const years = useMemo(
-    () => Array.from({ length: OLDEST_YEARS + 1 }, (_, i) => thisYear - i),
-    [thisYear],
-  );
-  const dayCount = daysInMonth(parts.month, parts.year);
-  const days = useMemo(
-    () => Array.from({ length: dayCount }, (_, i) => i + 1),
-    [dayCount],
-  );
-
-  // Validated against what is actually on screen, so a date half-entered reads as unfinished
-  // rather than as whatever the parent last managed to store.
-  const assembled = partsToDob(parts);
-  const check = validateDob(assembled, { travelDate });
+  const check = validateDob(value, { travelDate });
+  const typedComplete = typed.length === 10 && !value;
+  const typedIso = textToIso(typed);
+  const typedCode = typedComplete
+    ? (typedIso && typedIso > today ? DOB_ERROR.FUTURE : DOB_ERROR.IMPOSSIBLE)
+    : null;
   // An incomplete date is not yet wrong, it is unfinished — so it only reads as an error once
   // something has actually asked for it (a Save attempt). A date that is complete and
   // impossible is wrong straight away, because nothing more is going to fix it.
-  const invalid = !check.ok && (showError || check.code !== DOB_ERROR.INCOMPLETE);
-
-  const set = (field, raw) => {
-    const next = { ...parts, [field]: raw === '' ? '' : Number(raw) };
-    // Changing to a shorter month strands a day that no longer exists. Clamp rather than
-    // silently emitting 31 November and calling it invalid a moment later.
-    const max = daysInMonth(next.month, next.year);
-    if (next.day && next.day > max) next.day = max;
-    setParts(next);
-    // '' while it is still incomplete, which is exactly what the parent should store: a
-    // partial date is not a date of birth, and Save is gated on there being one.
-    const iso = partsToDob(next);
-    setLastValue(iso);
-    onChange?.(iso);
-  };
+  const code = typedCode || (!check.ok ? check.code : null);
+  const invalid = !!code && (showError || code !== DOB_ERROR.INCOMPLETE);
 
   const errorText = () => {
-    switch (check.code) {
+    switch (code) {
       case DOB_ERROR.FUTURE: return t('dob.errorFuture', 'That date is in the future.');
       case DOB_ERROR.IMPOSSIBLE: return t('dob.errorImpossible', 'Please enter a valid date of birth.');
       default: return t('dob.errorIncomplete', 'Please enter a valid date of birth.');
     }
   };
 
-  const fieldCls = `${styles.field} ${invalid ? styles.fieldError : ''}`;
   const errId = invalid ? `${id}-error` : undefined;
 
   return (
     <div className={styles.wrap}>
-      <span className={styles.label} id={`${id}-label`}>{label}</span>
+      <label className={styles.label} id={`${id}-label`} htmlFor={id}>{label}</label>
 
-      <div className={styles.fields} role="group" aria-labelledby={`${id}-label`} aria-describedby={errId}>
-        <select
-          className={fieldCls}
-          value={parts.day || ''}
-          onChange={(e) => set('day', e.target.value)}
-          aria-label={t('dob.day', 'Day')}
-          aria-invalid={invalid || undefined}
-        >
-          <option value="">{t('dob.day', 'Day')}</option>
-          {days.map((d) => <option key={d} value={d}>{d}</option>)}
-        </select>
+      <DateInput
+        id={id}
+        inputClassName={`${styles.field} ${invalid ? styles.fieldError : ''}`}
+        value={value}
+        onChange={(iso) => onChange?.(iso)}
+        onText={setTyped}
+        min={oldest}
+        max={today}
+        openAt={openAt}
+        invalid={invalid}
+        ariaDescribedBy={errId}
+      />
 
-        <select
-          className={`${fieldCls} ${styles.fieldMonth}`}
-          value={parts.month || ''}
-          onChange={(e) => set('month', e.target.value)}
-          aria-label={t('dob.month', 'Month')}
-          aria-invalid={invalid || undefined}
-        >
-          <option value="">{t('dob.month', 'Month')}</option>
-          {months.map((name, i) => <option key={name} value={i + 1}>{name}</option>)}
-        </select>
-
-        <select
-          className={fieldCls}
-          value={parts.year || ''}
-          onChange={(e) => set('year', e.target.value)}
-          aria-label={t('dob.year', 'Year')}
-          aria-invalid={invalid || undefined}
-        >
-          <option value="">{t('dob.year', 'Year')}</option>
-          {years.map((y) => <option key={y} value={y}>{y}</option>)}
-        </select>
-      </div>
-
-      {/* Underneath this child's own fields, never collected into one notice at the top of the
+      {/* Underneath this child's own field, never collected into one notice at the top of the
           sidebar: with two children in two rooms, a single "check your dates" tells nobody
-          which of the four controls to look at. */}
+          which control to look at. */}
       {invalid && (
         <p className={styles.error} id={errId} role="alert">{errorText()}</p>
       )}

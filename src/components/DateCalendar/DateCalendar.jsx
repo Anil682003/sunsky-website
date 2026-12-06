@@ -84,6 +84,11 @@ const FLEX_VALUES = [0, 1, 2, 3];
  *                     `min` or after `max`) counts as no date: the calendar opens on `earliestAvailable`, backwards
  *                     too, and leaves the choice to the traveller (homepage, Levent 1 Dec 2026).
  *                     A chosen date that still flies keeps its month, as always.
+ * @param pickYear     the month name becomes a button that opens a year grid, then a month grid,
+ *                     so a date years away (a date of birth) is three clicks instead of hundreds
+ *                     of pages (Levent 6 Dec 2026: one calendar on every form). One month only.
+ * @param openAt       ISO date whose month the calendar opens on while nothing is chosen
+ *                     (a birth date opens decades back, not on this month).
  */
 export default function DateCalendar({
   value,
@@ -99,6 +104,8 @@ export default function DateCalendar({
   onFlexChange,
   onDone,
   reopenOnFirstAvailable = false,
+  pickYear = false,
+  openAt = null,
 }) {
   const { t } = useTranslation('common');
   // Month and weekday names come from the locale file rather than Intl, so the
@@ -115,7 +122,7 @@ export default function DateCalendar({
   // Open on the month the traveller is already looking at: their chosen date, else the
   // earliest one they're allowed to pick, else this month.
   const [view, setView] = useState(() => {
-    const start = selected || floor || { y: today.getFullYear(), m: today.getMonth() };
+    const start = selected || parseISO(openAt) || floor || { y: today.getFullYear(), m: today.getMonth() };
     // Never open beyond the last month that can be picked (a remembered date past it).
     const last = ceilIndex - (months - 1);
     if (start.y * 12 + start.m > last) return { y: Math.floor(last / 12), m: last % 12 };
@@ -168,6 +175,39 @@ export default function DateCalendar({
 
   const showFlex = typeof onFlexChange === 'function';
 
+  // pickYear: which grid is showing — the days, the twelve months of view.y, or a block of
+  // twelve years. The year block starts at a multiple of 12 so paging it is predictable.
+  const [mode, setMode] = useState('days');
+  const [yearBlock, setYearBlock] = useState(() => view.y - (((view.y % 12) + 12) % 12));
+  const floorY = floor ? floor.y : -Infinity;
+  const ceilY = ceil ? ceil.y : Infinity;
+  const monthIndex = (y, m) => y * 12 + m;
+  const monthAllowed = (y, m) =>
+    (!floor || monthIndex(y, m) >= monthIndex(floor.y, floor.m)) && monthIndex(y, m) <= ceilIndex;
+  const openYears = () => {
+    setYearBlock(view.y - (((view.y % 12) + 12) % 12));
+    setMode('years');
+  };
+  const chooseYear = (y) => {
+    setUserMovedView(true);
+    // Keep the month if that year allows it, else the nearest month that is allowed.
+    let m = view.m;
+    if (floor && y === floor.y && m < floor.m) m = floor.m;
+    if (ceil && y === ceil.y && m > ceil.m) m = ceil.m;
+    setView({ y, m });
+    setMode('months');
+  };
+  // The arrows on the month grid step a whole year.
+  const chooseYearNav = (delta) => {
+    setUserMovedView(true);
+    setView((v) => ({ y: v.y + delta, m: v.m }));
+  };
+  const chooseMonth = (m) => {
+    setUserMovedView(true);
+    setView((v) => ({ y: v.y, m }));
+    setMode('days');
+  };
+
   const pick = (iso) => {
     onChange?.(iso);
     // With the flexible strip open the panel stays put — the traveller has a second choice to
@@ -189,12 +229,59 @@ export default function DateCalendar({
           const { y, m } = addMonths(view, i);
           return (
             <div className={styles.month} key={`${y}-${m}`}>
+              {pickYear && mode !== 'days' ? (
+                <>
+                  <div className={styles.monthHead}>
+                    <button type="button" className={styles.navBtn}
+                      disabled={mode === 'years' ? yearBlock <= floorY : view.y <= floorY}
+                      onClick={() => (mode === 'years' ? setYearBlock((b) => b - 12) : chooseYearNav(-1))}
+                      aria-label={mode === 'years' ? t('calendar.prevYears', 'Previous years') : t('calendar.prevYear', 'Previous year')}>
+                      {chevron('prev')}
+                    </button>
+                    <button type="button" className={`${styles.monthName} ${styles.monthNameBtn}`}
+                      onClick={() => (mode === 'months' ? openYears() : setMode('days'))}>
+                      {mode === 'years' ? `${yearBlock} – ${yearBlock + 11}` : view.y}
+                    </button>
+                    <button type="button" className={styles.navBtn}
+                      disabled={mode === 'years' ? yearBlock + 11 >= ceilY : view.y >= ceilY}
+                      onClick={() => (mode === 'years' ? setYearBlock((b) => b + 12) : chooseYearNav(1))}
+                      aria-label={mode === 'years' ? t('calendar.nextYears', 'Next years') : t('calendar.nextYear', 'Next year')}>
+                      {chevron('next')}
+                    </button>
+                  </div>
+                  <div className={styles.pickGrid}>
+                    {mode === 'years'
+                      ? Array.from({ length: 12 }, (_, k) => yearBlock + k).map((yy) => (
+                        <button type="button" key={yy}
+                          className={`${styles.pickCell} ${yy === view.y ? styles.pickCellOn : ''}`}
+                          disabled={yy < floorY || yy > ceilY}
+                          aria-pressed={yy === view.y}
+                          onClick={() => chooseYear(yy)}>{yy}</button>
+                      ))
+                      : MONTH_NAMES.map((name, mm) => (
+                        <button type="button" key={name}
+                          className={`${styles.pickCell} ${selected && selected.y === view.y && selected.m === mm ? styles.pickCellOn : ''}`}
+                          disabled={!monthAllowed(view.y, mm)}
+                          onClick={() => chooseMonth(mm)}>{name}</button>
+                      ))}
+                  </div>
+                </>
+              ) : (
+              <>
               <div className={styles.monthHead}>
                 <button type="button" className={styles.navBtn} disabled={!canGoBack}
                   onClick={() => shift(-1)} aria-label={t('calendar.prevMonth', 'Previous month')}>
                   {chevron('prev')}
                 </button>
-                <span className={styles.monthName}>{MONTH_NAMES[m]} {y}</span>
+                {pickYear ? (
+                  <button type="button" className={`${styles.monthName} ${styles.monthNameBtn}`}
+                    onClick={openYears} aria-label={t('calendar.chooseYear', 'Choose month and year')}>
+                    {MONTH_NAMES[m]} {y}
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+                  </button>
+                ) : (
+                  <span className={styles.monthName}>{MONTH_NAMES[m]} {y}</span>
+                )}
                 <button type="button" className={styles.navBtn} disabled={!canGoForward}
                   onClick={() => shift(1)} aria-label={t('calendar.nextMonth', 'Next month')}>
                   {chevron('next')}
@@ -240,6 +327,8 @@ export default function DateCalendar({
                   );
                 })}
               </div>
+              </>
+              )}
             </div>
           );
         })}

@@ -11,6 +11,13 @@
     "moreInformation": "Meer informatie",
     "empty": "Deze pagina wordt nog geschreven. Kom binnenkort nog eens terug."
   },
+  "select": {
+    "search": "Zoeken…",
+    "noResults": "Geen resultaten"
+  },
+  "dateInput": {
+    "placeholder": "dd/mm/jjjj"
+  },
   "dob": {
     "months": "januari,februari,maart,april,mei,juni,juli,augustus,september,oktober,november,december",
     "day": "Dag",
@@ -159,6 +166,12 @@
     "weekdays": "ma,di,wo,do,vr,za,zo",
     "prevMonth": "Vorige maand",
     "nextMonth": "Volgende maand",
+    "prevYear": "Vorig jaar",
+    "nextYear": "Volgend jaar",
+    "prevYears": "Vorige jaren",
+    "nextYears": "Volgende jaren",
+    "chooseYear": "Kies maand en jaar",
+    "open": "Kalender openen",
     "flexibility": "Flexibiliteit van de datum",
     "exactDates": "Exacte data",
     "plusMinus_one": "± {{count}} dag",

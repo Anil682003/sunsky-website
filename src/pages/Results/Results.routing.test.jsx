@@ -7,6 +7,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import Results from './Results';
+import { filterDefaults } from './filterDefaults';
 
 vi.mock('react-router-dom', async (orig) => ({ ...(await orig()), useNavigate: () => vi.fn() }));
 vi.mock('react-redux', () => ({ useSelector: (fn) => fn({ auth: { isAuthenticated: false } }) }));
@@ -48,6 +49,7 @@ vi.mock('../../api/filters', () => ({
 }));
 
 beforeEach(async () => {
+  filterDefaults.allOpen = true;   // these tests drive the filters, not the collapsed start
   globalThis.fetch = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ data: [] }) }));
   const { fetchPackages } = await import('../../api/filters');
   fetchPackages.mockClear();

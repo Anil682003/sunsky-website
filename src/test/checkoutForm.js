@@ -107,13 +107,22 @@ export const fillTraveller = (index, { firstName = 'Ali', lastName = 'Benli', do
   if (dob) setDob(card, dob);
 };
 
-/** The date-of-birth input inside a traveller card. False when the row arrived locked. */
+/**
+ * The date-of-birth field inside a traveller card. False when the row arrived locked.
+ *
+ * It is the site's own date field now (typed dd/mm/jjjj, components/DateInput), not a browser
+ * date input, so the ISO date is written the way a person types it.
+ */
 export const setDob = (root, iso) => {
-  const el = fieldByLabel('geboortedatum', root)?.querySelector('input[type="date"]');
+  const el = fieldByLabel('geboortedatum', root)?.querySelector('input[data-date-input]');
   if (!el) return false;
-  setValue(el, iso);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+  setValue(el, m ? `${m[3]}/${m[2]}/${m[1]}` : '');
   return true;
 };
+
+/** The ISO date a date field currently holds ('' while empty or half-typed). */
+export const dobOf = (root) => root?.querySelector('input[data-date-input]')?.dataset.iso || '';
 
 /** Contact + every traveller card on screen. */
 export const fillStepOne = (opts = {}) => {
@@ -139,4 +148,4 @@ export const acceptConditions = () => {
   return boxes.length;
 };
 
-export default { fill, fieldByLabel, fillContact, fillCompany, fillTraveller, fillStepOne, setDob, acceptConditions };
+export default { fill, fieldByLabel, fillContact, fillCompany, fillTraveller, fillStepOne, setDob, dobOf, acceptConditions };

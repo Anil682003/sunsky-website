@@ -204,7 +204,7 @@
    unrelated fragments. A hairline before the score separates the two without adding chrome,
    and a shared 44px height stops the tall rating pill from making the line lumpy. */
 .sd .hhm { display:flex; align-items:center; gap:10px 14px; margin-top:12px; flex-wrap:wrap; row-gap:10px; }
-.sd .hhs { color:#D9700F; font-size:var(--fs-body); letter-spacing:1px; display:inline-flex; align-items:center; filter:drop-shadow(0 1px 2px rgba(255,159,28,.35)); }
+.sd .hhs { color:#D9700F; font-size:var(--fs-key); letter-spacing:1.5px; display:inline-flex; align-items:center; filter:drop-shadow(0 1px 2px rgba(255,159,28,.35)); }
 .sd .hhl { font-size:var(--fs-small); color:var(--text); display:flex; align-items:center; gap:6px; }
 .sd .hhl svg { width:14px; height:14px; opacity:.7; flex-shrink:0; }
 /* Divider only when the score follows — an unrated hotel must not end the row on a stray rule. */
@@ -1087,7 +1087,7 @@
 .sd .avail-move svg { width:15px; height:15px; flex-shrink:0; }
 .sd .avail-move.down { background:#ECFDF5; color:#0B7A57; }
 .sd .avail-move.up { background:var(--sun-warm); color:#b45309; }
-.sd .avail-you-low { margin-top:12px; font-size:var(--fs-small); font-weight:600; color:var(--text-light); }
+.sd .avail-you-low { margin-top:12px; font-size:var(--fs-body); font-weight:600; color:var(--text-light); }
 
 /* ── The check that could not be made ── (client design, Nov 2026)
    Amber, the page's one warning voice: not green (nothing was confirmed) and not grey
@@ -1136,7 +1136,7 @@
 .sd .fc-facts .fcu-ico svg { width:20px; height:20px; }
 .sd .fc-facts .fcu-k {
   display:block; max-width:100%; margin-bottom:6px;
-  font-size:var(--fs-micro); font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--blue);
+  font-size:var(--fs-small); font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--blue);
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
 .sd .fc-facts .fcu-k svg { display:none; }   /* the round badge carries the icon now */
@@ -1145,6 +1145,8 @@
   font-family:'Sora',sans-serif; font-size:var(--fs-key); font-weight:var(--fw-key); color:var(--dark);
   letter-spacing:-.01em;
 }
+/* The baggage tile while the live check runs: the place is kept, the allowance waits. */
+.sd .fc-facts .fcu-v.fcu-v-pending { font-family:'DM Sans',sans-serif; font-size:var(--fs-body); font-weight:600; color:var(--text-light); }
 /* The period: the two dates one under the other with the arrow between them on a package,
    side by side under "Departure" / "Return" on a stay alone. */
 .sd .fc-facts .fcu-period { display:flex; flex-direction:column; align-items:flex-start; gap:2px; }
@@ -1157,7 +1159,7 @@
 /* The baggage lines: one per thing the fare states, "Included" in green at the end of each. */
 /* `overflow-wrap:normal` undoes the generic .fcu-v "anywhere", which was breaking
    "Ruimbagage" mid-word; a line that does not fit wraps at its spaces instead. */
-.sd .fc-facts .fcu-bag-list { display:flex; flex-direction:column; gap:8px; font-family:'DM Sans',sans-serif; font-size:var(--fs-small); font-weight:var(--fw-small); color:var(--text-sec); letter-spacing:0; overflow-wrap:normal; }
+.sd .fc-facts .fcu-bag-list { display:flex; flex-direction:column; gap:8px; font-family:'DM Sans',sans-serif; font-size:var(--fs-body); font-weight:var(--fw-small); color:var(--text-sec); letter-spacing:0; overflow-wrap:normal; }
 .sd .fc-facts .fcu-bag { display:flex; align-items:center; gap:8px; min-width:0; }
 .sd .fc-facts .fcu-bag svg { width:15px; height:15px; color:var(--blue); flex-shrink:0; }
 .sd .fc-facts .fcu-bag-name { flex:1 1 auto; min-width:0; }
@@ -2053,22 +2055,21 @@
 /* The warm glow went with the warm band. */
 .sd .overview-hotel { font-family:'Sora',sans-serif; font-size:var(--fs-card-title); font-weight:var(--fw-card-title); color:var(--dark); position:relative; letter-spacing:-.3px; }
 .sd .overview-lead { font-size:var(--fs-body); font-weight:var(--fw-body); color:var(--text-sec); margin:-4px 0 16px; }
-.sd .overview-stars { color:var(--sun); font-size:var(--fs-body); margin-top:4px; letter-spacing:2px; position:relative; }
+.sd .overview-stars { color:var(--sun); font-size:var(--fs-key); margin-top:4px; letter-spacing:1.5px; position:relative; }
 .sd .overview-loc, .sd .overview-pax, .sd .overview-dates {
-  font-size:var(--fs-small); color:var(--text-sec); margin-top:9px;
+  font-size:var(--fs-body); color:var(--text-sec); margin-top:9px;
   display:flex; align-items:flex-start; gap:9px; position:relative;
 }
-.sd .overview-loc svg, .sd .overview-pax svg, .sd .overview-dates svg { width:16px; height:16px; color:var(--blue); flex-shrink:0; margin-top:1px; }
-/* The length of the stay on its own line: it qualifies the dates above it rather than
-   extending them, and run on the same line it was read as part of the second date. */
-.sd .overview-dates em { display:block; font-style:normal; color:var(--text-light); margin-top:2px; }
+.sd .overview-loc svg, .sd .overview-pax svg, .sd .overview-dates svg { width:17px; height:17px; color:var(--blue); flex-shrink:0; margin-top:3px; }
+/* The length of the stay straight after the dates, on the same line (Levent, 6 Dec 2026). */
+.sd .overview-dates em { font-style:normal; color:var(--text-light); margin-left:6px; white-space:nowrap; }
 
 /* The trip being booked (client design, Nov 2026): flights, rooms and baggage as labelled
    rows in their own frame. Every figure in the card below is priced off these, and they were
    readable nowhere on it. */
 .sd .overview-trip { padding-bottom:6px; }
 .sd .overview-trip-table { margin-top:10px; border:1px solid var(--border-light); border-radius:14px; overflow:hidden; }
-.sd .overview-trip-row { display:grid; grid-template-columns:150px minmax(0,1fr); gap:14px; padding:14px 18px; font-size:var(--fs-small); }
+.sd .overview-trip-row { display:grid; grid-template-columns:150px minmax(0,1fr); gap:14px; padding:14px 18px; font-size:var(--fs-body); }
 .sd .overview-trip-row + .overview-trip-row { border-top:1px solid var(--border-light); }
 .sd .overview-trip-k { color:var(--text-sec); font-weight:600; }
 .sd .overview-trip-v { min-width:0; color:var(--dark); }
@@ -2083,7 +2084,7 @@
 /* A dashed rule under each row, in place of the dotted leader that used to run BETWEEN label
    and value. The leader stretched and shrank with the label, so no two rows lined up and the
    eye had nothing straight to travel along; a full-width rule gives every row the same one. */
-.sd .overview-row { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; padding:14px 0; font-size:var(--fs-small); border-bottom:1px solid var(--border-light); }
+.sd .overview-row { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; padding:14px 0; font-size:var(--fs-body); border-bottom:1px solid var(--border-light); }
 .sd .overview-leader { display:none; }
 .sd .overview-row-label { color:var(--text-sec); display:flex; align-items:center; gap:9px; min-width:0; }
 .sd .overview-row-label svg { width:16px; height:16px; color:#9db3d4; flex-shrink:0; }
@@ -2099,7 +2100,7 @@
 /* These two DO earn a panel: they are the only lines on the card that cost nothing, and
    saying so in the column the prices are in is the whole point of them. */
 .sd .overview-extras { margin-top:18px; padding:14px 18px; border-radius:12px; background:#F1FBF6; }
-.sd .overview-extra { font-size:var(--fs-small); color:#0B7A57; font-weight:600; padding:5px 0; display:flex; align-items:center; gap:10px; }
+.sd .overview-extra { font-size:var(--fs-body); color:#0B7A57; font-weight:600; padding:5px 0; display:flex; align-items:center; gap:10px; }
 .sd .overview-extra svg { width:17px; height:17px; flex-shrink:0; }
 .sd .overview-extra > span { display:inline-flex; align-items:center; gap:6px; min-width:0; }
 .sd .overview-extra b { margin-left:auto; font-weight:700; }
@@ -2134,11 +2135,11 @@
 .sd .overview-row.overview-row-pay { align-items:center; padding:13px 18px; border-bottom:1px solid var(--border-light); }
 .sd .overview-pay-local .overview-row-pay { border-bottom:none; }
 .sd .overview-row-label-stack { flex-direction:column; align-items:flex-start; gap:2px; }
-.sd .overview-row-label-stack b { display:inline-flex; align-items:center; gap:7px; font-size:var(--fs-small); font-weight:700; color:var(--dark); }
+.sd .overview-row-label-stack b { display:inline-flex; align-items:center; gap:7px; font-size:var(--fs-body); font-weight:700; color:var(--dark); }
 .sd .overview-row-label-stack em { font-style:normal; font-size:var(--fs-small); color:var(--text-sec); }
-.sd .overview-row-val-quiet { font-family:'DM Sans',sans-serif; font-size:var(--fs-small); font-weight:var(--fw-small); color:var(--text-sec); white-space:normal; }
+.sd .overview-row-val-quiet { font-family:'DM Sans',sans-serif; font-size:var(--fs-body); font-weight:var(--fw-small); color:var(--text-sec); white-space:normal; }
 /* The caveat under the button, in the same pale blue as the total it qualifies. */
-.sd .overview-note { display:flex; gap:10px; margin:0 24px 22px; padding:12px 16px; border-radius:12px; background:var(--blue-pale); font-size:var(--fs-small); color:var(--text-sec); line-height:1.5; }
+.sd .overview-note { display:flex; gap:10px; margin:0 24px 22px; padding:12px 16px; border-radius:12px; background:var(--blue-pale); font-size:var(--fs-body); color:var(--text-sec); line-height:1.5; }
 .sd .overview-note-ico { display:flex; flex-shrink:0; color:var(--blue); margin-top:1px; }
 .sd .overview-note-ico svg { width:16px; height:16px; }
 .sd .overview-note-text b { display:block; font-weight:700; color:var(--blue); margin-bottom:2px; }

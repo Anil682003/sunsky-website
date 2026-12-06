@@ -193,7 +193,7 @@ describe('the hotel: board and accommodation chips, the facilities row', () => {
   });
 
   it('names the country in full, never its code, and shows no "+N more" after the facilities', async () => {
-    // Seven guest-facing amenities: five fill the row, the two over are simply not there.
+    // Seven guest-facing amenities: the card's two columns hold up to eight, so all seven show.
     const seven = ['Swimming pool', 'Wi-fi', 'Sauna', 'Gym', 'Restaurant', 'Bar', 'Car park']
       .map((facilityName, i) => ({ facilityCode: i + 1, facilityGroupCode: 70, facilityName }));
     info.byCode['301'] = { countryCode: 'ID', cityName: 'Bali', zoneName: 'Terunyan', facilities: seven };
@@ -202,8 +202,8 @@ describe('the hotel: board and accommodation chips, the facilities row', () => {
     const card = await cardOf('301');
     const place = card.querySelector('[class*="rcPlace"]');
     expect(place.textContent).toBe('Terunyan·Bali·Indonesië');   // the dots are their own spans
-    expect(card.querySelectorAll('[class*="rcFacts"] > span')).toHaveLength(5);
-    expect(card.textContent).not.toMatch(/\+2 meer|\+\d+ more/);
+    expect(card.querySelectorAll('[class*="rcFacts"] > li')).toHaveLength(7);
+    expect(card.textContent).not.toMatch(/\+\d+ meer|\+\d+ more/);
   });
 
   it('names a Geo Data country as the dashboard has it, not as the browser translates it', async () => {

@@ -11,7 +11,7 @@ import { DURATION_BANDS, bandByLabel, stayDaysToNights, stayCheckOut, packageRet
 import AirportSearch from '../../../components/AirportSearch/AirportSearch';
 import { DEFAULT_ORIGIN, airportCity, airportLabel, airportToValue, airportIso, departureGroups } from '../../../utils/airports';
 import { flagUrl, flagSrc } from '../../../utils/countryFlag';
-import { renderHeroTitle, renderHeroTitleParts } from './heroTitle';
+import { heroTitleNode } from './heroTitle';
 import { heroCopy } from './heroCopy';
 import { countryName, geoCountryName } from '../../../utils/countryName';
 import { useDepartureAirports } from '../../../hooks/useDepartureAirports';
@@ -34,6 +34,7 @@ import { earliestCheckInISO, lastDepartureISO, lastDateFor } from '../../../util
 import { loadPax, savePax, occupancyOf, roomsFromOccupancy } from '../../../utils/paxStore';
 import { loadSearch, saveSearch } from '../../../utils/searchStore';
 import { navHeightPx } from '../../../utils/navHeight';
+import DateInput from '../../../components/DateInput/DateInput';
 
 // Duration bands shown in the search box. Each band is a day-range with a representative stay
 // length in nights — the concrete duration the search prices for that band. Picking a band + a
@@ -227,7 +228,7 @@ export default function Hero() {
   // that line off the hero), and the only way to tell it from "never configured" is to keep
   // the unset case out of the string space entirely. Same rule the title parts below follow.
   const [cmsBadge, setCmsBadge]         = useState(null);
-  const [cmsTitle, setCmsTitle]         = useState('');
+  const [cmsTitle, setCmsTitle]         = useState(null);
   // The dashboard's three-part title, once it has one. Null means it is still on
   // the older single field and renderHeroTitle reads that instead.
   const [cmsTitleParts, setCmsTitleParts] = useState(null);
@@ -240,7 +241,8 @@ export default function Hero() {
     // != null, not truthiness: the API sends badgeText:"" for a badge the dashboard
   // cleared, and a truthy test threw that answer away and re-showed the built-in text.
     if (hero.badgeText != null) setCmsBadge(hero.badgeText);
-    if (hero.title)            setCmsTitle(hero.title);
+    // != null: title:"" is the dashboard clearing the headline (heroTitleNode).
+    if (hero.title != null)    setCmsTitle(hero.title);
     // An empty highlight is a real choice (a title with no accent), so the parts
     // count as set when ANY of the three has been written, not when all have.
     if (
@@ -323,6 +325,12 @@ export default function Hero() {
       'hero.subtitle',
       'Sun-soaked beaches, vibrant cities, and hidden gems — all at the best guaranteed prices.'
     )
+  );
+
+  // The headline: unset shows the built-in line, cleared in the dashboard shows nothing.
+  const heroTitle = heroTitleNode(
+    { parts: cmsTitleParts, title: cmsTitle, fallback: t('hero.title', 'Where will you\nchase the *sun*?') },
+    styles.script
   );
 
   // A layer shows once it has something to show: either a CMS photo that has finished
@@ -1834,7 +1842,9 @@ export default function Hero() {
                               </em>
                             ) : ''}
                           </span>
-                          <input type="date" className={styles.travDobInput} value={dob} max={todayISO} onChange={(e) => updateChildDob(ri, ci, e.target.value)} />
+                          <DateInput className={styles.travDobWrap} inputClassName={styles.travDobInput} value={dob} max={todayISO}
+                            openAt={`${new Date().getFullYear() - 8}-01-01`}
+                            onChange={(iso) => updateChildDob(ri, ci, iso)} />
                         </div>
                       );
                     })}
@@ -1893,13 +1903,7 @@ export default function Hero() {
       <div className={styles.content}>
         {badgeText && <div className={styles.badge}>{badgeText}</div>}
 
-        <h1 className={styles.title}>
-          {renderHeroTitleParts(cmsTitleParts || {}, styles.script)
-            || renderHeroTitle(
-              cmsTitle || t('hero.title', 'Where will you\nchase the *sun*?'),
-              styles.script
-            )}
-        </h1>
+        {heroTitle && <h1 className={styles.title}>{heroTitle}</h1>}
 
         {subtitleText && <p className={styles.subtitle}>{cmsText(subtitleText)}</p>}
 

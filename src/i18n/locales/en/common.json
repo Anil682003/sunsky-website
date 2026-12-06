@@ -11,6 +11,13 @@
     "moreInformation": "More information",
     "empty": "This page is being written. Please check back soon."
   },
+  "select": {
+    "search": "Search…",
+    "noResults": "No results"
+  },
+  "dateInput": {
+    "placeholder": "dd/mm/yyyy"
+  },
   "dob": {
     "months": "January,February,March,April,May,June,July,August,September,October,November,December",
     "day": "Day",
@@ -159,6 +166,12 @@
     "weekdays": "Mon,Tue,Wed,Thu,Fri,Sat,Sun",
     "prevMonth": "Previous month",
     "nextMonth": "Next month",
+    "prevYear": "Previous year",
+    "nextYear": "Next year",
+    "prevYears": "Previous years",
+    "nextYears": "Next years",
+    "chooseYear": "Choose month and year",
+    "open": "Open calendar",
     "flexibility": "Date flexibility",
     "exactDates": "Exact dates",
     "plusMinus_one": "± {{count}} day",

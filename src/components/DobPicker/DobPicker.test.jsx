@@ -1,13 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
 import { useState } from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import DobPicker from './DobPicker';
 
-// A controlled wrapper, because the bug this component had only appears when a parent owns the
-// value: the parent stores one ISO string, a lone day does not make one, and so every partial
-// selection came straight back as an empty control. Testing the component in isolation with a
-// fixed value would never have caught it.
+// A controlled wrapper, because the bug this component once had only appears when a parent owns
+// the value: the parent stores one ISO string, a half-entered date does not make one, and so a
+// partial entry came straight back as an empty control. Testing with a fixed value would never
+// have caught it.
 function Harness({ initial = '', travelDate = '2026-10-10', onValue }) {
   const [value, setValue] = useState(initial);
   return (
@@ -21,76 +21,60 @@ function Harness({ initial = '', travelDate = '2026-10-10', onValue }) {
   );
 }
 
-// The site's own language is Dutch, so the accessible names are Dag / Maand / Jaar. Matched
-// on either, so the test names the field rather than the current translation of it.
-const box = (re) => screen.getByRole('combobox', { name: re });
-const day = () => box(/^(Day|Dag)$/i);
-const month = () => box(/^(Month|Maand)$/i);
-const year = () => box(/^(Year|Jaar)$/i);
+const field = () => screen.getByLabelText('Date of birth, child 1');
 
-describe('entering a date one field at a time', () => {
-  it('keeps each choice while the date is still incomplete', async () => {
+describe('typing a date (Levent 6 Dec 2026: the site\'s own date field, not three dropdowns)', () => {
+  it('keeps what is typed while the date is still incomplete', async () => {
     const user = userEvent.setup();
     render(<Harness />);
-
-    // The regression: picking a day published '' to the parent, which handed back an empty
-    // value, which reset the select. No date could ever be entered.
-    await user.selectOptions(day(), '14');
-    expect(day()).toHaveValue('14');
-
-    await user.selectOptions(month(), '8');
-    expect(day()).toHaveValue('14');
-    expect(month()).toHaveValue('8');
-
-    await user.selectOptions(year(), '2018');
-    expect([day().value, month().value, year().value]).toEqual(['14', '8', '2018']);
+    await user.type(field(), '1408');
+    expect(field()).toHaveValue('14/08');
+    await user.type(field(), '2018');
+    expect(field()).toHaveValue('14/08/2018');
   });
 
-  it('tells the parent nothing until the date is real, then tells it once', async () => {
+  it('tells the parent nothing real until the date is real', async () => {
     const user = userEvent.setup();
     const onValue = vi.fn();
     render(<Harness onValue={onValue} />);
-
-    await user.selectOptions(day(), '14');
-    await user.selectOptions(month(), '8');
-    expect(onValue).toHaveBeenLastCalledWith('');    // a day and a month is not a birthday
-
-    await user.selectOptions(year(), '2018');
+    await user.type(field(), '140820');
+    expect(onValue.mock.calls.every(([iso]) => iso === '')).toBe(true);
+    await user.type(field(), '18');
     expect(onValue).toHaveBeenLastCalledWith('2018-08-14');
   });
 
   it('shows the age once it can be worked out, against the travel date', async () => {
     const user = userEvent.setup();
     render(<Harness travelDate="2026-10-10" />);
-    await user.selectOptions(day(), '14');
-    await user.selectOptions(month(), '8');
-    await user.selectOptions(year(), '2018');
-    // Born 14 Aug 2018, travelling 10 Oct 2026: eight, having turned eight in August.
-    expect(screen.getByText(/8 (years old when you travel|jaar op de reisdatum)/)).toBeInTheDocument();
+    await user.type(field(), '14082018');
+    expect(screen.getByText(/\b8\b/)).toBeInTheDocument();
+  });
+
+  it('shows a date set from outside', () => {
+    render(<Harness initial="2019-03-05" />);
+    expect(field()).toHaveValue('05/03/2019');
   });
 });
 
-describe('the day list follows the month', () => {
-  it('offers 29 days in a leap February and 28 otherwise', async () => {
-    const user = userEvent.setup();
-    render(<Harness />);
-    await user.selectOptions(month(), '2');
-    await user.selectOptions(year(), '2020');
-    expect(day().querySelectorAll('option')).toHaveLength(29 + 1);   // + the placeholder
-
-    await user.selectOptions(year(), '2021');
-    expect(day().querySelectorAll('option')).toHaveLength(28 + 1);
-  });
-
-  it('clamps a day the new month does not have, rather than emitting 31 November', async () => {
+describe('picking on the calendar', () => {
+  it('jumps to a year and a month, then takes the day', async () => {
     const user = userEvent.setup();
     const onValue = vi.fn();
     render(<Harness onValue={onValue} />);
-    await user.selectOptions(day(), '31');
-    await user.selectOptions(year(), '2021');
-    await user.selectOptions(month(), '11');            // November has 30
-    expect(day()).toHaveValue('30');
-    expect(onValue).toHaveBeenLastCalledWith('2021-11-30');
+    await user.click(screen.getByRole('button', { name: /calendar|kalender/i }));
+    const cal = screen.getByRole('dialog');
+    await user.click(within(cal).getByRole('button', { name: /choose month and year|kies maand en jaar/i }));
+    // Year blocks of twelve; the calendar opened eight years back, so 2018 is on screen or one
+    // page back.
+    const yearBtn = within(cal).queryByRole('button', { name: '2018' })
+      || (await user.click(within(cal).getByRole('button', { name: /previous years|vorige jaren/i })),
+      within(cal).getByRole('button', { name: '2018' }));
+    await user.click(yearBtn);
+    await user.click(within(cal).getByRole('button', { name: /^(august|augustus)$/i }));
+    await user.click(within(cal).getByRole('button', { name: /^14 (august|augustus) 2018$/i }));
+    expect(onValue).toHaveBeenLastCalledWith('2018-08-14');
+    expect(field()).toHaveValue('14/08/2018');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
 
@@ -98,28 +82,30 @@ describe('errors', () => {
   it('stays quiet while the date is merely unfinished', async () => {
     const user = userEvent.setup();
     render(<Harness />);
-    await user.selectOptions(day(), '14');
+    await user.type(field(), '14');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('speaks up as soon as a complete date is impossible', async () => {
     const user = userEvent.setup();
     render(<Harness />);
-    // 2026 is not a leap year, so 29 February does not exist. Nothing further the customer
+    // 2021 is not a leap year, so 29 February does not exist. Nothing further the customer
     // types will fix it, so it is wrong straight away rather than on submit.
-    await user.selectOptions(month(), '2');
-    await user.selectOptions(year(), '2026');
-    await user.selectOptions(day(), '28');
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await user.type(field(), '29022021');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(field()).toHaveAttribute('aria-invalid', 'true');
   });
 
-  it('marks the fields, not just the message', async () => {
-    render(<Harness initial="" />);
+  it('says a future date is in the future', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.type(field(), `0101${new Date().getFullYear() + 1}`);
+    expect(screen.getByRole('alert')).toHaveTextContent(/future|toekomst/i);
+  });
+
+  it('marks the field, not just the message, once Save asks for it', () => {
     render(<DobPicker id="d2" label="x" value="" onChange={() => {}} travelDate="2026-10-10" showError />);
-    // showError is what a failed Save sets: an unfinished date becomes an error only once
-    // something has actually asked for it.
-    const invalid = document.querySelectorAll('[aria-invalid="true"]');
-    expect(invalid.length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('alert').length).toBeGreaterThan(0);
+    expect(document.querySelector('[aria-invalid="true"]')).toBeTruthy();
+    expect(screen.getByRole('alert')).toBeInTheDocument();
   });
 });

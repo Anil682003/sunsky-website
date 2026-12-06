@@ -473,6 +473,8 @@ const ICON = {
   plane: <S><path d="M17.8 19.2L16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z" /></S>,
   board: <S><path d="M18 8h1a4 4 0 010 8h-1" /><path d="M2 8h16v9a4 4 0 01-4 4H6a4 4 0 01-4-4V8z" /></S>,
   moon:  <S><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" /></S>,
+  // Days, not nights (Levent, 6 Dec 2026): a trip length counted in days gets the sun.
+  sun:   <S><circle cx="12" cy="12" r="4.5" /><path d="M12 2v2M12 20v2M4.2 4.2l1.5 1.5M18.3 18.3l1.5 1.5M2 12h2M20 12h2M4.2 19.8l1.5-1.5M18.3 5.7l1.5-1.5" /></S>,
   check: <S sw={2.5}><path d="M20 6L9 17l-5-5" /></S>,
   share: <S><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8" /><polyline points="16 6 12 2 8 6" /><line x1="12" y1="2" x2="12" y2="15" /></S>,
   heart: <S><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z" /></S>,
@@ -4723,7 +4725,7 @@ export default function HotelDetail() {
               <span className="sd-hero-rule" />
               <div className="sd-hero-chips">
                 {shownBoard && <span className="sd-chip">{ICON.board} {shownBoard}</span>}
-                <span className="sd-chip">{ICON.moon} {tripDayLabel}</span>
+                <span className="sd-chip">{ICON.sun} {tripDayLabel}</span>
                 <span className="sd-chip">{ICON.users} {t('chips.adults', { count: Number(sAdults) || 2, defaultValue: `${Number(sAdults) || 2} adult${(Number(sAdults) || 2) > 1 ? 's' : ''}` })}{Number(sChildren) > 0 ? t('chips.childrenSuffix', { count: Number(sChildren), defaultValue: `, ${sChildren} child${Number(sChildren) > 1 ? 'ren' : ''}` }) : ''}</span>
                 {fromPP != null && <span className="sd-chip sd-chip-price">{ICON.tag} {t('chips.fromPP', { amount: pc(fromPP), defaultValue: `from ${pc(fromPP)} p.p.` })}</span>}
               </div>
@@ -5301,8 +5303,11 @@ export default function HotelDetail() {
                                   indicative) price: never labelled "live" before it is (Ch 1 §8A).
                                   A confirmed price carries no label at all (client design, Nov 2026):
                                   the pill above already says it is live, and the figure is the news. */}
-                              {(liveBusy || !liveRoom) && (
-                                <div className="av-price-label">{liveBusy ? (pdEstimate || boxNow != null ? t('prices.lastKnownPrice', 'Last known price') : '') : pdEstimate ? t('prices.estimatedPrice', 'Estimated price') : ''}</div>
+                              {/* No price at all while the check runs, not even the last known one
+                                  (Levent, 6 Dec 2026): the figure appears once flight and hotel are
+                                  both confirmed. The spinner below holds its place. */}
+                              {!liveBusy && !liveRoom && (
+                                <div className="av-price-label">{pdEstimate ? t('prices.estimatedPrice', 'Estimated price') : ''}</div>
                               )}
                               {/* PER PERSON is the headline, because that is the figure the fare
                                   strip beside it quotes and the one travellers compare on. The
@@ -5327,7 +5332,7 @@ export default function HotelDetail() {
                                   <span><b>{pc(Math.abs(boxPPMovedShown))} p.p.</b> {boxPPMovedShown < 0 ? t('prices.lowerAfterCheck', 'lower after live check') : t('prices.higherAfterCheck', 'higher after live check')}</span>
                                 </div>
                               )}
-                              {(liveRoom || pdEstimate) && (() => {
+                              {!liveBusy && (liveRoom || pdEstimate) && (() => {
                                 // Who the sum covers, in the words the rest of the page uses.
                                 const party = t('chips.adults', { count: availAdults, defaultValue: `${availAdults} adult${availAdults === 1 ? '' : 's'}` })
                                   + (availChildren > 0 ? t('rooms.childrenSuffixDot', { count: availChildren, defaultValue: ` · ${availChildren} child${availChildren === 1 ? '' : 'ren'}` }) : '');
@@ -5387,7 +5392,7 @@ export default function HotelDetail() {
                               where they sit with the price they belong to. Every value is
                               derived, never assumed: the dates are the ones the strip was
                               asked about, and the baggage is the supplier's own allowance. */}
-                          <div className={`fc-facts${transport === 'hotel_only' ? ' fc-facts-stay' : ''}${transport === 'package' && liveFlight?.baggage ? ' fc-facts-bags' : ''}`}>
+                          <div className={`fc-facts${transport === 'hotel_only' ? ' fc-facts-stay' : ''}${transport === 'package' && (liveBusy || liveFlight?.baggage) ? ' fc-facts-bags' : ''}`}>
                             <div className="fc-facts-grid">
                               <div className="fcu-item">
                                 <span className="fcu-ico">{ICON.cal}</span>
@@ -5415,7 +5420,7 @@ export default function HotelDetail() {
                                 )}
                               </div>
                               <div className="fcu-item">
-                                <span className="fcu-ico">{ICON.moon}</span>
+                                <span className="fcu-ico">{ICON.sun}</span>
                                 <span className="fcu-k">{t('prices.numberOfDays', 'Number of days')}</span>
                                 <span className="fcu-v">{tripDayLabel}</span>
                               </div>
@@ -5435,7 +5440,17 @@ export default function HotelDetail() {
                                   the cabin bag only when it is stated or implied by a hold bag,
                                   the personal item on the same baseline the flight-details
                                   table already prints it on. */}
-                              {transport === 'package' && liveFlight?.baggage && (() => {
+                              {/* While the check runs the tile is already there, saying so, so the
+                                  strip has the same four places before and after (Levent, 6 Dec
+                                  2026); the allowance itself appears only once it is verified. */}
+                              {transport === 'package' && liveBusy && (
+                                <div className="fcu-item fcu-bags">
+                                  <span className="fcu-ico">{ICON.checkedBag}</span>
+                                  <span className="fcu-k">{t('overview.baggage', 'Baggage')}</span>
+                                  <span className="fcu-v fcu-v-pending">{t('prices.baggageBeingChecked', 'Being checked…')}</span>
+                                </div>
+                              )}
+                              {transport === 'package' && !liveBusy && liveFlight?.baggage && (() => {
                                 const checked = checkedAllowance(liveFlight.baggage);
                                 const cabin = cabinAllowance(liveFlight.baggage);
                                 const personal = personalAllowance(liveFlight.baggage);

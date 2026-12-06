@@ -52,6 +52,7 @@ import {
   trackBeginCheckout, trackPurchase, contextFromBooking, stashPurchaseContext,
 } from '../../analytics';
 import './Checkout.css';
+import DateInput from '../../components/DateInput/DateInput';
 import { fetchMargins, packageMarginOf, hotelOnlyMarginOf } from '../../utils/margins';
 
 const STRIPE_PK = import.meta.env.VITE_STRIPE_PUBLIC_KEY;
@@ -326,6 +327,8 @@ const isNonRefundableStay = (hotel) => {
 // told about it afterwards; the submit-time check stays as the guarantee. Computed at module
 // load so it is not an impure call during render.
 const TODAY_ISO = new Date().toISOString().split('T')[0];
+// Where an empty date-of-birth calendar opens: thirty years back, not on this month.
+const ADULT_DOB_OPEN_AT = `${new Date().getFullYear() - 30}-01-01`;
 
 /* ════════ helpers ════════ */
 const emailOk = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v || '');
@@ -3338,8 +3341,9 @@ function CheckoutContent({ stripe, elements }) {
                         </Field>
                         <Field label={t('checkout:fields.dateOfBirth', 'Date of birth')} req err={errors['priv.dateOfBirth']} ok={!!priv.dateOfBirth && !bookerUnderage(priv.dateOfBirth)}
                           hint={leadIsBooker ? t('checkout:fields.sharedWithTraveller1', 'Shared with traveller 1') : undefined}>
-                          <input className="ck-input" type="date" value={priv.dateOfBirth} max={TODAY_ISO}
-                            onChange={(e) => setShared('dateOfBirth')(e.target.value)} />
+                          <DateInput className="ck-dateinput" inputClassName="ck-input" value={priv.dateOfBirth} max={TODAY_ISO}
+                            min="1900-01-01" openAt={ADULT_DOB_OPEN_AT} autoComplete="bday"
+                            onChange={(iso) => setShared('dateOfBirth')(iso)} />
                         </Field>
                       </div>
 
@@ -3534,10 +3538,10 @@ function CheckoutContent({ stripe, elements }) {
                                   </button>
                                 </div>
                               ) : (
-                                <input className="ck-input" type="date" value={trav.dateOfBirth}
-                                  max={TODAY_ISO}
+                                <DateInput className="ck-dateinput" inputClassName="ck-input" value={trav.dateOfBirth}
+                                  max={TODAY_ISO} min="1900-01-01" openAt={ADULT_DOB_OPEN_AT}
                                   autoFocus={dobUnlocked === i}
-                                  onChange={(e) => setT(i, 'dateOfBirth')(e.target.value)} />
+                                  onChange={(iso) => setT(i, 'dateOfBirth')(iso)} />
                               )}
                             </TravField>
                             <TravField label={t('checkout:fields.nationality', 'Nationality')} req err={errors[`t${i}.nationality`]} ok={!!trav.nationality}>

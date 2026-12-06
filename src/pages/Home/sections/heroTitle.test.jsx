@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { renderHeroTitleParts, renderHeroTitle } from './heroTitle';
+import { renderHeroTitleParts, renderHeroTitle, heroTitleNode } from './heroTitle';
 
 /**
  * Which word of the hero headline is gold.
@@ -77,5 +77,28 @@ describe('the older single-field title', () => {
 
   it('renders nothing for an empty title', () => {
     expect(renderHeroTitle('', SCRIPT)).toBeNull();
+  });
+});
+
+describe('a headline the dashboard cleared (Levent, 6 Dec 2026)', () => {
+  const FALLBACK = 'Where will you\nchase the *sun*?';
+
+  it('shows nothing when the single title field is set but empty', () => {
+    expect(heroTitleNode({ parts: null, title: '', fallback: FALLBACK }, SCRIPT)).toBeNull();
+    expect(heroTitleNode({ parts: null, title: '  ', fallback: FALLBACK }, SCRIPT)).toBeNull();
+  });
+
+  it('shows nothing when all three title parts are empty', () => {
+    expect(heroTitleNode({ parts: { before: '', highlight: '', after: '' }, title: '', fallback: FALLBACK }, SCRIPT)).toBeNull();
+  });
+
+  it('shows the built-in line only while the dashboard never set a title', () => {
+    draw(heroTitleNode({ parts: null, title: null, fallback: FALLBACK }, SCRIPT));
+    expect(gold()).toHaveTextContent('sun');
+  });
+
+  it('shows the dashboard title when it has one', () => {
+    draw(heroTitleNode({ parts: null, title: 'Waar ga jij de zon achterna?', fallback: FALLBACK }, SCRIPT));
+    expect(screen.getByRole('heading')).toHaveTextContent('Waar ga jij de zon achterna?');
   });
 });

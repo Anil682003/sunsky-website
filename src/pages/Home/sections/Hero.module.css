@@ -1222,9 +1222,10 @@
   padding:2px 8px;
   border-radius:9999px;
 }
+.travDobWrap { flex:0 0 auto; width:164px; }
 .travDobInput {
-  flex:0 0 auto;
-  width:152px;
+  width:100%;
+  box-sizing:border-box;
   padding:9px 12px;
   border-radius:10px;
   border:1px solid rgba(15,40,100,0.18);
@@ -1233,8 +1234,6 @@
   font-family:inherit;
   font-size: var(--fs-control);
   outline:none;
-  cursor:pointer;
-  color-scheme:light;
   transition:border-color 0.2s, box-shadow 0.2s;
 }
 .travDobInput:focus {

@@ -6,6 +6,7 @@ import { moneyCompact } from '../../utils/money';
 import { sellingEuros } from '../../utils/tripPrice';
 import axiosInstance from '../../services/axiosInstance';
 import './Transfers.css';
+import DateInput from '../../components/DateInput/DateInput';
 
 // Fallback visual for the checkout/confirmation summary card when HotelBeds
 // returns no vehicle image (matches the FlightDetail FLIGHT_IMG pattern).
@@ -285,7 +286,7 @@ export default function Transfers() {
                 <span className="tr-field-ic">{ICON.cal}</span>
                 <div className="tr-field-body">
                   <span className="tr-field-label">{t('transfers:fields.pickupDate', 'Pickup date')}</span>
-                  <input type="date" min={todayISO} value={date} onChange={(e) => setDate(e.target.value)} />
+                  <DateInput min={todayISO} value={date} onChange={setDate} />
                 </div>
               </div>
               <div className="tr-field">
@@ -302,7 +303,7 @@ export default function Transfers() {
                     <span className="tr-field-ic">{ICON.cal}</span>
                     <div className="tr-field-body">
                       <span className="tr-field-label">{t('transfers:fields.returnDate', 'Return date')}</span>
-                      <input type="date" min={date || todayISO} value={inDate} onChange={(e) => setInDate(e.target.value)} />
+                      <DateInput min={date || todayISO} value={inDate} openAt={date || null} onChange={setInDate} />
                     </div>
                   </div>
                   <div className="tr-field">

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { filterDefaults } from './filterDefaults';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n';
@@ -411,6 +412,10 @@ const packageBaggage = (flight) => {
   return { cabin, checked };
 };
 
+// How many amenities a result card lists: two columns of four, which fits the space between
+// the chips and the foot of the card without making the card taller (Levent, 6 Dec 2026).
+const CARD_FACILITIES = 8;
+
 // 12px line icons for the curated facility chips — one 24×24 stroke path per topFacilities()
 // icon key, rendered through the existing <Icon>. `fallback` covers any future ladder key.
 const FAC_ICON_D = {
@@ -462,8 +467,12 @@ function CountryFlag({ code }) {
   );
 }
 
-function FilterSection({ title, defaultOpen, children }) {
-  const [open, setOpen] = useState(defaultOpen);
+/* Every section starts closed (Levent, 6 Dec 2026), except Total trip price, which his
+   screenshot shows open, and any section that already holds a ticked filter (a theme link,
+   a shared URL): a filter that is on but folded away is a filter nobody can find to undo.
+   Opened or closed by hand, a section stays that way. */
+function FilterSection({ title, defaultOpen = false, children }) {
+  const [open, setOpen] = useState(defaultOpen || filterDefaults.allOpen);
   return (
     <div className={`${styles.filterSection} ${open ? styles.filterOpen : ''}`}>
       <div className={styles.filterHeader} onClick={() => setOpen(!open)}>
@@ -487,12 +496,13 @@ function FilterCheck({ label, checked, onChange }) {
 }
 
 // A capped facet list: shows the first `limit` rows and a "Show all (N) / Show less" toggle,
+// on EVERY filter section with more than six options (Levent, 6 Dec 2026),
 // so a long facet (dozens of facilities/activities) doesn't turn the sidebar into an endless
 // scroll. Any currently-CHECKED row beyond the cap is pulled into the visible set, so a picked
 // filter never hides itself.
 function FacetList({ items, limit = 6, isChecked, render }) {
   const { t } = useTranslation('results');
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(filterDefaults.allOpen);
   let shown = items;
   if (!expanded && items.length > limit) {
     const head = items.slice(0, limit);
@@ -3430,7 +3440,7 @@ export default function Results() {
           as an empty control promising a narrowing that cannot happen. */}
       {/* Only for one picked city with two or more arrival airports (Levent 23 Oct). */}
       {showArrivals && (
-        <FilterSection title={t('filters.arrivalAirport', 'Arrival airport')} defaultOpen>
+        <FilterSection title={t('filters.arrivalAirport', 'Arrival airport')} defaultOpen={filters.arrivals?.length > 0}>
           <p className={styles.apHint}>{t('filters.pickAirports', 'Choose one or more airports')}</p>
           {filters.arrivals.length > 0 && (
             <div className={styles.scopeChips}>
@@ -3458,7 +3468,7 @@ export default function Results() {
           a priced flight has a stop (the airport allows one), or it is already ticked so it can be
           unticked. With every destination direct-only it would filter nothing, so it stays away. */}
       {filters.transport === 'package' && (filters.nonstop || allHotels.some((h) => (h.pkg?.flight?.stops || 0) > 0)) && (
-        <FilterSection title={t('filters.connections', 'Connections')} defaultOpen>
+        <FilterSection title={t('filters.connections', 'Connections')} defaultOpen={!!filters.nonstop}>
           {/* The same two states as the hotel page's flight list (UI-12, §12B.9): untouched is
               every route the destination allows, ticked is direct both ways. */}
           <FilterCheck
@@ -3527,23 +3537,31 @@ export default function Results() {
       </FilterSection>
 
       {/* Board Type — DYNAMIC from the cache: only boards that exist for this search, with counts. */}
-      <FilterSection title={t('filters.boardType', 'Board Type')} defaultOpen>
+      <FilterSection title={t('filters.boardType', 'Board Type')} defaultOpen={filters.boards?.length > 0}>
         {Object.keys(boardFacets).length === 0 ? (
           <p className={styles.filterEmpty}>{loading ? t('filters.loading', 'Loading…') : t('filters.noBoardData', 'No board data for this search.')}</p>
         ) : (
-          Object.entries(boardFacets).sort((a, b) => b[1] - a[1]).map(([code, n]) => (
-            <FilterCheck key={code} label={`${getBoardLabel(code)} (${n})`} checked={filters.boards.includes(code)} onChange={() => toggleCode('boards', code)} />
-          ))
+          <FacetList
+            items={Object.entries(boardFacets).sort((a, b) => b[1] - a[1])}
+            isChecked={([code]) => filters.boards.includes(code)}
+            render={([code, n]) => (
+              <FilterCheck key={code} label={`${getBoardLabel(code)} (${n})`} checked={filters.boards.includes(code)} onChange={() => toggleCode('boards', code)} />
+            )}
+          />
         )}
       </FilterSection>
 
       {/* Offers — only those inside a shown price for this search, with counts (Levent, 12 Nov
           2026). Hidden when the search has none; a ticked one stays so it can be unticked. */}
       {PROMO_CODES.some((c) => promoFacets[c] > 0 || filters.promos.includes(c)) && (
-        <FilterSection title={t('filters.promos', 'Offers')} defaultOpen>
-          {PROMO_CODES.filter((c) => promoFacets[c] > 0 || filters.promos.includes(c)).map((c) => (
-            <FilterCheck key={c} label={`${promoLabel(c)} (${promoFacets[c] || 0})`} checked={filters.promos.includes(c)} onChange={() => toggleCode('promos', c)} />
-          ))}
+        <FilterSection title={t('filters.promos', 'Offers')} defaultOpen={filters.promos?.length > 0}>
+          <FacetList
+            items={PROMO_CODES.filter((c) => promoFacets[c] > 0 || filters.promos.includes(c))}
+            isChecked={(c) => filters.promos.includes(c)}
+            render={(c) => (
+              <FilterCheck key={c} label={`${promoLabel(c)} (${promoFacets[c] || 0})`} checked={filters.promos.includes(c)} onChange={() => toggleCode('promos', c)} />
+            )}
+          />
         </FilterSection>
       )}
 
@@ -3557,18 +3575,29 @@ export default function Results() {
       )}
 
       {/* Star Rating — DYNAMIC from the admin facets, with counts. */}
-      <FilterSection title={t('filters.starRating', 'Star Rating')} defaultOpen>
+      <FilterSection title={t('filters.starRating', 'Star Rating')} defaultOpen={filters.stars?.length > 0}>
         {facets.stars.length === 0 ? (
           <p className={styles.filterEmpty}>{facetsStatus === 'loading' ? t('filters.loading', 'Loading…') : t('filters.noStarData', 'No star data for this search.')}</p>
         ) : (
-          facets.stars.map((s) => (
-            <FilterCheck
-              key={s.stars}
-              label={`${'★'.repeat(s.stars)} ${starLabel(s.stars)} (${s.hotels})`}
-              checked={filters.stars.includes(s.stars)}
-              onChange={() => toggleCode('stars', s.stars)}
-            />
-          ))
+          <FacetList
+            items={facets.stars}
+            isChecked={(s) => filters.stars.includes(s.stars)}
+            render={(s) => (
+              <FilterCheck
+                key={s.stars}
+                // The stars as the hotel cards draw them: their size and their yellow (Levent,
+                // 6 Dec 2026), then the words and the count in the filter's own text.
+                label={(
+                  <>
+                    {s.stars > 0 && <span className={styles.filterStars} aria-hidden="true">{'★'.repeat(s.stars)}</span>}
+                    {`${starLabel(s.stars)} (${s.hotels})`}
+                  </>
+                )}
+                checked={filters.stars.includes(s.stars)}
+                onChange={() => toggleCode('stars', s.stars)}
+              />
+            )}
+          />
         )}
       </FilterSection>
 
@@ -3582,9 +3611,12 @@ export default function Results() {
           A hotel with no harvested rating is not in any band, and picking one therefore hides it.
           That is what the filter says, but it is also why it clears in one click. */}
       {facets.review?.length > 0 && (
-        <FilterSection title={t('filters.review', 'Guest rating')} defaultOpen>
+        <FilterSection title={t('filters.review', 'Guest rating')} defaultOpen={!!filters.minRating}>
           <div role="radiogroup" aria-label={t('filters.review', 'Guest rating')}>
-            {facets.review.map((band) => (
+            <FacetList
+              items={facets.review}
+              isChecked={(band) => Number(filters.minRating) === band.minRating}
+              render={(band) => (
               <label key={band.minRating} className={styles.reviewRow}>
                 <input
                   type="radio"
@@ -3599,7 +3631,8 @@ export default function Results() {
                 <span className={styles.reviewWord}>{scoreWord(band.minRating)}</span>
                 <span className={styles.reviewCount}>({band.hotels.toLocaleString(numberLocale)})</span>
               </label>
-            ))}
+              )}
+            />
           </div>
           {filters.minRating !== '' && (
             <button type="button" className={styles.filterClearLink} onClick={() => setFilter('minRating', '')}>
@@ -3609,7 +3642,7 @@ export default function Results() {
         </FilterSection>
       )}
 
-      <FilterSection title={t('filters.accommodationType', 'Accommodation Type')} defaultOpen={false}>
+      <FilterSection title={t('filters.accommodationType', 'Accommodation Type')} defaultOpen={filters.accommodation?.length > 0}>
         {facets.accommodation.length === 0 ? (
           <p className={styles.filterEmpty}>{facetsStatus === 'loading' ? t('filters.loading', 'Loading…') : t('filters.noAccommodationData', 'No accommodation data for this search.')}</p>
         ) : (
@@ -3625,7 +3658,7 @@ export default function Results() {
 
       {/* Holiday Type — DYNAMIC from the admin facets (only themes that apply to the scope, with counts). */}
       {/* Holiday Types (Levent, 17-18 Nov 2026): Zonvakanties, Stedentrips, … — category Holiday. */}
-      <FilterSection title={t('filters.holidayType', 'Holiday Types')} defaultOpen>
+      <FilterSection title={t('filters.holidayType', 'Holiday Types')} defaultOpen={filters.themes?.length > 0}>
         {facetsStatus === 'error' ? (
           <p className={styles.filterEmpty}>{t('filters.holidayTypesUnavailable', 'Holiday types unavailable (content service unreachable).')}</p>
         ) : facetsStatus === 'loading' && facets.holiday.length === 0 ? (
@@ -3652,7 +3685,7 @@ export default function Results() {
           that have holidays in THIS search, with how many — counted by the admin over the results
           with each theme's rule. A ticked theme searches its rule (utils/holidayThemes.js); one no
           longer in the list stays shown so it can be unticked. */}
-      <FilterSection title={t('filters.holidayThemes', 'Holiday Themes')} defaultOpen>
+      <FilterSection title={t('filters.holidayThemes', 'Holiday Themes')} defaultOpen={filters.hthemes?.length > 0 || !!filters.adultsOnly}>
         {hthemeItems.length === 0 ? (
           <p className={styles.filterEmpty}>
             {facets.hthemes ? t('filters.noHolidayThemes', 'No holiday themes for this search.') : t('filters.loading', 'Loading…')}
@@ -3687,28 +3720,36 @@ export default function Results() {
       {/* Distance — filter by MAX distance to the beach / city centre (admin facets group 40).
           Single-select per type; re-picking the active option clears it. */}
       {(facets.beachDistance.length > 0 || facets.centreDistance.length > 0) && (
-        <FilterSection title={t('filters.distance', 'Distance')} defaultOpen={false}>
+        <FilterSection title={t('filters.distance', 'Distance')} defaultOpen={!!filters.maxBeach || !!filters.maxCentre}>
           {facets.beachDistance.length > 0 && (
             <>
               <div className={styles.scopeGroupLabel}>{t('filters.toBeach', 'To the beach')}</div>
-              {facets.beachDistance.map((b) => (
-                <FilterCheck key={`b${b.maxMetres}`} label={`${metresLabel(b.maxMetres)} (${b.hotels})`} checked={filters.maxBeach === b.maxMetres} onChange={() => setMaxDistance('maxBeach', b.maxMetres)} />
-              ))}
+              <FacetList
+                items={facets.beachDistance}
+                isChecked={(b) => filters.maxBeach === b.maxMetres}
+                render={(b) => (
+                  <FilterCheck key={`b${b.maxMetres}`} label={`${metresLabel(b.maxMetres)} (${b.hotels})`} checked={filters.maxBeach === b.maxMetres} onChange={() => setMaxDistance('maxBeach', b.maxMetres)} />
+                )}
+              />
             </>
           )}
           {facets.centreDistance.length > 0 && (
             <>
               <div className={styles.scopeGroupLabel}>{t('filters.toCentre', 'To the city centre')}</div>
-              {facets.centreDistance.map((c) => (
-                <FilterCheck key={`c${c.maxMetres}`} label={`${metresLabel(c.maxMetres)} (${c.hotels})`} checked={filters.maxCentre === c.maxMetres} onChange={() => setMaxDistance('maxCentre', c.maxMetres)} />
-              ))}
+              <FacetList
+                items={facets.centreDistance}
+                isChecked={(c) => filters.maxCentre === c.maxMetres}
+                render={(c) => (
+                  <FilterCheck key={`c${c.maxMetres}`} label={`${metresLabel(c.maxMetres)} (${c.hotels})`} checked={filters.maxCentre === c.maxMetres} onChange={() => setMaxDistance('maxCentre', c.maxMetres)} />
+                )}
+              />
             </>
           )}
         </FilterSection>
       )}
 
       {/* Facilities — DYNAMIC from the admin facets (group 70), unique with counts. */}
-      <FilterSection title={t('filters.facilities', 'Facilities')} defaultOpen={false}>
+      <FilterSection title={t('filters.facilities', 'Facilities')} defaultOpen={filters.facilities?.length > 0}>
         {facets.facilities.length === 0 ? (
           <p className={styles.filterEmpty}>{facetsStatus === 'loading' ? t('filters.loading', 'Loading…') : t('filters.noFacilitiesData', 'No facilities data for this search.')}</p>
         ) : (
@@ -3724,7 +3765,7 @@ export default function Results() {
 
       {/* Family & Kids — curated child-friendly amenities (admin facets), with counts. */}
       {facets.kids.length > 0 && (
-        <FilterSection title={t('filters.familyKids', 'Family & Kids')} defaultOpen={false}>
+        <FilterSection title={t('filters.familyKids', 'Family & Kids')} defaultOpen={filters.kids?.length > 0}>
           <FacetList
             items={facets.kids}
             isChecked={(k) => filters.kids.includes(k.code)}
@@ -3738,7 +3779,7 @@ export default function Results() {
       {/* Activities — DYNAMIC from the admin facets (groups 73/74/90 + 71 catering), with counts.
           Keyed by group AND code: the same code appears in several groups under different names
           (410 is both Hot tub and Surfing), so the bare code is not a unique row identity. */}
-      <FilterSection title={t('filters.activities', 'Activities')} defaultOpen={false}>
+      <FilterSection title={t('filters.activities', 'Activities')} defaultOpen={filters.activities?.length > 0}>
         {facets.activities.length === 0 ? (
           <p className={styles.filterEmpty}>{facetsStatus === 'loading' ? t('filters.loading', 'Loading…') : t('filters.noActivitiesData', 'No activities data for this search.')}</p>
         ) : (
@@ -4297,8 +4338,8 @@ export default function Results() {
                 // The kind of property, for the grey chip: the bulk record's code, else the
                 // classification its rating already draws.
                 const accomType = accommodationTypeKey(info, dispRating);
-                // Curated top-5 amenities + overflow count for the chip row.
-                const fac = topFacilities(info?.facilities);
+                // The curated amenities for the two-column list in the middle of the card.
+                const fac = topFacilities(info?.facilities, CARD_FACILITIES);
                 // The theme's informational amenities this hotel has (none → no line).
                 const shownInfo = themeAmenities(info?.facilities, themeShow);
                 // Location line: clean geo name first, title-cased raw supplier city as
@@ -4476,24 +4517,26 @@ export default function Results() {
                       </div>
                     )}
 
-                    {/* Amenities: borderless icon+label items on ONE line at the foot of the
-                        column, under a hairline, as the approved card draws them. No "+N more":
-                        the card shows the five that matter and the hotel page lists the rest. */}
+                    {/* Amenities (Levent, 6 Dec 2026): in the empty middle of the card, top to
+                        bottom in two columns, one icon size and one font size. Only what the
+                        hotel's own facility list has; nothing is shown as missing. No "+N more":
+                        the hotel page lists the rest. */}
+                    {fac.top.length > 0 && (
+                      <ul className={styles.rcFacts} aria-label={t('card.facilities', 'Hotel facilities')}
+                        style={{ gridTemplateRows: `repeat(${Math.ceil(fac.top.length / 2)}, auto)` }}>
+                        {fac.top.map((f) => (
+                          <li key={f.icon} className={styles.rcFact}>
+                            <span className={styles.rcFactIco}>
+                              <Icon d={FAC_ICON_D[f.icon] || FAC_ICON_D.fallback} size={16} sw={1.7} />
+                            </span>
+                            <span className={styles.rcFactLabel}>{f.label}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                     {shownInfo.length > 0 && (
                       <div className={styles.rcThemeInfo}>
                         {t('card.themeInfo', 'Also here')}: {shownInfo.join(' · ')}
-                      </div>
-                    )}
-                    {fac.top.length > 0 && (
-                      <div className={styles.rcFacts} aria-label={t('card.facilities', 'Hotel facilities')}>
-                        {fac.top.map((f) => (
-                          <span key={f.icon} className={styles.rcFact}>
-                            <span className={styles.rcFactIco}>
-                              <Icon d={FAC_ICON_D[f.icon] || FAC_ICON_D.fallback} size={14} sw={1.7} />
-                            </span>
-                            {f.label}
-                          </span>
-                        ))}
                       </div>
                     )}
                   </div>

@@ -85,7 +85,7 @@ describe('a child slot with no date carried from the search', () => {
     renderCheckout();
     await waitFor(() => expect(childCard()).toBeTruthy());
     // Editable (nothing to lock), but not silent about the age behind the price.
-    expect(childCard().querySelector('input[type="date"]')).toBeTruthy();
+    expect(childCard().querySelector('input[data-date-input]')).toBeTruthy();
     expect(childCard()).toHaveTextContent(/geprijsd als 10-jarige/i);
   });
 

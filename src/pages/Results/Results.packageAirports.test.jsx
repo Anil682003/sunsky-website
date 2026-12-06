@@ -6,6 +6,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Results from './Results';
+import { filterDefaults } from './filterDefaults';
 import { fetchPackages } from '../../api/filters';
 
 vi.mock('react-router-dom', async (orig) => ({ ...(await orig()), useNavigate: () => vi.fn() }));
@@ -45,6 +46,7 @@ vi.mock('../../api/filters', () => ({
 let FEASIBILITY;
 const NO_PACKAGES = { hotels: [], hasMore: false, destinationStatus: {}, boardFacets: {} };
 beforeEach(() => {
+  filterDefaults.allOpen = true;   // these tests drive the filters, not the collapsed start
   get.mockReset();
   fetchPackages.mockImplementation(() => Promise.resolve(NO_PACKAGES));
   FEASIBILITY = { success: true, origins: ['BRU', 'DUS'], arrivals: { AYT: { status: 'FEASIBLE', trips: 129 }, GZP: { status: 'NOT_FEASIBLE', trips: 0 } } };

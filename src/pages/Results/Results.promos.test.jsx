@@ -5,6 +5,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Results from './Results';
+import { filterDefaults } from './filterDefaults';
 
 vi.mock('react-router-dom', async (orig) => ({ ...(await orig()), useNavigate: () => vi.fn() }));
 vi.mock('react-redux', () => ({ useSelector: (fn) => fn({ auth: { isAuthenticated: false } }) }));
@@ -64,6 +65,7 @@ const pkg = (code, total, extra = {}) => ({
 let ROWS;
 let FACETS;
 beforeEach(() => {
+  filterDefaults.allOpen = true;   // these tests drive the filters, not the collapsed start
   ROWS = [];
   answers.packages = [];
   answers.offerFacets = {};

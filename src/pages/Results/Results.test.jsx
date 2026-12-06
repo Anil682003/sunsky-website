@@ -3,6 +3,7 @@ import { render, screen, waitFor, within, fireEvent } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import Results from './Results';
+import { filterDefaults } from './filterDefaults';
 import { priceScale } from './priceScale';
 
 // ── Module mocks ──────────────────────────────────────────────────────────────
@@ -207,6 +208,8 @@ function cheapest(qs) {
 }
 
 beforeEach(() => {
+  // Most tests drive the filters; the collapsed start is covered in Results.ui.test.jsx.
+  filterDefaults.allOpen = true;
   calls = [];
   bulkBodies = [];
   destinationsResponse = () => Promise.resolve({ ok: true, json: () => Promise.resolve({ count: ALL_DESTINATIONS.length, destinations: ALL_DESTINATIONS.map((code) => ({ code })) }) });
@@ -1309,6 +1312,8 @@ describe('guest rating', () => {
 // type narrows the results while its box stays unticked — the traveller sees a short list with
 // no visible reason and no way to undo it. Every case below is about that boundary.
 describe('URL-seeded filters (vacation-type cards)', () => {
+  // These open their sections the way a traveller does, so they start from the real collapsed state.
+  beforeEach(() => { filterDefaults.allOpen = false; });
   // The pricing-scope call (counts=false) carries the ticked filters; the sidebar-counts call
   // that runs beside it does not (facet counts are scope-level).
   const lastFacetCall = () => facetCalls.filter((c) => c.opts.counts === false).at(-1);
@@ -1330,7 +1335,11 @@ describe('URL-seeded filters (vacation-type cards)', () => {
     ],
     beachDistance: [{ maxMetres: 500, hotels: 6 }],
   };
-  const openSection = (user, title) => user.click(screen.getAllByText(title)[0]);
+  // A section holding a ticked filter already starts open; clicking it would shut it again.
+  const openSection = async (user, title) => {
+    const head = screen.getAllByText(title)[0];
+    if (!head.closest('[class*="filterOpen"]')) await user.click(head);
+  };
 
   it('seeds a star rating as a NUMBER, so its checkbox renders checked', async () => {
     facetLists = SEED_FACETS;
@@ -1341,8 +1350,8 @@ describe('URL-seeded filters (vacation-type cards)', () => {
     expect(stars).toEqual([5]);
     // A string "5" would still filter — and leave the box below unticked.
     expect(stars.map((s) => typeof s)).toEqual(['number']);
-    expect(sidebarCheck('★★★★★ 5 sterren')).toBeChecked();
-    expect(sidebarCheck('★★★★ 4 sterren')).not.toBeChecked();
+    expect(sidebarCheck('5 sterren')).toBeChecked();
+    expect(sidebarCheck('4 sterren')).not.toBeChecked();
   });
 
   it('drops a star value no facet row could ever show', async () => {

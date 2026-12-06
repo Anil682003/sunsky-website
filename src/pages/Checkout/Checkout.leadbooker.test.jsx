@@ -5,7 +5,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { Provider } from 'react-redux';
 import { configureStore, createSlice } from '@reduxjs/toolkit';
 import Checkout from './Checkout';
-import { contactFields, fieldByLabel, fill } from '../../test/checkoutForm';
+import { contactFields, fieldByLabel, fill, setDob, dobOf } from '../../test/checkoutForm';
 
 // "This traveller is also the lead booker" starts UNticked: traveller 1 and the booker are two
 // separate people until the traveller says they're the same one. Ticking it then populates the
@@ -88,13 +88,13 @@ describe('traveller 1 is also the lead booker', () => {
     await user.click(tickBox());   // link the two
 
     await user.type(trav('voornaam'), 'Ilhan');
-    fill('geboortedatum', '2001-02-16', travCard());
+    setDob(travCard(), '2001-02-16');
     fill('nationaliteit', 'Turkish', travCard());
     // The radio itself is visually hidden, so it is clicked the way the label does it.
     travCard().querySelectorAll('.ck-radio input[type="radio"]')[1].click();   // Female
 
     expect(booker('voornaam')).toHaveValue('Ilhan');
-    expect(booker('geboortedatum')).toHaveValue('2001-02-16');
+    expect(dobOf(fieldByLabel('geboortedatum', contactFields()))).toBe('2001-02-16');
     expect(booker('nationaliteit')).toHaveValue('Turkish');
     expect(booker('geslacht')).toHaveValue('FEMALE');
   });

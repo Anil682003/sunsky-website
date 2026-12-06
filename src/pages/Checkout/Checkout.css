@@ -760,6 +760,7 @@ img.ck-sum-leg-air { background:#fff; border:1px solid var(--border-light); padd
   animation:ckPop .3s var(--ease-spring) both; }
 .ck-boxed .ck-tick svg { width:15px; height:15px; }
 .ck-boxed select.ck-input + .ck-tick { right:34px; }   /* clear of the chevron */
+.ck-boxed .ck-dateinput + .ck-tick { right:46px; }   /* clear of the calendar button */
 .ck-boxed .ck-errmsg, .ck-boxed .ck-hint { padding-left:2px; }
 
 /* ════ TRAVELLER FIELDS ════
