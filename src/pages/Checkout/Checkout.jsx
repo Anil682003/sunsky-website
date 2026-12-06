@@ -2079,6 +2079,16 @@ function CheckoutContent({ stripe, elements }) {
   // Checkout shows every amount with two decimals (Price Display brief, 26 Nov 2026): € 1.211,00.
   // The amount is unchanged: a selling price is still the whole euro rounded up (sellingEuros).
   const money = (n) => moneyFull(sellingEuros(n ?? 0) ?? 0, { currency: ccy });
+  // Insurance as the customer reads it, from the site's translations (Levent, last UI batch:
+  // "Allianz annuleringsverzekering", "€ 4,00 per reiziger per dag"). The dashboard keeps one
+  // English label per policy; the BOOKING still carries that label, because the admin translates
+  // its documents and matches its legal rules on it. Without a provider, the label as it is.
+  const insName = (opt) => {
+    if (!opt) return '';
+    const key = opt === cancelOption ? 'cancelName' : opt === travelOption ? 'travelName' : null;
+    return key && opt.provider ? t(`checkout:insurance.${key}`, { provider: opt.provider, defaultValue: opt.label }) : opt.label;
+  };
+  const insBasis = (opt) => priceBasisLabel(opt, ccy, t);
   // A total a percentage discount gave cents shows them exactly (the server charges to the cent).
   const moneyTotal = (n) => (Math.abs((Number(n) || 0) - Math.round(Number(n) || 0)) < 0.005
     ? money(Math.round(Number(n) || 0))
@@ -2860,8 +2870,8 @@ function CheckoutContent({ stripe, elements }) {
   const selIns = insAmount > 0
     ? {
         id: cancelAmount && travelAmount ? 'both' : cancelAmount ? 'cancel' : 'travel',
-        name: [cancelAmount && (cancelOption?.label || t('checkout:insurance.cancellationFallback', 'Cancellation insurance')),
-          travelAmount && (travelOption?.label || t('checkout:insurance.travelFallback', 'Travel insurance'))].filter(Boolean).join(' + '),
+        name: [cancelAmount && (insName(cancelOption) || t('checkout:insurance.cancellationFallback', 'Cancellation insurance')),
+          travelAmount && (insName(travelOption) || t('checkout:insurance.travelFallback', 'Travel insurance'))].filter(Boolean).join(' + '),
         covers: [],
       }
     : null;
@@ -3123,13 +3133,13 @@ function CheckoutContent({ stripe, elements }) {
                         {travelOption && (
                       <div className="ck-rv-row">
                         <span className="ck-rv-k">{t('checkout:insurance.travelTitle', 'Travel insurance')}</span>
-                        <span className="ck-rv-v">{travelCount ? `${travelOption.label} (${t('checkout:duration.travellers', { count: travelCount, defaultValue_one: '{{count}} traveller', defaultValue_other: '{{count}} travellers' })})` : t('checkout:insurance.noTravel', 'Not selected')}</span>
+                        <span className="ck-rv-v">{travelCount ? `${insName(travelOption)} (${t('checkout:duration.travellers', { count: travelCount, defaultValue_one: '{{count}} traveller', defaultValue_other: '{{count}} travellers' })})` : t('checkout:insurance.noTravel', 'Not selected')}</span>
                       </div>
                         )}
                         {cancelOption && (
                       <div className="ck-rv-row">
                         <span className="ck-rv-k">{t('checkout:insurance.cancellationTitle', 'Cancellation insurance')}</span>
-                        <span className="ck-rv-v">{cancelIns ? cancelOption.label : t('checkout:insurance.noTravel', 'Not selected')}</span>
+                        <span className="ck-rv-v">{cancelIns ? insName(cancelOption) : t('checkout:insurance.noTravel', 'Not selected')}</span>
                       </div>
                         )}
                       </div>
@@ -4024,8 +4034,8 @@ function CheckoutContent({ stripe, elements }) {
                       onClick={() => setCancelIns(true)}>
                       <span className="ck-tr-radio">{cancelIns === true && <i />}</span>
                       <span className="ck-tr-main">
-                        <span className="ck-tr-name hd">{cancelOption.label}</span>
-                        <span className="ck-tr-sub">{cancelOption.description || t('checkout:insurance.cancellationForAll', 'Cancellation insurance for all travellers')}</span>
+                        <span className="ck-tr-name hd">{insName(cancelOption)}</span>
+                        <span className="ck-tr-sub">{t('checkout:insurance.cancellationForAll', 'Cancellation insurance for all travellers')}</span>
                         {cancelOption.provider && <span className="ck-ins-by">{t('checkout:insurance.providedBy', { provider: cancelOption.provider, defaultValue: 'Provided by {{provider}}' })}</span>}
                       </span>
                       <span className="ck-tr-price">
@@ -4082,14 +4092,14 @@ function CheckoutContent({ stripe, elements }) {
                   <div className="ck-bagkind">
                     <span className="ck-bagkind-ico">{ICON.umbrella}</span>
                     <div className="ck-bagkind-text">
-                      <b>{travelOption.label}</b>
-                      <span>{travelOption.description || t('checkout:insurance.coverWhileTravelling', 'Cover for you and your luggage while travelling.')}</span>
+                      <b>{insName(travelOption)}</b>
+                      <span>{t('checkout:insurance.travelDesc', 'Travel insurance per traveller per day')}</span>
                       <span className="ck-kind-chips">
                         {/* The days the cover is CHARGED for, not the hotel nights. A one-way
                             flight has no nights, and "0 reisdagen" beside a EUR 4 total read
                             as a bug even though the price was right. */}
                         <span className="ck-kind-chip">{ICON.cal} {t('checkout:duration.travelDays', { count: insuredDays(insuranceDays), defaultValue_one: '{{count}} travel day', defaultValue_other: '{{count}} travel days' })}</span>
-                        <span className="ck-kind-chip">{ICON.shieldCheck} {priceBasisLabel(travelOption, ccy)}</span>
+                        <span className="ck-kind-chip">{ICON.shieldCheck} {insBasis(travelOption)}</span>
                       </span>
                       <span className="ck-kind-note">{t('checkout:insurance.eachTravellerDifferentChoice', 'Each traveller can make a different choice.')}</span>
                     </div>
@@ -4110,8 +4120,8 @@ function CheckoutContent({ stripe, elements }) {
                             onClick={() => setTravelIns((v) => ({ ...v, [i]: true }))}>
                             <span className="ck-tr-radio">{travelIns[i] === true && <i />}</span>
                             <span className="ck-tr-main">
-                              <span className="ck-tr-name hd">{travelOption.label}</span>
-                              <span className="ck-tr-sub">{priceBasisLabel(travelOption, ccy)} × {t('checkout:duration.days', { count: insuredDays(insuranceDays), defaultValue_one: '{{count}} day', defaultValue_other: '{{count}} days' })}</span>
+                              <span className="ck-tr-name hd">{insName(travelOption)}</span>
+                              <span className="ck-tr-sub">{insBasis(travelOption)} × {t('checkout:duration.days', { count: insuredDays(insuranceDays), defaultValue_one: '{{count}} day', defaultValue_other: '{{count}} days' })}</span>
                               {travelOption.provider && <span className="ck-ins-by">{t('checkout:insurance.providedBy', { provider: travelOption.provider, defaultValue: 'Provided by {{provider}}' })}</span>}
                             </span>
                             <span className="ck-tr-price"><small>{t('checkout:transfer.total', 'total')}</small>{money(each)}</span>
@@ -4753,12 +4763,12 @@ function CheckoutContent({ stripe, elements }) {
                       "Insurance €91" says nothing about what was actually bought. */}
                   {cancelAmount > 0 && (
                     <div className="ck-sum-row ck-sum-row-ins">
-                      <span>{ICON.shieldCheck} {cancelOption?.label || t('checkout:insurance.cancellationFallback', 'Cancellation insurance')}</span><b>{money(cancelAmount)}</b>
+                      <span>{ICON.shieldCheck} {insName(cancelOption) || t('checkout:insurance.cancellationFallback', 'Cancellation insurance')}</span><b>{money(cancelAmount)}</b>
                     </div>
                   )}
                   {travelAmount > 0 && (
                     <div className="ck-sum-row ck-sum-row-ins">
-                      <span>{ICON.shieldCheck} {travelOption?.label || t('checkout:insurance.travelFallback', 'Travel insurance')} × {travelCount}</span><b>{money(travelAmount)}</b>
+                      <span>{ICON.shieldCheck} {insName(travelOption) || t('checkout:insurance.travelFallback', 'Travel insurance')} × {travelCount}</span><b>{money(travelAmount)}</b>
                     </div>
                   )}
                   {supportCharge.amount > 0 && supportLevel && (

@@ -124,6 +124,10 @@
 .ck-pane.ck-back { animation:ckPaneL .5s var(--ease) both; }
 /* Extras step: shown at once, no slide or fade-in (Levent, batch 5). */
 .ck-pane.ck-still, .ck-pane.ck-still .ck-ins, .ck-pane.ck-still .ck-trav { animation:none; }
+/* ...and its cards are visible at once. They used to wait for the scroll reveal, which only sees
+   cards present when the step opens: one that mounted later (the transfer, after its search)
+   stayed invisible and left an empty gap (Levent, last UI batch). */
+.ck .ck-pane.ck-still .ck-reveal { opacity:1; transform:none; transition:none; }
 
 /* ════ BANNERS ════ */
 .ck-auth-banner, .ck-signin-invite { display:flex; align-items:center; gap:14px; padding:15px 18px;

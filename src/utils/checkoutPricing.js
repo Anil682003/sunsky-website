@@ -100,16 +100,21 @@ export const priceInsurance = (option, { pax = 1, nights = 1, baseSubtotal = 0 }
   }
 };
 
-/** How an option's price reads under its name: "€ 4,00 per traveller per day", "6% of your trip". */
-export const priceBasisLabel = (option, ccy = '€') => {
+/**
+ * How an option's price reads under its name: "€ 4,00 per reiziger per dag", "6% van je reis".
+ * With i18next's `t` the words come from the checkout translations (Levent, last UI batch: the
+ * English text showed on the Dutch site); without it, English.
+ */
+export const priceBasisLabel = (option, ccy = '€', t = null) => {
   if (!option) return '';
   const v = Number(option.value) || 0;
+  const say = (key, en, vars) => (t ? t(`checkout:insurance.${key}`, { ...vars, defaultValue: en }) : en);
   switch (option.mode) {
-    case 'perPersonPerDay': return `${moneyFull(v, { currency: ccy })} per traveller, per day`;
-    case 'perPerson':       return `${moneyFull(v, { currency: ccy })} per traveller`;
-    case 'fixed':           return `${moneyFull(Math.round(v), { currency: ccy })} for the whole booking`;
+    case 'perPersonPerDay': { const price = moneyFull(v, { currency: ccy }); return say('basisPerPersonPerDay', `${price} per traveller per day`, { price }); }
+    case 'perPerson':       { const price = moneyFull(v, { currency: ccy }); return say('basisPerPerson', `${price} per traveller`, { price }); }
+    case 'fixed':           { const price = moneyFull(Math.round(v), { currency: ccy }); return say('basisFixed', `${price} for the whole booking`, { price }); }
     case 'percent':
-    default:                return `${v}% of your trip`;
+    default:                return say('basisPercent', `${v}% of your trip`, { value: v });
   }
 };
 
