@@ -1073,13 +1073,11 @@
 .sd .av-price-confirmed .avail-forpax { order:0; font-size:var(--fs-small); font-weight:var(--fw-small); color:var(--text-sec); }
 .sd .av-price-confirmed .av-price-total-amt b { font-family:'Sora',sans-serif; font-size:var(--fs-card-title); font-weight:var(--fw-card-title); color:var(--dark); letter-spacing:-.02em; }
 .sd .av-price-confirmed .avail-price-old { font-size:var(--fs-small); }
-/* The new total sits dead centre under the p.p. price; the struck old total hangs off its
-   left edge instead of pushing it right (Levent, batch 3). */
-.sd .av-price-confirmed .av-price-total-amt { position:relative; display:inline-block; }
-.sd .av-price-confirmed .av-price-total-amt .avail-price-old {
-  position:absolute; right:100%; top:50%; transform:translateY(-50%);
-  margin-right:8px; white-space:nowrap;
-}
+/* The struck old total and the new one are centred together, as one line under the p.p.
+   price (Deepak, 7 Dec 2026: with only the new total centred, the old one hanging off its left
+   made the line look pushed aside). */
+.sd .av-price-confirmed .av-price-total-amt { display:inline-flex; align-items:baseline; justify-content:center; gap:8px; }
+.sd .av-price-confirmed .av-price-total-amt .avail-price-old { margin:0; white-space:nowrap; }
 /* The last known (cached) price while the live check runs: shown, but quiet — it is not live yet. */
 .sd .av-price-total.av-price-known { opacity:.55; }
 .sd .av-price-total .avail-price-old { color:var(--text-light); font-weight:600; margin-right:7px; text-decoration:line-through; }
