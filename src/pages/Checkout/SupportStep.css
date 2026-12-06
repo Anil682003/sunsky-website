@@ -37,7 +37,7 @@
 /* ── the grid of cards ── */
 .ck-sup-grid { display:grid; gap:14px; margin-top:4px; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); }
 .v-compact .ck-sup-grid.cols-3 { grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; }
-.v-wide .ck-sup-grid { grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:18px; }
+.v-wide .ck-sup-grid { grid-template-columns:repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap:18px; }
 
 .ck-sup-card { position:relative; display:flex; flex-direction:column; gap:10px; width:100%; text-align:left; cursor:pointer;
   padding:18px 16px 14px; border-radius:14px; border:1.5px solid var(--sup-line); background:#fff; font:inherit; color:inherit;
@@ -51,7 +51,12 @@
 .ck-sup-badge.hot { background:var(--sup-orange); color:var(--sup-ink); }
 .ck-sup-badge.best { background:var(--sup-blue); }
 .v-compact .ck-sup-badge { position:absolute; top:-11px; left:50%; transform:translateX(-50%); }
-.v-wide .ck-sup-badge { margin-left:auto; }
+.v-wide .ck-sup-badge { margin-left:auto; flex:none; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+/* The badge stays inside its card (Levent, 7 Dec 2026: "Beste ondersteuning" ran past the
+   Premium card): the name takes the room left and wraps; with too little room the badge drops
+   under the name instead of past the border. */
+.v-wide .ck-sup-top { flex-wrap:wrap; row-gap:6px; }
+.v-wide .ck-sup-top .ck-sup-name { flex:1 1 auto; min-width:0; }
 
 .ck-sup-top { display:flex; align-items:center; gap:10px; }
 .ck-sup-ico { flex:none; display:flex; width:38px; height:38px; align-items:center; justify-content:center; border-radius:50%;

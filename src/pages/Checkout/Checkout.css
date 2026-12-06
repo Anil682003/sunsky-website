@@ -1223,7 +1223,20 @@ img.ck-air-mark { background:#fff; border:1px solid var(--border-light); padding
    Two free-text cards on the add-ons step. Neither costs anything, so neither looks like
    a product: no price column, no radio next to the heading, and a soft amber ground that
    separates "tell us something" from the rows above that charge for a choice. */
-.ck-wish { background:linear-gradient(180deg,#FFFCF5,#FFF9EE); border-color:#F6E3C3; }
+/* Special requests and the message to SUNSKY (Levent, 7 Dec 2026): a Nee / Ja question first,
+   the form only on Ja; white like every other card, no empty band while closed. */
+.ck-yn { display:flex; flex-wrap:wrap; gap:10px; margin-top:10px; }
+.ck-yn .ck-yn-opt { width:auto; padding:10px 18px; gap:10px; }
+.ck-yn-label { font-size:var(--fs-body); font-weight:600; color:var(--text); }
+.ck-yn-wide { display:grid; grid-template-columns:1fr 1fr; margin-top:0; }
+.ck-yn-wide .ck-yn-opt { width:100%; }
+.ck-yn-closed .ck-bagkind, .ck-note .ck-bagkind { border-bottom:0; padding-bottom:0; margin-bottom:0; }
+/* Special requests: the head's own rule is the divider once open (one line, not two). */
+.ck-wish .ck-yn-body { border-top:0; margin-top:0; padding-top:0; }
+.ck-note.ck-yn-closed .ck-yn-q { margin-top:16px; }
+.ck-yn-body { border-top:1px solid var(--border-light); margin-top:18px; padding-top:4px; }
+.ck-yn-lead { margin:14px 0 0; font-size:var(--fs-small); color:var(--text-sec); line-height:1.55; }
+.ck-yn-body .ck-yn-lead + .ck-area { margin-top:10px; }
 .ck-opt { display:inline-block; margin-left:9px; padding:2px 9px; border-radius:var(--r-full);
   background:var(--sun-warm,#FFF1DC); border:1px solid #FFDFAC; color:#B45309;
   font-family:"DM Sans",sans-serif; font-size:var(--fs-micro); font-weight:700; letter-spacing:.02em; vertical-align:middle; }

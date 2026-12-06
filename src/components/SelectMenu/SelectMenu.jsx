@@ -33,6 +33,10 @@ export default function SelectMenu({
   ariaLabel,
   /** The search box's prompt on a long list ("Zoek nationaliteit…"); the generic one otherwise. */
   searchPlaceholder,
+  /** Draw the chevron inside the trigger (sort menus; the forms draw theirs with CSS). */
+  chevron = false,
+  /** 'end': the list lines up with the trigger's right edge (a menu at the end of a toolbar). */
+  align = 'start',
 }) {
   const { t } = useTranslation('common');
   const [open, setOpen] = useState(false);
@@ -131,10 +135,13 @@ export default function SelectMenu({
         data-value={value}
       >
         <span className={styles.triggerText}>{current ? current.label : placeholder}</span>
+        {chevron && (
+          <svg className={styles.chev} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+        )}
       </button>
 
       {open && (
-        <div ref={panelRef} className={styles.panel}>
+        <div ref={panelRef} className={`${styles.panel} ${align === 'end' ? styles.panelEnd : ''}`}>
           {searchable && (
             <div className={styles.searchWrap}>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">

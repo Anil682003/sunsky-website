@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import SelectMenu from '../../components/SelectMenu/SelectMenu';
 import i18n from '../../i18n';
 import { moneyCompact, moneyFull } from '../../utils/money';
 import { sellingEuros } from '../../utils/tripPrice';
@@ -615,9 +616,9 @@ export default function Flights() {
             <button className="fl-mfilter" onClick={() => setDrawer(true)}>{ICON.filter} {t('flights:toolbar.filters', 'Filters')}{activeFilters > 0 && <em>{activeFilters}</em>}</button>
             <div className="fl-sortwrap">
               <span className="fl-sortlbl">{t('flights:toolbar.sort', 'Sort')}</span>
-              <select className="fl-sort" value={sort} onChange={(e) => setSort(e.target.value)}>
-                {sortOptions().map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
-              </select>
+              <SelectMenu triggerClassName="fl-sort" ariaLabel={t('flights:toolbar.sort', 'Sort')} value={sort}
+                onChange={setSort} chevron align="end"
+                options={sortOptions().map((o) => ({ value: o.v, label: o.l }))} />
             </div>
           </div>
         </div>

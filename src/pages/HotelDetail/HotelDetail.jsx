@@ -24,6 +24,7 @@ import { localCostOfRate, localCost } from '../../utils/localCosts';
 import LocalCosts from '../../components/LocalCosts/LocalCosts';
 import HotelInfoBox from '../../components/HotelInfoBox/HotelInfoBox';
 import SupplierRemarks from '../../components/SupplierRemarks/SupplierRemarks';
+import SelectMenu from '../../components/SelectMenu/SelectMenu';
 import { useHotelInfo } from '../../hooks/useHotelInfo';
 import { chargesOfRate, hotelInfoSections } from '../../utils/hotelInfo';
 import { checkTimeOf, checkTimeText, withoutCheckTimeSentences } from '../../utils/checkTimes';
@@ -7144,12 +7145,11 @@ export default function HotelDetail() {
               {t('flightModal.filters', 'Filters')}{activeFilterCount ? ` · ${activeFilterCount}` : ''}
             </button>
             <div className="modal-sort">
-              <label htmlFor="fsort">{t('flightModal.sort', 'Sort:')}</label>
+              <span id="fsort-label">{t('flightModal.sort', 'Sort:')}</span>
               <span className="modal-sort-field">
-                <select id="fsort" value={fSort} onChange={(e) => setFSort(e.target.value)}>
-                  {SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-                </select>
-                <S size={15} sw={2.4} aria-hidden="true"><path d="M6 9l6 6 6-6" /></S>
+                <SelectMenu id="fsort" triggerClassName="modal-sort-btn" ariaLabelledBy="fsort-label" value={fSort}
+                  onChange={setFSort} chevron align="end"
+                  options={SORTS.map((s) => ({ value: s.id, label: s.label }))} />
               </span>
             </div>
             <button className="modal-close" ref={modalCloseRef} onClick={() => setModalOpen(false)} aria-label={t('actions.close', 'Close')}>

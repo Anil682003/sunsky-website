@@ -636,6 +636,8 @@
     "forTravellers_other": "({{count}} reizigers)"
   },
   "wishes": {
+    "question": "Heb je speciale wensen die je aan de accommodatie wilt doorgeven?",
+    "letUsKnow": "Laat ons je speciale wensen weten. We geven deze door aan de accommodatie.",
     "title": "Speciale wensen voor je verblijf",
     "optional": "Optioneel",
     "intro": "Heb je speciale wensen voor je verblijf? Laat het ons weten, dan geven we ze door aan de accommodatie.",
@@ -647,6 +649,7 @@
     "forwarded": "Doorgestuurd naar de accommodatie"
   },
   "note": {
+    "question": "Wil je een vraag, opmerking of verzoek doorgeven aan SUNSKY?",
     "title": "Bericht aan SUNSKY",
     "intro": "Heb je een vraag, bijzondere wens of extra hulp nodig tijdens je reis? Laat het ons weten. Ons team helpt je graag verder.",
     "whatAbout": "Waarover gaat je bericht?",
@@ -787,5 +790,9 @@
     "documentsText": "Controleer op tijd welke reisdocumenten, visa en vaccinaties je voor je bestemming nodig hebt. Iedere reiziger heeft een geldig paspoort of een geldige identiteitskaart nodig.",
     "travelAdvice": "Actueel reisadvies",
     "standardInfoBefore": "Voor deze reis geldt:"
+  },
+  "answer": {
+    "no": "Nee",
+    "yes": "Ja"
   }
 }

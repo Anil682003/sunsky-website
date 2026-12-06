@@ -643,6 +643,25 @@ const CkSelect = ({ label, value, onChange, options, placeholder, searchPlacehol
   </div>
 );
 
+/**
+ * Nee / Ja before an optional form (Levent, 7 Dec 2026: the special requests and the message to
+ * SUNSKY open only on "Ja"). The checkout's own radio cards; `wide` splits them over the width.
+ */
+const YesNo = ({ value, onChange, label, wide = false }) => {
+  const { t } = useTranslation('checkout');
+  return (
+    <div className={`ck-yn${wide ? ' ck-yn-wide' : ''}`} role="radiogroup" aria-label={label}>
+      {[false, true].map((v) => (
+        <button type="button" key={String(v)} role="radio" aria-checked={value === v}
+          className={`ck-tr ck-yn-opt${value === v ? ' act' : ''}`} onClick={() => onChange(v)}>
+          <span className="ck-tr-radio">{value === v && <i />}</span>
+          <span className="ck-yn-label">{v ? t('checkout:answer.yes', 'Yes') : t('checkout:answer.no', 'No')}</span>
+        </button>
+      ))}
+    </div>
+  );
+};
+
 const TravField = ({ label, req, err, hint, ok, children }) => (
   <div className={`ck-tvf${err ? ' ck-err' : ''}`}>
     <label className="ck-tvf-label">{label}{req && <span className="ck-req"> *</span>}</label>
@@ -1450,6 +1469,12 @@ function CheckoutContent({ stripe, elements }) {
   const [noteKind, setNoteKind] = useState(() => draft?.noteKind || 'general');
   const [noteFor, setNoteFor] = useState(() => (draft?.noteFor || []).filter((i) => i < travellers.length));
   const [noteText, setNoteText] = useState(() => draft?.noteText || '');
+  // "Nee" until the customer answers "Ja"; on "Nee" a text typed earlier stays on screen-state
+  // but is never sent, reviewed or counted (Levent, 7 Dec 2026).
+  const [wishOn, setWishOn] = useState(() => draft?.wishOn === true);
+  const [noteOn, setNoteOn] = useState(() => draft?.noteOn === true);
+  const wishSent = wishOn ? hotelWish.trim() : '';
+  const noteSent = noteOn ? noteText.trim() : '';
   /* ── one product, two legs ───────────────────────────────────────────────────
      The supplier answers a return search with a service PER DIRECTION, so a single
      shuttle came back as two rows that read as two identical products — which is exactly
@@ -1740,10 +1765,10 @@ function CheckoutContent({ stripe, elements }) {
       pro: { legalName: pro.legalName, vatNumber: pro.vatNumber },
       leadIsBooker, travellers, cancelIns, travelIns, bags,
       transferId: pickedOption?.id || pendingTransferId.current || null,
-      hotelWish, noteKind, noteFor, noteText, supportCode, payMethod, payPlan, idealBank,
+      hotelWish, noteKind, noteFor, noteText, wishOn, noteOn, supportCode, payMethod, payPlan, idealBank,
     }, { owner: draftOwner });
   }, [hasBooking, paid, booking, draftOwner, step, furthest, isCompany, priv, pro.legalName, pro.vatNumber,
-    leadIsBooker, travellers, cancelIns, travelIns, bags, pickedOption, hotelWish, noteKind, noteFor, noteText,
+    leadIsBooker, travellers, cancelIns, travelIns, bags, pickedOption, hotelWish, noteKind, noteFor, noteText, wishOn, noteOn,
     supportCode, payMethod, payPlan, idealBank]);
 
   // The header opens the sign-in dialog only while there is a booking still to pay. On the
@@ -2632,8 +2657,8 @@ function CheckoutContent({ stripe, elements }) {
 
            Assistance names the travellers it is for, by the name on the ticket rather than
            by an index, because the index means nothing to whoever reads it next. */
-        specialRequests: hotelWish.trim() || undefined,
-        sunskyMessage: noteText.trim()
+        specialRequests: wishSent || undefined,
+        sunskyMessage: noteSent
           ? {
             type: noteKind,
             travellers: noteKind === 'assistance'
@@ -2642,7 +2667,7 @@ function CheckoutContent({ stripe, elements }) {
                 name: travellerName(travellers[i]) || t('checkout:travellers.traveller', { number: i + 1, defaultValue: 'Traveller {{number}}' }),
               }))
               : [],
-            message: noteText.trim(),
+            message: noteSent,
           }
           : undefined,
         consents,
@@ -2981,8 +3006,8 @@ function CheckoutContent({ stripe, elements }) {
     baggageRows.length > 0 && 'baggage',
     'travellers',
     'contact',
-    hotelWish.trim() && 'wish',
-    noteText.trim() && 'note',
+    wishSent && 'wish',
+    noteSent && 'note',
   ].filter(Boolean);
   const reviewN = (id) => reviewSections.indexOf(id) + 1;
 
@@ -4172,7 +4197,7 @@ function CheckoutContent({ stripe, elements }) {
                   can honour it is theirs to answer on the day — which is why availability is
                   named twice here rather than once. */}
               {step === STEP.ADDONS && !isFlight && (
-                <section className="ck-card ck-reveal ck-wish">
+                <section className={`ck-card ck-reveal ck-wish${wishOn ? '' : ' ck-yn-closed'}`}>
                   <div className="ck-bagkind">
                     <span className="ck-bagkind-ico">{ICON.chat}</span>
                     <div className="ck-bagkind-text">
@@ -4180,10 +4205,13 @@ function CheckoutContent({ stripe, elements }) {
                         {t('checkout:wishes.title', 'Special requests for your stay')}
                         <span className="ck-opt">{t('checkout:wishes.optional', 'Optional')}</span>
                       </b>
-                      <span>{t('checkout:wishes.intro', 'Do you have special requests for your stay? Let us know and we will pass them on to the accommodation.')}</span>
-                      <em className="ck-bagkind-hint">{t('checkout:wishes.notGuaranteed', 'Requests depend on availability and cannot be guaranteed.')}</em>
+                      <span>{t('checkout:wishes.question', 'Do you have special requests you would like to pass on to the accommodation?')}</span>
+                      <YesNo value={wishOn} onChange={setWishOn} label={t('checkout:wishes.question', 'Do you have special requests you would like to pass on to the accommodation?')} />
                     </div>
                   </div>
+                  {wishOn && (
+                  <div className="ck-yn-body">
+                  <p className="ck-yn-lead">{t('checkout:wishes.letUsKnow', 'Let us know your special requests. We will pass them on to the accommodation.')}</p>
                   <textarea className="ck-area" rows={3} maxLength={WISH_MAX}
                     placeholder={t('checkout:wishes.placeholder', 'For example: a quiet room, rooms next to each other, or a high floor.')}
                     value={hotelWish}
@@ -4196,6 +4224,8 @@ function CheckoutContent({ stripe, elements }) {
                     {ICON.infoCircle}
                     <p>{t('checkout:wishes.passedOn', 'We pass your requests on to the accommodation. Whether they can be carried out depends on availability and cannot be guaranteed.')}</p>
                   </div>
+                  </div>
+                  )}
                 </section>
               )}
 
@@ -4206,7 +4236,7 @@ function CheckoutContent({ stripe, elements }) {
                   for, because "someone in the party needs help boarding" is not something an
                   airline can act on. */}
               {step === STEP.ADDONS && (
-                <section className="ck-card ck-reveal">
+                <section className={`ck-card ck-reveal ck-note${noteOn ? '' : ' ck-yn-closed'}`}>
                   <div className="ck-bagkind">
                     <span className="ck-bagkind-ico">{ICON.lifebuoy}</span>
                     <div className="ck-bagkind-text">
@@ -4218,6 +4248,10 @@ function CheckoutContent({ stripe, elements }) {
                     </div>
                   </div>
 
+                  <div className="ck-sub-label ck-yn-q">{t('checkout:note.question', 'Would you like to send a question, remark or request to SUNSKY?')}</div>
+                  <YesNo wide value={noteOn} onChange={setNoteOn} label={t('checkout:note.question', 'Would you like to send a question, remark or request to SUNSKY?')} />
+                  {noteOn && (
+                  <div className="ck-yn-body">
                   <div className="ck-sub-label">{t('checkout:note.whatAbout', 'What is your message about?')}</div>
                   <div className="ck-tr-list ck-note-kinds">
                     {NOTE_KINDS.map((k) => (
@@ -4276,6 +4310,8 @@ function CheckoutContent({ stripe, elements }) {
                       {t('checkout:note.onlyConfirmed', 'Requested services are only confirmed once SUNSKY or the service provider responsible has confirmed them.')}
                     </p>
                   </div>
+                  </div>
+                  )}
                 </section>
               )}
 
@@ -4350,18 +4386,18 @@ function CheckoutContent({ stripe, elements }) {
                       the payment step, before final booking. */}
 
                   {/* the stay request, only when there is one */}
-                  {hotelWish.trim() && (
+                  {wishSent && (
                     <div className="ck-rv-sec">
                       <div className="ck-rv-head"><span className="ck-rv-n">{reviewN('wish')}</span>{ICON.chat}
                         <h3 className="ck-rv-t hd">{t('checkout:wishes.title', 'Special requests for your stay')}</h3>
                         <span className="ck-rv-tag">{t('checkout:wishes.forwarded', 'Forwarded to the accommodation')}</span></div>
-                      <p className="ck-rv-quote">{hotelWish.trim()}</p>
+                      <p className="ck-rv-quote">{wishSent}</p>
                       <p className="ck-rv-foot">{ICON.infoCircle} {t('checkout:wishes.notGuaranteed', 'Requests depend on availability and cannot be guaranteed.')}</p>
                     </div>
                   )}
 
                   {/* the message to us, kept apart from the hotel request above */}
-                  {noteText.trim() && (
+                  {noteSent && (
                     <div className="ck-rv-sec">
                       <div className="ck-rv-head"><span className="ck-rv-n">{reviewN('note')}</span>{ICON.lifebuoy}
                         <h3 className="ck-rv-t hd">{t('checkout:note.title', 'Message to SUNSKY')}</h3></div>
@@ -4377,7 +4413,7 @@ function CheckoutContent({ stripe, elements }) {
                       </div>
                         )}
                       </div>
-                      <p className="ck-rv-quote">{noteText.trim()}</p>
+                      <p className="ck-rv-quote">{noteSent}</p>
                       <p className="ck-rv-foot">{ICON.infoCircle} {t('checkout:note.onlyConfirmed', 'Requested services are only confirmed once SUNSKY or the service provider responsible has confirmed them.')}</p>
                     </div>
                   )}

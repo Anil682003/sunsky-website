@@ -3,6 +3,7 @@ import { render, screen, waitFor, within, fireEvent } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import Results from './Results';
+import { chooseIn, sortMenu } from '../../test/selectMenu';
 import { filterDefaults } from './filterDefaults';
 import { priceScale } from './priceScale';
 
@@ -624,7 +625,7 @@ describe('sort', () => {
     const user = userEvent.setup();
     renderResults();
     await settled();
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Resultaten sorteren' }), 'price_desc');
+    await chooseIn(user, sortMenu(), 'price_desc');
     await waitFor(() => expect(lastCall().get('sortBy')).toBe('price_desc'));
     await waitFor(() => expect(within(cards()[0]).getByText('Resort Delta')).toBeInTheDocument());
   });
@@ -634,7 +635,7 @@ describe('sort', () => {
     renderResults();
     await settled();
     const before = calls.length;
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Resultaten sorteren' }), 'name_asc');
+    await chooseIn(user, sortMenu(), 'name_asc');
     // Name/star sorts are client-side (the cache orders by price), so no sortBy is sent — the
     // loaded cards just re-order. "Cheap Hotel 1" is alphabetically first.
     await waitFor(() => expect(within(cards()[0]).getByText('Cheap Hotel 1')).toBeInTheDocument());
@@ -648,7 +649,7 @@ describe('multiple filters together', () => {
     renderResults();
     await settled();
     await user.click(sidebarCheck('All inclusive'));   // boards=AI
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Resultaten sorteren' }), 'price_desc');
+    await chooseIn(user, sortMenu(), 'price_desc');
     await waitFor(() => {
       const q = lastCall();
       expect(q.get('boards')).toBe('AI');
@@ -660,7 +661,7 @@ describe('multiple filters together', () => {
     const user = userEvent.setup();
     renderResults();
     await settled();
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Resultaten sorteren' }), 'price_desc');
+    await chooseIn(user, sortMenu(), 'price_desc');
     await waitFor(() => expect(lastCall().get('sortBy')).toBe('price_desc'));
     await waitFor(() => expect(within(cards()[0]).getByText('Resort Delta')).toBeInTheDocument());
     // The badge must NOT land on the first (most expensive) card.
@@ -1206,7 +1207,7 @@ describe('content-facet payload opt-ins', () => {
     renderResults();
     await settled();
     expect(lastFacetCall().opts.attrs).toBe(false);
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Resultaten sorteren' }), 'distance_beach');
+    await chooseIn(user, sortMenu(), 'distance_beach');
     await waitFor(() => expect(lastFacetCall().opts.attrs).toBe(true));
   });
 });
@@ -1538,7 +1539,7 @@ describe('random order (Hotel only)', () => {
     const user = userEvent.setup();
     renderResults();
     await settled();
-    await user.selectOptions(screen.getAllByRole('combobox', { name: 'Resultaten sorteren' })[0], 'price_desc');
+    await chooseIn(user, sortMenu(), 'price_desc');
     await waitFor(() => expect(lastCall().get('sortBy')).toBe('price_desc'));
     expect(lastCall().get('resultRandomSeed')).toBeNull();
   });

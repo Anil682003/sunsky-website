@@ -3,6 +3,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import Results from './Results';
+import { chooseIn, sortMenu } from '../../test/selectMenu';
 import { priceScale } from './priceScale';
 
 /**
@@ -125,7 +126,7 @@ const order = () => screen.queryAllByRole('article').map((card) => {
   const href = card.querySelector('a[href*="/hotel/"]')?.getAttribute('href') || '';
   return (/\/hotel\/([^?]+)/.exec(href) || [])[1] || '?';
 });
-const sortBy = (user, value) => user.selectOptions(screen.getByRole('combobox', { name: 'Resultaten sorteren' }), value);
+const sortBy = (user, value) => chooseIn(user, sortMenu(), value);
 const slider = (label) => screen.getAllByRole('slider').find((s) => s.getAttribute('aria-label') === label);
 
 // The handles move in positions on a price scale (priceScale.js); a price becomes its position.

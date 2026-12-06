@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { Provider } from 'react-redux';
@@ -149,6 +149,24 @@ describe('the booking overview before payment', () => {
     expect(sectionTitled(/bericht aan sunsky/i)).toBeUndefined();
   });
 
+  it('drops a request typed and then answered "Nee": not reviewed, not sent (Levent, 7 Dec 2026)', async () => {
+    const user = userEvent.setup();
+    renderCheckout();
+    await toOverview(user);
+
+    const wishCard = document.querySelector('.ck-wish');
+    expect(within(wishCard).getByRole('radio', { name: 'Nee' })).toHaveAttribute('aria-checked', 'true');
+    expect(wishCard.querySelector('.ck-area')).toBeNull();
+    await user.click(within(wishCard).getByRole('radio', { name: 'Ja' }));
+    await user.type(wishCard.querySelector('.ck-area'), 'Graag een rustige kamer.');
+    await user.click(within(wishCard).getByRole('radio', { name: 'Nee' }));
+    expect(wishCard.querySelector('.ck-area')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: /verder naar overzicht/i }));
+    await waitFor(() => expect(document.querySelector('.ck-rv')).toBeTruthy());
+    expect(sectionTitled(/speciale wensen/i)).toBeUndefined();
+  });
+
   it('shows the hotel request and the message to SUNSKY in the words they were written in', async () => {
     const user = userEvent.setup();
     renderCheckout();
@@ -156,6 +174,10 @@ describe('the booking overview before payment', () => {
 
     const wish = 'Graag een rustige kamer op een hoge verdieping.';
     const note = 'Reiziger heeft rolstoelassistentie nodig op de luchthaven.';
+    // Both forms open only on "Ja" (Levent, 7 Dec 2026); "Nee" is the default.
+    for (const card of [document.querySelector('.ck-wish'), document.querySelector('.ck-note')]) {
+      await user.click(within(card).getByRole('radio', { name: 'Ja' }));
+    }
     const areas = [...document.querySelectorAll('.ck-area')];
     expect(areas.length).toBeGreaterThanOrEqual(2);
     await user.type(areas[0], wish);

@@ -7,6 +7,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import Results from './Results';
+import { chooseIn, sortMenu } from '../../test/selectMenu';
 
 vi.mock('react-router-dom', async (orig) => ({ ...(await orig()), useNavigate: () => vi.fn() }));
 vi.mock('react-redux', () => ({ useSelector: (fn) => fn({ auth: { isAuthenticated: false } }) }));
@@ -294,15 +295,15 @@ describe('a hotel with only short trips keeps its place, without a price', () =>
       /Bekijk beschikbare data/.test(c.textContent) ? 'short'
         : within(c).getAllByRole('link').find((a) => a.getAttribute('href').startsWith('/hotel/')).getAttribute('href').split('?')[0].slice(7)
     ));
-    const sort = screen.getAllByRole('combobox', { name: 'Resultaten sorteren' })[0];
+    const sort = () => sortMenu();
 
-    await user.selectOptions(sort, 'price_asc');
+    await chooseIn(user, sort(), 'price_asc');
     await waitFor(() => expect(order()).toEqual(['34585', '34586', 'short']));
     const badged = () => screen.getAllByRole('article').filter((c) => /Beste prijs/.test(c.textContent));
     await waitFor(() => expect(badged()).toHaveLength(1));
     expect(badged()[0].textContent).not.toMatch(/Bekijk beschikbare data/);
 
-    await user.selectOptions(sort, 'price_desc');
+    await chooseIn(user, sort(), 'price_desc');
     await waitFor(() => expect(order()).toEqual(['34586', '34585', 'short']));
   });
 
@@ -317,7 +318,7 @@ describe('a hotel with only short trips keeps its place, without a price', () =>
     const user = userEvent.setup();
     renderAt(DATED);
     await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(2));
-    await user.selectOptions(screen.getAllByRole('combobox', { name: 'Resultaten sorteren' })[0], 'price_asc');
+    await chooseIn(user, sortMenu(), 'price_asc');
     await new Promise((r) => setTimeout(r, 500));
     expect(screen.getAllByRole('article').every((c) => !/Beste prijs/.test(c.textContent))).toBe(true);
   });

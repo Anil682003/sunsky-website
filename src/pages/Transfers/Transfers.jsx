@@ -7,6 +7,7 @@ import { sellingEuros } from '../../utils/tripPrice';
 import axiosInstance from '../../services/axiosInstance';
 import './Transfers.css';
 import DateInput from '../../components/DateInput/DateInput';
+import SelectMenu from '../../components/SelectMenu/SelectMenu';
 
 // Fallback visual for the checkout/confirmation summary card when HotelBeds
 // returns no vehicle image (matches the FlightDetail FLIGHT_IMG pattern).
@@ -40,6 +41,11 @@ const locTypeOptions = () => [
   { v: 'STATION', label: i18n.t('transfers:locType.station', 'Station') },
 ];
 // A few popular airport codes for quick pick / autocomplete.
+// Pickup times every quarter of an hour, in the SUNSKY dropdown (no browser time picker,
+// Levent 7 Dec 2026). A long list, so it has the search box: typing "14" leaves 14:00-14:45.
+const QUARTERS = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, '0')}:${String((i % 4) * 15).padStart(2, '0')}`);
+const timeOptions = (current) => (current && !QUARTERS.includes(current) ? [current, ...QUARTERS].sort() : QUARTERS);
+
 const AIRPORTS = ['PMI', 'BCN', 'MAD', 'AGP', 'ALC', 'IBZ', 'TFS', 'AYT', 'IST', 'SAW', 'DLM', 'BJV', 'HER', 'BRU', 'CRL'];
 
 const sortOptions = () => [
@@ -68,24 +74,55 @@ function Stepper({ label, hint, value, set, min = 0, max = 9 }) {
 }
 
 function LocField({ icon, label, type, setType, code, setCode, placeholder }) {
+  // Airport codes suggested under the field, drawn like the SUNSKY dropdowns (the browser's own
+  // datalist popup was the last native list on this page, Levent 7 Dec 2026).
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const suggestions = type === 'IATA'
+    ? AIRPORTS.filter((a) => a.startsWith(code) && a !== code).slice(0, 8)
+    : [];
+  const showSuggest = suggestOpen && suggestions.length > 0;
+  const pick = (a) => { setCode(a); setSuggestOpen(false); setActive(-1); };
+  const onKey = (e) => {
+    if (!showSuggest) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive((i) => (i + 1) % suggestions.length); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => (i <= 0 ? suggestions.length - 1 : i - 1)); }
+    else if (e.key === 'Enter' && active >= 0) { e.preventDefault(); pick(suggestions[active]); }
+    else if (e.key === 'Escape') { setSuggestOpen(false); }
+  };
   return (
     <div className="tr-loc">
       <span className="tr-loc-ic">{icon}</span>
       <div className="tr-loc-body">
         <div className="tr-loc-top">
           <span className="tr-loc-label">{label}</span>
-          <select className="tr-loc-type" value={type} onChange={(e) => setType(e.target.value)}>
-            {locTypeOptions().map((lt) => <option key={lt.v} value={lt.v}>{lt.label}</option>)}
-          </select>
+          <span className="tr-loc-typewrap">
+            <SelectMenu triggerClassName="tr-loc-type" ariaLabel={label} value={type} onChange={setType} chevron align="end"
+              options={locTypeOptions().map((lt) => ({ value: lt.v, label: lt.label }))} />
+          </span>
         </div>
         <input
           className="tr-loc-input"
-          list={type === 'IATA' ? 'tr-airports' : undefined}
           placeholder={placeholder}
           value={code}
-          onChange={(e) => setCode(e.target.value.toUpperCase())}
+          onChange={(e) => { setCode(e.target.value.toUpperCase()); setSuggestOpen(true); setActive(-1); }}
+          onFocus={() => setSuggestOpen(true)}
+          onBlur={() => setSuggestOpen(false)}
+          onKeyDown={onKey}
           maxLength={12}
+          autoComplete="off"
+          role="combobox"
+          aria-expanded={showSuggest}
+          aria-autocomplete="list"
         />
+        {showSuggest && (
+          <ul className="tr-suggest" role="listbox">
+            {suggestions.map((a, i) => (
+              <li key={a} role="option" aria-selected={i === active} className={i === active ? 'act' : ''}
+                onMouseDown={(e) => { e.preventDefault(); pick(a); }}>{a}</li>
+            ))}
+          </ul>
+        )}
       </div>
     </div>
   );
@@ -293,7 +330,7 @@ export default function Transfers() {
                 <span className="tr-field-ic">{ICON.clock}</span>
                 <div className="tr-field-body">
                   <span className="tr-field-label">{t('transfers:fields.pickupTime', 'Pickup time')}</span>
-                  <input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+                  <span className="tr-timewrap"><SelectMenu triggerClassName="tr-timebtn" ariaLabel={t('transfers:fields.pickupTime', 'Pickup time')} value={time} onChange={setTime} chevron options={timeOptions(time)} /></span>
                 </div>
               </div>
 
@@ -310,7 +347,7 @@ export default function Transfers() {
                     <span className="tr-field-ic">{ICON.clock}</span>
                     <div className="tr-field-body">
                       <span className="tr-field-label">{t('transfers:fields.returnTime', 'Return time')}</span>
-                      <input type="time" value={inTime} onChange={(e) => setInTime(e.target.value)} />
+                      <span className="tr-timewrap"><SelectMenu triggerClassName="tr-timebtn" ariaLabel={t('transfers:fields.returnTime', 'Return time')} value={inTime} onChange={setInTime} chevron options={timeOptions(inTime)} /></span>
                     </div>
                   </div>
                 </>
@@ -342,7 +379,6 @@ export default function Transfers() {
               </button>
             </div>
           </div>
-          <datalist id="tr-airports">{AIRPORTS.map((a) => <option key={a} value={a} />)}</datalist>
         </div>
       </header>
 
@@ -356,9 +392,11 @@ export default function Transfers() {
             {sorted.length > 0 && (
               <div className="tr-sortwrap">
                 <span>{t('transfers:results.sort', 'Sort')}</span>
-                <select value={sort} onChange={(e) => setSort(e.target.value)}>
-                  {sortOptions().map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
-                </select>
+                <span className="tr-sortmenu">
+                  <SelectMenu triggerClassName="tr-sortbtn" ariaLabel={t('transfers:results.sort', 'Sort')} value={sort}
+                    onChange={setSort} chevron align="end"
+                    options={sortOptions().map((o) => ({ value: o.v, label: o.l }))} />
+                </span>
               </div>
             )}
           </div>

@@ -74,3 +74,9 @@
 .optionSelected { background: var(--blue-light, #EAF3FF); color: var(--blue-deep, #1F4FD8); font-weight: 600; }
 .tick { flex-shrink: 0; width: 16px; height: 16px; }
 .empty { padding: 14px 12px; text-align: center; color: var(--muted, #6F7C96); font-size: var(--fs-small); }
+
+/* Optional chevron inside the trigger; turns over while the list is open. */
+.chev { flex: none; margin-left: 8px; color: #5E7291; transition: transform 0.2s ease; }
+.trigger[aria-expanded="true"] .chev { transform: rotate(180deg); }
+/* A list that lines up with the trigger's right edge, as wide as its longest option. */
+.panelEnd { left: auto; right: 0; min-width: 100%; width: max-content; max-width: min(320px, calc(100vw - 32px)); }

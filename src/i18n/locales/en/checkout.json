@@ -636,6 +636,8 @@
     "forTravellers_other": "({{count}} travellers)"
   },
   "wishes": {
+    "question": "Do you have special requests you would like to pass on to the accommodation?",
+    "letUsKnow": "Let us know your special requests. We will pass them on to the accommodation.",
     "title": "Special requests for your stay",
     "optional": "Optional",
     "intro": "Do you have special requests for your stay? Let us know and we will pass them on to the accommodation.",
@@ -647,6 +649,7 @@
     "forwarded": "Forwarded to the accommodation"
   },
   "note": {
+    "question": "Would you like to send a question, remark or request to SUNSKY?",
     "title": "Message to SUNSKY",
     "intro": "Do you have a question, a particular wish or do you need extra help during your trip? Let us know and our team will help you further.",
     "whatAbout": "What is your message about?",
@@ -787,5 +790,9 @@
     "documentsText": "Check in good time which travel documents, visas and vaccinations you need for your destination. Every traveller needs a valid passport or identity card.",
     "travelAdvice": "Current travel advice",
     "standardInfoBefore": "For this trip:"
+  },
+  "answer": {
+    "no": "No",
+    "yes": "Yes"
   }
 }

@@ -25,6 +25,7 @@ import HotelPhotoFallback from '../../components/HotelPhotoFallback/HotelPhotoFa
 import ScopePicker from '../../components/ScopePicker/ScopePicker';
 import { formatReview, scoreWord } from '../../utils/reviewBadge';
 import RatingMarks from '../../components/RatingMarks/RatingMarks';
+import SelectMenu from '../../components/SelectMenu/SelectMenu';
 import { ratingLabel, ratingValue } from '../../utils/rating';
 import { topFacilities } from '../../utils/topFacilities';
 import { showPairs, themeAmenities } from '../../utils/themeInfo';
@@ -4053,11 +4054,9 @@ export default function Results() {
                 <Icon d="M11 5h10M11 9h7M11 13h4M3 17l3 3 3-3M6 18V4" size={14} sw={2} />
                 {t('sort.label', 'Sort')}
               </span>
-              <select className={styles.sortSelect} aria-label={t('sort.aria', 'Sort results')} value={filters.sortBy} onChange={(e) => setFilter('sortBy', e.target.value)}>
-                {SORT_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>{t(`sort.${o.value}`, o.label)}</option>
-                ))}
-              </select>
+              <SelectMenu triggerClassName={styles.sortSelect} ariaLabel={t('sort.aria', 'Sort results')} value={filters.sortBy}
+                onChange={(v) => setFilter('sortBy', v)} chevron align="end"
+                options={SORT_OPTIONS.map((o) => ({ value: o.value, label: t(`sort.${o.value}`, o.label) }))} />
             </div>
             <button className={styles.mobileFilterBtn} onClick={() => setDrawerOpen(true)}>
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">

@@ -4227,3 +4227,13 @@
 .about-dlg-rate-label { font-size:var(--fs-small); font-weight:700; color:var(--text); }
 @media (max-width:640px) { .about-dlg-body { padding:0 18px 20px; } }
 
+/* The flight list's sort: the SUNSKY dropdown in the old select's frame (Levent, 7 Dec 2026). */
+.sd .modal-sort-field .modal-sort-btn {
+  display:inline-flex; align-items:center; text-align:left;
+  padding:10px 12px 10px 14px; border-radius:var(--r-xs);
+  border:1.5px solid var(--border); background:var(--white);
+  font-family:inherit; font-size:var(--fs-control); font-weight:var(--fw-button); color:var(--dark);
+  cursor:pointer; outline:none; transition:border-color .2s, box-shadow .2s;
+}
+.sd .modal-sort-field .modal-sort-btn:hover { border-color:var(--blue-soft); }
+.sd .modal-sort-field .modal-sort-btn:focus-visible, .sd .modal-sort-field .modal-sort-btn[aria-expanded="true"] { border-color:var(--blue); box-shadow:0 0 0 3px rgba(31,79,216,.16); }
