@@ -6950,6 +6950,11 @@ export default function HotelDetail() {
       {/* Mobile sticky bar */}
       <div className="mbar">
         <div className="mbi">
+          {/* No price at all while the live check runs, not even the last known one (Levent,
+              6 Dec 2026): the bar says what is happening, as the check panel does. */}
+          {liveBusy ? (
+            <div className="mbp"><small>{t('prices.checkingTodaysPrice', 'Checking today’s price…')}</small></div>
+          ) : (
           <div className="mbp"><small>{liveTotal != null ? t('sidebar.liveTotal', 'live total') : fromPP != null ? t('sidebar.perPersonFrom', 'per person from') : t('sidebar.noPriceYet', 'no price yet')}</small>{liveTotal != null
             ? pf(ovTotal ?? liveTotal) : fromPP != null ? pc(fromPP) : '—'}
             {/* The deposit, when the live total can be paid with one: the smaller number a
@@ -6958,6 +6963,7 @@ export default function HotelDetail() {
               <span className="mbp-dep">{t('sidebar.orDeposit', { amount: pf(ovDeposit.amount), defaultValue: 'or {{amount}} deposit' })}</span>
             )}
           </div>
+          )}
           <button className="mbc" onClick={goCheckout} disabled={flightsChecking || dayUnavailable}>
             {flightsChecking ? t('sidebar.checkingShort', 'Checking…') : dayUnavailable ? t('sidebar.notAvailableShort', 'Not available') : `${flightNeedsChoice ? t('flights.choice.chooseFlight', 'Choose a flight') : liveTotal != null ? t('sidebar.bookNow', 'Book now') : t('sidebar.checkPrice', 'Check price')} →`}
           </button>
