@@ -1073,6 +1073,13 @@
 .sd .av-price-confirmed .avail-forpax { order:0; font-size:var(--fs-small); font-weight:var(--fw-small); color:var(--text-sec); }
 .sd .av-price-confirmed .av-price-total-amt b { font-family:'Sora',sans-serif; font-size:var(--fs-card-title); font-weight:var(--fw-card-title); color:var(--dark); letter-spacing:-.02em; }
 .sd .av-price-confirmed .avail-price-old { font-size:var(--fs-small); }
+/* The new total sits dead centre under the p.p. price; the struck old total hangs off its
+   left edge instead of pushing it right (Levent, batch 3). */
+.sd .av-price-confirmed .av-price-total-amt { position:relative; display:inline-block; }
+.sd .av-price-confirmed .av-price-total-amt .avail-price-old {
+  position:absolute; right:100%; top:50%; transform:translateY(-50%);
+  margin-right:8px; white-space:nowrap;
+}
 /* The last known (cached) price while the live check runs: shown, but quiet — it is not live yet. */
 .sd .av-price-total.av-price-known { opacity:.55; }
 .sd .av-price-total .avail-price-old { color:var(--text-light); font-weight:600; margin-right:7px; text-decoration:line-through; }
@@ -1357,15 +1364,22 @@
 .sd .fc-leg .bp-airname { font-size:var(--fs-body); font-weight:700; color:var(--dark); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .sd .fc-leg .bp-airmark { width:34px; height:34px; font-size:var(--fs-micro); }
 .sd .fc-leg .bp-airmark.air-logo { width:34px; height:34px; padding:3px; }
-.sd .fc-leg .bp-flno { font-size:var(--fs-micro); padding:5px 11px; }
+.sd .fc-leg .bp-flno { font-size:var(--fs-small); padding:5px 11px; }
 /* Room for a 40px time either side of the track, in half the card's width. */
 .sd .fc-leg .bp-route { gap:12px; }
 .sd .fc-leg .bp-time { font-size:var(--fs-key); letter-spacing:-1px; }
 .sd .fc-leg .bp-city { font-size:var(--fs-small); margin-top:8px; }
-.sd .fc-leg .bp-code { font-size:var(--fs-micro); }
-.sd .fc-leg .bp-mid { min-width:104px; }
+.sd .fc-leg .bp-code { font-size:var(--fs-small); }
+.sd .fc-leg .bp-mid { min-width:140px; }
+/* On a phone the leg is ~300px: the wider route would squeeze the city names to "Düssel…". */
+@media (max-width: 600px) {
+  .sd .fc-leg .bp-mid { min-width:96px; }
+  .sd .fc-leg .bp-stops { text-transform:none; letter-spacing:0; }
+}
 .sd .fc-leg .bp-dur { font-size:var(--fs-small); }
-.sd .fc-leg .bp-stops { font-size:var(--fs-micro); }
+.sd .fc-leg .bp-stops { font-size:var(--fs-small); }
+/* The direction pill reads at the site's small size, not the 12px badge size (batch 3). */
+.sd .fc-leg .bp-dir { font-size:var(--fs-small); letter-spacing:.05em; }
 .sd .fc-leg .bp-incl { padding:16px 0 0; }
 .sd .fc-leg .bp-via { margin-top:10px; }
 
@@ -1575,7 +1589,7 @@
 .sd .flight-card.option .fc-leg .bp-airname { font-size:var(--fs-small); }
 .sd .flight-card.option .fc-leg .bp-airmark,
 .sd .flight-card.option .fc-leg .bp-airmark.air-logo { width:25px; height:25px; font-size:var(--fs-micro); padding:2px; }
-.sd .flight-card.option .fc-leg .bp-flno { font-size:var(--fs-micro); padding:3px 8px; }
+.sd .flight-card.option .fc-leg .bp-flno { font-size:var(--fs-small); padding:3px 8px; }
 
 /* ── The carrier as a label on the head row ────────────────────────────────────
    `AirlineMark` prints the name before the logo, so the logo is pulled in front of it: a
@@ -1592,16 +1606,16 @@
 .sd .fc-leg .bp-airrow-head .bp-flno { grid-column:2; grid-row:2; }
 .sd .flight-card.option .fc-leg .bp-airrow-head .bp-flno {
   padding:0; background:none; border:0; border-radius:0;
-  font-size:var(--fs-micro); font-weight:600; color:var(--text-sec); letter-spacing:0;
+  font-size:var(--fs-small); font-weight:600; color:var(--text-sec); letter-spacing:0;
 }
 /* The mark reads first. */
 .sd .bp-airrow .air-mark { order:-1; }
 .sd .flight-card.option .fc-leg .bp-route { gap:10px; }
 .sd .flight-card.option .fc-leg .bp-time { font-size:var(--fs-key); letter-spacing:-.5px; }
 .sd .flight-card.option .fc-leg .bp-city { font-size:var(--fs-small); margin-top:5px; }
-.sd .flight-card.option .fc-leg .bp-code { font-size:var(--fs-micro); }
-.sd .flight-card.option .fc-leg .bp-mid { min-width:88px; }
-.sd .flight-card.option .fc-leg .bp-track { min-width:72px; }
+.sd .flight-card.option .fc-leg .bp-code { font-size:var(--fs-small); }
+.sd .flight-card.option .fc-leg .bp-mid { min-width:112px; }
+.sd .flight-card.option .fc-leg .bp-track { min-width:96px; }
 .sd .flight-card.option .fc-leg .bp-dur { font-size:var(--fs-small); }
 
 /* The two directions sit side by side only while the CARD is wide enough for them.
@@ -1626,7 +1640,7 @@
   .sd .flight-card.option .fc-leg .bp-mid { min-width:58px; }
   .sd .flight-card.option .fc-leg .bp-track { min-width:40px; }
 }
-.sd .flight-card.option .fc-leg .bp-stops { font-size:var(--fs-micro); }
+.sd .flight-card.option .fc-leg .bp-stops { font-size:var(--fs-small); }
 .sd .flight-card.option .fc-leg .bp-via { margin-top:9px; font-size:var(--fs-small); }
 /* A one-way has no second column to fill, and the column keeps the full width so the
    header and the allowance row still span it. The ROUTE inside it does not: stretched
@@ -1934,7 +1948,29 @@
    Matching on the preceding sibling instead works either way round, with or without the
    best-priced note, and 10px pairs with the 10px below so the row is framed evenly. */
 .sd .room-group-head + .room-option,
-.sd .room-best-note + .room-option { margin-top:10px; }
+.sd .room-best-note + .room-option,
+.sd .room-group-body > .room-option:first-child { margin-top:10px; }
+
+/* ── Folding room types (Levent, batch 3) ──
+   The head is a button: the whole bar opens and closes the room. Closed, the card is just
+   that bar, with the option count and what the cheapest option costs against the quote. */
+.sd button.room-group-head {
+  width:100%; border:0; margin:0; cursor:pointer; text-align:left;
+  font:inherit; color:#fff; flex-wrap:nowrap;
+}
+.sd button.room-group-head:focus-visible { outline:3px solid var(--ss-cloud, #C7E3F8); outline-offset:-3px; }
+.sd .room-group-head .room-group-id { flex:1; }
+.sd .room-group-head .rgf-price { font-size:var(--fs-small); font-weight:700; }
+.sd .room-group-head .rgf-price em { font-style:normal; font-weight:600; opacity:.9; }
+.sd .rgf-chev { display:inline-flex; width:22px; height:22px; align-items:center; justify-content:center; transition:transform .2s var(--ease); }
+.sd .rgf-chev svg { width:18px; height:18px; color:#fff; }
+.sd .room-group.open .rgf-chev { transform:rotate(180deg); }
+.sd .room-group:not(.open) { margin-bottom:10px; }
+@media (max-width: 600px) {
+  .sd button.room-group-head { padding:11px 14px; gap:8px; }
+  .sd .room-group-head .room-group-name { font-size:var(--fs-small); }
+  .sd .room-group-head .rgf-count { display:none; }
+}
 /* Top-aligned, not centred: with the gloss line below, centring floated the dot into the gap
    between the two rows and it stopped reading as belonging to the board name. The nudge lines
    its centre up with the cap-height of the name it selects. */
@@ -2061,8 +2097,19 @@
   display:flex; align-items:flex-start; gap:9px; position:relative;
 }
 .sd .overview-loc svg, .sd .overview-pax svg, .sd .overview-dates svg { width:17px; height:17px; color:var(--blue); flex-shrink:0; margin-top:3px; }
-/* The length of the stay straight after the dates, on the same line (Levent, 6 Dec 2026). */
-.sd .overview-dates em { font-style:normal; color:var(--text-light); margin-left:6px; white-space:nowrap; }
+/* The length of the stay straight after the dates, on the same line, after a middle dot
+   (Levent, 6 Dec 2026 and batch 3: "… · 7 dagen"). */
+.sd .overview-dates em { font-style:normal; color:var(--text-sec); margin-left:6px; white-space:nowrap; }
+/* Bigger type in the overview head (batch 3): hotel name at section size, the destination
+   and the dates at card-title size. */
+.sd .overview-head .overview-hotel { font-size:var(--fs-section); font-weight:var(--fw-section); }
+.sd .overview-head .overview-stars { font-size:var(--fs-card-title); }
+.sd .overview-head .overview-loc,
+.sd .overview-head .overview-dates { font-size:var(--fs-card-title); color:var(--text-sec); }
+.sd .overview-head .overview-dates > span { color:var(--dark); font-weight:600; }
+.sd .overview-head .overview-dates em { font-weight:600; }
+.sd .overview-head .overview-loc svg,
+.sd .overview-head .overview-dates svg { width:18px; height:18px; margin-top:4px; }
 
 /* The trip being booked (client design, Nov 2026): flights, rooms and baggage as labelled
    rows in their own frame. Every figure in the card below is priced off these, and they were
@@ -2767,30 +2814,37 @@
    Checked baggage up to 49px out of step with the same columns in the table above it. Fixed
    percentages are the only way two independent tables can agree. */
 .fdm-table { width:100%; table-layout:fixed; border-collapse:collapse; font-size:var(--fs-small); }
-.fdm-table th:nth-child(1) { width:11%; }   /* Flight */
-.fdm-table th:nth-child(2) { width:20%; }   /* Airline */
-.fdm-table th:nth-child(3) { width:22%; }   /* Route */
-.fdm-table th:nth-child(4) { width:14.5%; } /* Personal item */
-.fdm-table th:nth-child(5) { width:14.5%; } /* Cabin bag */
-.fdm-table th:nth-child(6) { width:18%; }   /* Checked baggage */
+.fdm-table th:nth-child(1) { width:10%; }   /* Flight */
+.fdm-table th:nth-child(2) { width:18%; }   /* Airline */
+.fdm-table th:nth-child(3) { width:21%; }   /* Route */
+.fdm-table th:nth-child(4),                 /* Personal item */
+.fdm-table th:nth-child(5),                 /* Cabin bag */
+.fdm-table th:nth-child(6) { width:17%; }   /* Checked baggage: the three bag columns are one size */
+/* Headers at the site's small size in sentence case (Levent, batch 3): the 12px uppercase
+   labels broke "Kleine handbagage" over the icon and read smaller than everything else. */
 .fdm-table th {
-  text-align:left; padding:14px 18px; background:#F7FAFF;
+  text-align:left; padding:12px 16px; background:#F7FAFF;
   border-bottom:1px solid var(--border-light);
-  font-size:var(--fs-micro); font-weight:700; letter-spacing:.10em; text-transform:uppercase;
-  color:var(--text-sec); vertical-align:top;
-  /* NOT nowrap. The table is table-layout:fixed, so a label too long for its column does
-     not widen it — it runs straight over the next one. "Personal item" fits in English;
-     its Dutch equivalent does not, and printed itself across the cabin-bag heading. */
-  white-space:normal; overflow-wrap:anywhere;
+  font-size:var(--fs-small); font-weight:700; letter-spacing:0; text-transform:none;
+  color:var(--text-sec); vertical-align:middle;
+  /* Wraps at a space if it must (table-layout:fixed never widens a column), never mid-word. */
+  white-space:normal;
 }
-.fdm-th { display:inline-flex; align-items:center; gap:7px; flex-wrap:wrap; }
-.fdm-th svg { width:15px; height:15px; color:var(--text-sec); }
+/* Icon, label, and the where-it-goes line under the label: one grid, so the label and the
+   cell's "✓ Included" below start at the same x in all three bag columns. */
+.fdm-th { display:grid; grid-template-columns:15px auto; column-gap:7px; row-gap:1px; align-items:center; justify-content:start; }
+.fdm-th svg { grid-column:1; grid-row:1; width:15px; height:15px; color:var(--text-sec); }
+.fdm-th b { grid-column:2; grid-row:1; font-weight:700; }
 .fdm-th em {
-  flex-basis:100%; font-style:normal; font-size:var(--fs-micro); font-weight:600;
-  letter-spacing:.02em; text-transform:none; color:var(--text-light);
+  grid-column:2; grid-row:2; font-style:normal; font-size:var(--fs-small); font-weight:400;
+  letter-spacing:0; text-transform:none; color:var(--text-light);
 }
-.fdm-table td { padding:18px; border-bottom:1px solid var(--border-light); vertical-align:middle; }
+.fdm-table td { padding:14px 16px; border-bottom:1px solid var(--border-light); vertical-align:middle; }
 .fdm-table tr:last-child td { border-bottom:none; }
+/* Less air around the baggage table (batch 3): tighter headline and inset. */
+.fdm-bagblock { margin-bottom:12px; }
+.fdm-bagblock .fdm-jhead { padding:12px 14px; }
+.fdm-bagblock .fdm-tablewrap { margin:0 12px 12px; }
 .fdm-td-flno { font-family:'Sora',sans-serif; font-weight:700; color:var(--dark); white-space:nowrap; }
 .fdm-td-air { display:flex; align-items:center; gap:10px; }
 .fdm-td-air .bp-airname { font-size:var(--fs-small); font-weight:600; color:var(--dark); white-space:nowrap; }
@@ -2800,25 +2854,22 @@
 .fdm-td-route { color:var(--text-sec); font-weight:400; line-height:1.5; }
 .fdm-arrow { color:var(--text-light); }
 
-/* Two visual patterns share the cell:
-   .fdm-allow-inc     — "✓ Included" (green) / dimensions (grey)  — personal item, cabin bag
-   .fdm-allow-weight  — "20 kg" (dark bold) / "Included" (green) — hold baggage
-   .fdm-allow-off     — "Not stated" / short caveat, both grey
-   The one .fdm-allow layout is shared; the three modifier classes flip the colouring. */
-.fdm-allow { display:flex; flex-direction:column; gap:3px; white-space:nowrap; }
+/* One pattern in the three bag columns (batch 3):
+   .fdm-allow-inc — "✓ Included" (green) over the size or weight (grey), the grey line indented
+                    to sit under the word, not under the tick
+   .fdm-allow-off — "Not stated" / "Not included" over a short caveat, both grey */
+.fdm-allow { display:flex; flex-direction:column; gap:2px; white-space:nowrap; }
 .fdm-allow-main {
-  display:inline-flex; align-items:center; gap:6px;
+  display:inline-flex; align-items:center; gap:7px;
   font-family:'Sora',sans-serif; font-size:var(--fs-small); font-weight:700; color:var(--text-light);
 }
-.fdm-allow svg { width:15px; height:15px; }
+.fdm-allow svg { width:15px; height:15px; flex-shrink:0; }
 .fdm-allow-sub {
-  font-style:normal; font-size:var(--fs-small); font-weight:var(--fw-small); color:var(--text-light);
+  font-style:normal; font-size:var(--fs-small); font-weight:400; color:var(--text-light);
 }
+.fdm-allow-inc .fdm-allow-sub { padding-left:22px; }
 .fdm-allow-inc .fdm-allow-main { color:#0B7A57; }
 .fdm-allow-inc .fdm-allow-main svg { color:#0B7A57; }
-.fdm-allow-inc .fdm-allow-sub { color:var(--text-light); font-weight:400; }
-.fdm-allow-weight .fdm-allow-main { color:var(--dark); }
-.fdm-allow-weight .fdm-allow-sub { color:#0B7A57; font-weight:600; }
 .fdm-allow-off .fdm-allow-main,
 .fdm-allow-off .fdm-allow-sub { color:var(--text-light); }
 

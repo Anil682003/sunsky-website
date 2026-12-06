@@ -498,6 +498,10 @@
 .sd .bp-plane { background:transparent; }
 .sd .bp-airmark,
 .sd .fd-seg-mark { background:var(--ss-azure); }
+/* A real carrier logo is not a filled badge: white ground and a hairline, like every other
+   icon on the card (Levent, batch 3). Only the lettered fallback keeps the Azure fill. */
+.sd .bp-airmark.air-logo,
+.sd .fd-seg-mark.air-logo { background:#fff; border:1px solid var(--ss-border); box-shadow:none; }
 .sd .bp-flno { background:var(--ss-info); border-color:var(--ss-border); color:var(--ss-azure); }
 .sd .bp-dir, .sd .fc-banner-pill { background:var(--ss-info); color:var(--ss-azure); }
 .sd .fc-banner-pill svg { fill:var(--ss-azure); }
@@ -644,9 +648,7 @@
 .fdm-table th, .fdm-table thead td { background:var(--ss-info); color:var(--ss-ink-2); border-color:var(--ss-border); }
 .fdm-table td { border-color:var(--ss-border); }
 .fdm-allow-inc .fdm-allow-main,
-.fdm-allow-inc .fdm-allow-main svg,
-.fdm-allow-weight .fdm-allow-sub { color:var(--ss-success); }
-.fdm-allow-weight .fdm-allow-main { color:var(--ss-ink); }
+.fdm-allow-inc .fdm-allow-main svg { color:var(--ss-success); }
 .fdm-note { background:var(--ss-info); color:var(--ss-ink-2); }
 .fdm-note svg { color:var(--ss-azure); }
 .fdm-close-btn { color:var(--ss-ink); border-color:var(--ss-border); background:var(--ss-white); }

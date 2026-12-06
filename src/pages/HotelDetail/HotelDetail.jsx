@@ -1048,30 +1048,28 @@ const personalAllowance = (b) => {
   return { ok: false, main: i18n.t('hotelDetail:baggage.notStated', 'Not stated'), sub: i18n.t('hotelDetail:baggage.airlineRulesApply', 'Airline rules apply') };
 };
 
-/** Hold-baggage cell. Kilos or pieces, whichever the fare is sold in. */
+/** Hold-baggage cell. Kilos or pieces, whichever the fare is sold in, under "Included" like the
+ *  other two columns (Levent, batch 3: one design across all three). */
 const checkedAllowance = (b) => {
-  if (b?.checkedKg > 0) return { ok: true, main: `${b.checkedKg} kg`, sub: i18n.t('hotelDetail:baggage.included', 'Included') };
+  if (b?.checkedKg > 0) return { ok: true, main: i18n.t('hotelDetail:baggage.included', 'Included'), sub: `${b.checkedKg} kg` };
   if (b?.checkedPieces > 0) {
-    return { ok: true, main: i18n.t('hotelDetail:baggage.pieces', { count: b.checkedPieces, defaultValue: `${b.checkedPieces} piece${b.checkedPieces === 1 ? '' : 's'}` }), sub: i18n.t('hotelDetail:baggage.included', 'Included') };
+    return { ok: true, main: i18n.t('hotelDetail:baggage.included', 'Included'), sub: i18n.t('hotelDetail:baggage.pieces', { count: b.checkedPieces, defaultValue: `${b.checkedPieces} piece${b.checkedPieces === 1 ? '' : 's'}` }) };
   }
   if (b) return { ok: false, main: i18n.t('hotelDetail:baggage.notIncluded', 'Not included'), sub: i18n.t('hotelDetail:baggage.canBeAdded', 'Can be added at booking') };
   return { ok: false, main: i18n.t('hotelDetail:baggage.notStated', 'Not stated'), sub: i18n.t('hotelDetail:baggage.airlineRulesApply', 'Airline rules apply') };
 };
 
 /**
- * Two visual patterns fit into one cell:
- *   • "20 kg" (dark, bold) / "Included" (green)  — hold-baggage rows
- *   • "✓ Included" (green) / "55 × 40 × 20 cm" (grey) — personal-item / cabin-bag rows
- *   • "Not stated" (grey) / "Airline rules apply" (grey) — unstated
- * The main text carrying a digit (a weight) is the tell for the weight variant.
+ * One pattern in all three columns (Levent, batch 3):
+ *   • "✓ Included" (green) / "40 x 30 x 15 cm", "55 x 40 x 20 cm" or "20 kg" (grey)
+ *   • "Not stated" / "Not included" (grey) / a short caveat (grey)
  */
 const AllowanceCell = ({ ok, main, sub }) => {
-  const isWeight = /\d/.test(main);
-  const variant = !ok ? 'off' : isWeight ? 'weight' : 'inc';
+  const variant = ok ? 'inc' : 'off';
   return (
     <span className={`fdm-allow fdm-allow-${variant}`}>
       <span className="fdm-allow-main">
-        {ok && !isWeight && ICON.check}
+        {ok && ICON.check}
         {main}
       </span>
       <em className="fdm-allow-sub">{sub}</em>
@@ -1223,9 +1221,9 @@ function BaggageTable({ dir, legs, baggage }) {
               <th>{i18n.t('hotelDetail:flightCard.flight', 'Flight')}</th>
               <th>{i18n.t('hotelDetail:flightCard.airline', 'Airline')}</th>
               <th>{i18n.t('hotelDetail:flightCard.route', 'Route')}</th>
-              <th><span className="fdm-th">{ICON.bag}{i18n.t('hotelDetail:baggage.personalItem', 'Personal item')}<em>{i18n.t('hotelDetail:baggage.underSeat', 'under seat')}</em></span></th>
-              <th><span className="fdm-th">{ICON.bag}{i18n.t('hotelDetail:baggage.cabinBag', 'Cabin bag')}<em>{i18n.t('hotelDetail:baggage.overheadLocker', 'overhead locker')}</em></span></th>
-              <th><span className="fdm-th">{ICON.checkedBag}{i18n.t('hotelDetail:baggage.checkedBaggage', 'Checked baggage')}<em>{i18n.t('hotelDetail:baggage.holdLuggage', 'hold luggage')}</em></span></th>
+              <th><span className="fdm-th">{ICON.bag}<b>{i18n.t('hotelDetail:baggage.personalItem', 'Personal item')}</b><em>{i18n.t('hotelDetail:baggage.underSeat', 'under seat')}</em></span></th>
+              <th><span className="fdm-th">{ICON.bag}<b>{i18n.t('hotelDetail:baggage.cabinBag', 'Cabin bag')}</b><em>{i18n.t('hotelDetail:baggage.overheadLocker', 'overhead locker')}</em></span></th>
+              <th><span className="fdm-th">{ICON.checkedBag}<b>{i18n.t('hotelDetail:baggage.checkedBaggage', 'Checked baggage')}</b><em>{i18n.t('hotelDetail:baggage.holdLuggage', 'hold luggage')}</em></span></th>
             </tr>
           </thead>
           <tbody>
@@ -1853,6 +1851,14 @@ export default function HotelDetail() {
   const zoneLabel = info?.zoneName && info.zoneName.toLowerCase() !== String(locLabel).toLowerCase()
     ? info.zoneName
     : '';
+  // Holiday overview (Levent, batch 3): "Turkse Riviera · Turkije", the country in the page's
+  // language from its ISO code; left off when unknown or when it would repeat the destination.
+  // The hotel record names the country as `countryCode` (Hotelbeds' ISO-2, "TR"); `countryIso`
+  // is read first for the results-page handoff.
+  const countryLabel = countryName(info?.countryIso || info?.countryCode, String(i18n.language || 'nl').slice(0, 2), '');
+  const overviewLoc = countryLabel && countryLabel.toLowerCase() !== String(locLabel).toLowerCase()
+    ? `${locLabel} · ${countryLabel}`
+    : locLabel;
   const currency = hotel?.currency || '€';
   const ccy = currency === 'EUR' ? '€' : currency;
   // The SUNSKY price notation (utils/money.js, Price Display brief): compact on the headline,
@@ -3356,13 +3362,19 @@ export default function HotelDetail() {
   // already cheapest-first, so this is the first board of the first group.
   const cheapestIndex = roomGroups[0]?.cheapest?.index ?? null;
 
-  // Big resorts return 15+ room types (57 for a 2-room party at Royal Holiday Palace); show six
-  // and let the traveller open six more at a time, never the whole list in one go (Levent, 5 Dec
-  // 2026: one click opened 51 rooms).
-  const ROOMS_STEP = 6;
+  // Big resorts return 15+ room types (57 for a 2-room party at Royal Holiday Palace); show
+  // three and let the traveller open three more at a time, never the whole list in one go
+  // (Levent, 5 Dec 2026: one click opened 51 rooms; batch 3: three, not six).
+  const ROOMS_STEP = 3;
   const [roomsShown, setRoomsShown] = useState(ROOMS_STEP);
   const visibleGroups = listGroups.slice(0, roomsShown);
   const roomsLeft = Math.max(0, listGroups.length - roomsShown);
+  // Room types fold (batch 3): the one holding the selected rate is open, the rest show only
+  // their name. What the traveller opens or closes by hand stays that way; the selection itself
+  // lives in selectedRoom and never changes by folding.
+  const [roomOpen, setRoomOpen] = useState({});
+  const selGroupKey = listGroups.find((g) => g.boards.some((b) => b.index === liveIndex))?.key ?? null;
+  const isRoomOpen = (key) => roomOpen[key] ?? (key === selGroupKey);
 
   // ── Flight modal: real filtering and sorting over the LIVE result set ──────────────
   // Every flight keeps `idx`, its position in `liveFlights.flights`, because that is what
@@ -5469,7 +5481,7 @@ export default function HotelDetail() {
                                     <span className="fcu-v fcu-bag-list">
                                       <span className="fcu-bag">
                                         {ICON.checkedBag}
-                                        <span className="fcu-bag-name">{t('baggage.checkedBaggage', 'Checked baggage')}:{checked.ok ? ` ${checked.main}` : ''}</span>
+                                        <span className="fcu-bag-name">{t('baggage.checkedBaggage', 'Checked baggage')}:{checked.ok ? ` ${checked.sub}` : ''}</span>
                                         <b className={checked.ok ? 'fcu-bag-ok' : 'fcu-bag-off'}>{checked.ok ? included : checked.main}</b>
                                       </span>
                                       {cabin.ok && (
@@ -5799,20 +5811,46 @@ export default function HotelDetail() {
                           board that came back without a rate follows the priced ones, and a room
                           with no priced board at all follows every room that has one. */}
                       {visibleGroups.map((g) => {
+                        const open = isRoomOpen(g.key);
+                        // A folded room still says what opening it costs: its cheapest priced
+                        // board against the rate the page quotes, the same figure its first row
+                        // would show.
+                        const head = !open && g.cheapest && g.cheapest.price != null
+                          ? roomDelta({ rowPrice: g.cheapest.price, basePrice: liveRatePrice, rooms: roomsCount, pax: roomDeltaPax })
+                          : null;
                         return (
-                        <div className="room-group" key={g.key}>
-                          <div className="room-group-head">
-                            {/* No room code chip. "DBL.ST" is the supplier's identifier, not
-                                anything a traveller books on, and it sat next to the room name
-                                competing with it. It still travels on the rate for the booking
-                                hand-off; it is just not shown. */}
-                            <div className="room-group-id">
-                              <div className="room-group-name">{g.name}</div>
-                            </div>
-                            {/* Options count + "From X" summary lived here, dropped to match the
-                                mockup: the room's occupancy on the left of the header (already
-                                said above) and the boards below carry the price story. */}
-                          </div>
+                        <div className={`room-group${open ? ' open' : ''}`} key={g.key}>
+                          {/* No room code chip. "DBL.ST" is the supplier's identifier, not
+                              anything a traveller books on. It still travels on the rate for the
+                              booking hand-off; it is just not shown. */}
+                          <button
+                            type="button"
+                            className="room-group-head"
+                            aria-expanded={open}
+                            onClick={() => setRoomOpen((p) => ({ ...p, [g.key]: !open }))}
+                          >
+                            <span className="room-group-id">
+                              <span className="room-group-name">{g.name}</span>
+                            </span>
+                            <span className="room-group-from">
+                              {!open && head && (
+                                head.perPerson == null ? (
+                                  <span className="rgf-price">{pc(head.rowTotal)}</span>
+                                ) : head.perPerson === 0 ? (
+                                  <span className="rgf-price">{t('common:offer.samePrice', 'Same price')}</span>
+                                ) : (
+                                  <span className="rgf-price">
+                                    {pc(head.diff < 0 ? -Math.abs(head.perPerson) : Math.abs(head.perPerson), { sign: true })} <em>p.p.</em>
+                                  </span>
+                                )
+                              )}
+                              <span className="rgf-count">{t('rooms.optionCount', { count: g.boards.length, defaultValue: `${g.boards.length} options` })}</span>
+                              <span className="rgf-chev" aria-hidden="true">
+                                <S sw={2.5}><path d="M6 9l6 6 6-6" /></S>
+                              </span>
+                            </span>
+                          </button>
+                          <div className="room-group-body" hidden={!open}>
 
                           {/* Said once, on the room that actually holds the cheapest rate, rather
                               than as a badge repeated down every list. The rows below are already
@@ -5880,7 +5918,12 @@ export default function HotelDetail() {
                               <div
                                 key={b.index}
                                 className={`room-option${isSel ? ' selected' : ''}${isCheapest ? ' cheapest' : ''}`}
-                                onClick={() => setSelectedRoom((p) => ({ ...p, live: b.index }))}
+                                onClick={() => {
+                                  // Keep the room the selection is leaving open, so the list
+                                  // does not jump under the traveller's pointer.
+                                  if (selGroupKey && selGroupKey !== g.key) setRoomOpen((p) => (p[selGroupKey] === undefined ? { ...p, [selGroupKey]: true } : p));
+                                  setSelectedRoom((p) => ({ ...p, live: b.index }));
+                                }}
                               >
                                 <div className="room-radio" />
                                 <div className="room-info">
@@ -5946,7 +5989,7 @@ export default function HotelDetail() {
                               </div>
                             );
                           })}
-
+                          </div>
                         </div>
                         );
                       })}
@@ -5998,7 +6041,7 @@ export default function HotelDetail() {
                     <div className="overview-head-main">
                     <div className="overview-hotel">{hotelName}</div>
                     <div className="overview-stars">{'★'.repeat(Math.min(stars, 5))}</div>
-                    <div className="overview-loc">{ICON.pin} {locLabel}</div>
+                    <div className="overview-loc">{ICON.pin} <span>{overviewLoc}</span></div>
                     <div className="overview-dates">{ICON.cal} <span>
                       {(() => {
                         const ci = tripFrom;
@@ -6006,7 +6049,7 @@ export default function HotelDetail() {
                         // No invented April dates when the search carries none.
                         return (niceDate(ci) && niceDate(co)) ? `${niceDate(ci)} – ${niceDate(co)}` : t('overview.datesNotSelected', 'Dates not selected yet');
                       })()}
-                      <em>({tripDayLabel})</em>
+                      {tripDayLabel && <em>· {tripDayLabel}</em>}
                     </span></div>
                     </div>
                   </div>
@@ -6083,7 +6126,7 @@ export default function HotelDetail() {
                         const parts = [
                           personal.ok ? `${t('baggage.personalItemRow', 'Personal item')}: ${inc}` : null,
                           cabin.ok ? `${t('baggage.cabinBag', 'Cabin bag')}: ${liveFlight.baggage.handKg > 0 ? `${liveFlight.baggage.handKg} kg` : inc}` : null,
-                          `${t('baggage.checkedBaggage', 'Checked baggage')}: ${checked.ok ? checked.main : checked.main.toLowerCase()}`,
+                          `${t('baggage.checkedBaggage', 'Checked baggage')}: ${checked.ok ? checked.sub : checked.main.toLowerCase()}`,
                         ].filter(Boolean);
                         return (
                           <div className="overview-trip-row">

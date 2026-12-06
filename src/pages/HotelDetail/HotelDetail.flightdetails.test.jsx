@@ -128,7 +128,7 @@ describe('the flight-details dialog', () => {
     expect(document.querySelectorAll('.fdm-table')).toHaveLength(2);
     const heads = [...document.querySelectorAll('.fdm-table thead th')]
       .slice(0, 6).map((th) => th.textContent);
-    expect(heads.join('|')).toMatch(/Kleine handbagage/);
+    expect(heads.join('|')).toMatch(/Persoonlijk item/);
     expect(heads.join('|')).toMatch(/Handbagage/);
     expect(heads.join('|')).toMatch(/Ruimbagage/);
 
@@ -139,14 +139,16 @@ describe('the flight-details dialog', () => {
     expect(rows.map((r) => r.querySelector('.fdm-td-flno').textContent))
       .toEqual(['PC 1006', 'PC 2016', 'XQ 282']);
 
-    // The hold-baggage cell leads with the weight; the two cabin cells lead with "Included"
-    // and put the size underneath. Both patterns share one cell component, so a regression in
-    // it would flip every column to the same shape.
+    // One design in all three columns (Levent, batch 3): "Included" first, in green, and the
+    // size or the weight underneath.
     const cells = [...rows[0].querySelectorAll('.fdm-allow')];
     expect(cells).toHaveLength(3);
-    expect(cells[0].className).toMatch(/fdm-allow-inc/);      // personal item
-    expect(cells[1].className).toMatch(/fdm-allow-inc/);      // cabin bag
-    expect(cells[2].className).toMatch(/fdm-allow-weight/);   // checked
-    expect(cells[2].textContent).toMatch(/20 kg/);
+    cells.forEach((c) => {
+      expect(c.className).toMatch(/fdm-allow-inc/);
+      expect(c.querySelector('.fdm-allow-main').textContent).toMatch(/Inbegrepen/);
+    });
+    expect(cells[0].querySelector('.fdm-allow-sub').textContent).toBe('40 x 30 x 15 cm');
+    expect(cells[1].querySelector('.fdm-allow-sub').textContent).toBe('55 x 40 x 20 cm');
+    expect(cells[2].querySelector('.fdm-allow-sub').textContent).toBe('20 kg');
   });
 });
