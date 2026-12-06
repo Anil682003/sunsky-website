@@ -6,6 +6,7 @@ import { useTranslation, Trans } from 'react-i18next';
 import SectionTabs from './SectionTabs';
 import i18n from '../../i18n';
 import { localizedDescription } from '../../utils/hotelContentLanguage';
+import { offerKey, checkrateBody } from '../../utils/hotelOffer';
 import { useSelector } from 'react-redux';
 import axiosInstance, { SUPPLIER_TIMEOUT } from '../../services/axiosInstance';
 import { fetchFavouriteCodes, addFavourite, removeFavourite } from '../../api';
@@ -3212,12 +3213,13 @@ export default function HotelDetail() {
   // 2026), so it now runs for every selected Hotelbeds rate, not only one whose local costs are
   // unknown: one call per rate the traveller picks, answered once and remembered by rateKey.
   const [checkedRates, setCheckedRates] = useState(() => restoredLive?.checkedRates || {});
-  const selRateKey = liveRoom && String(liveRoom.supplier || 'hotelbeds').toLowerCase() === 'hotelbeds' ? liveRoom.rateKey : null;
+  // Keyed by the whole offer: rooms of different shapes are one rate each, and all of them are checked.
+  const selRateKey = liveRoom && String(liveRoom.supplier || 'hotelbeds').toLowerCase() === 'hotelbeds' ? offerKey(liveRoom) : null;
   useEffect(() => {
     if (!selRateKey || selRateKey in checkedRates) return;
     let alive = true;
     setCheckedRates((m) => ({ ...m, [selRateKey]: null }));
-    axiosInstance.post('/hotel-availability/checkrate', { rateKey: selRateKey }, { timeout: SUPPLIER_TIMEOUT })
+    axiosInstance.post('/hotel-availability/checkrate', checkrateBody(liveRoom), { timeout: SUPPLIER_TIMEOUT })
       .then(({ data }) => {
         if (alive) setCheckedRates((m) => ({ ...m, [selRateKey]: { localCost: localCost(data?.localCosts), localCharges: data?.localCharges ?? null, remarks: data?.rateComments ?? null } }));
       })
@@ -4188,6 +4190,8 @@ export default function HotelDetail() {
         rateClass: r.rateClass || null,
         cancellation: Array.isArray(r.cancellationPolicies) ? r.cancellationPolicies : [],
         rateKey: r.rateKey || null, roomCode: r.roomCode || null, boardCode: r.boardCode || null,
+        // Hotelbeds, rooms of different shapes: one rate per room shape (utils/hotelOffer).
+        rateKeys: Array.isArray(r.rateKeys) ? r.rateKeys : null, parts: Array.isArray(r.parts) ? r.parts : null,
         net: r.net ?? null, dianaHotelId: r.dianaHotelId || null,
         // World2Meet bookable identity — carried into the checkout hand-off.
         bookingCode: r.bookingCode || null, w2mHotelCode: r.w2mHotelCode || null,
@@ -4485,7 +4489,7 @@ export default function HotelDetail() {
           // The supplier's remarks for this rate, as verified here, with the rateKey they belong
           // to: the checkout shows them in full and asks the supplier again only if the rate
           // itself changes there (a re-price).
-          remarks: useLive && liveRemarks ? { rateKey: liveRoom.rateKey || null, text: liveRemarks } : null,
+          remarks: useLive && liveRemarks ? { rateKey: offerKey(liveRoom), text: liveRemarks } : null,
           // No transfer travels from this page any more — it is chosen in the checkout's
           // extras step, which fetches it against the flight arrival being booked.
           transfer: null,
@@ -4531,6 +4535,9 @@ export default function HotelDetail() {
               stars: Number(stars) > 0 ? Math.min(Number(stars), 5) : null,
               // identifiers the supplier reservation needs (from the live availability response)
               rateKey: useLive ? (liveRoom.rateKey || null) : null,
+              // Hotelbeds, rooms of different shapes: every room's rate, and which room each is for.
+              rateKeys: useLive ? (liveRoom.rateKeys || null) : null,
+              parts: useLive ? (liveRoom.parts || null) : null,
               roomCode: useLive ? (liveRoom.roomCode || null) : null,
               boardCode: useLive ? (liveRoom.boardCode || null) : null,
               dianaHotelId: useLive ? (liveRoom.dianaHotelId || null) : null,

@@ -1,4 +1,5 @@
 import { setErrorContext } from '../../utils/errorReporter';
+import { offerKey, checkrateBody } from '../../utils/hotelOffer';
 import { useState, useEffect, useRef, useMemo, Fragment } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
@@ -1022,6 +1023,9 @@ function CheckoutContent({ stripe, elements }) {
     hotel: Number(booking.api?.hotel?.price) || 0,
     flight: Number(booking.api?.flight?.price) || 0,
     rateKey: booking.api?.hotel?.rateKey || null,
+    // Hotelbeds, rooms of different shapes: every room's rate (utils/hotelOffer).
+    rateKeys: booking.api?.hotel?.rateKeys || null,
+    parts: booking.api?.hotel?.parts || null,
     roomCode: booking.api?.hotel?.roomCode || null,
     boardCode: booking.api?.hotel?.boardCode || null,
     // Carried because refundability is a property of the RATE: a re-priced room can be
@@ -1066,12 +1070,12 @@ function CheckoutContent({ stripe, elements }) {
      supplier sends them there, else from the Hotelbeds rate check that states them. No answer
      means no remarks shown, never the previous rate's. */
   const remarksForRepricedRate = async (match) => {
-    if (quote.remarks && match.rateKey && match.rateKey === quote.remarks.rateKey) return quote.remarks;
-    if (match.remarks) return { rateKey: match.rateKey, text: match.remarks };
+    if (quote.remarks && match.rateKey && offerKey(match) === quote.remarks.rateKey) return quote.remarks;
+    if (match.remarks) return { rateKey: offerKey(match), text: match.remarks };
     if (!match.rateKey || match.supplier !== 'hotelbeds') return null;
     try {
-      const { data } = await axiosInstance.post('/hotel-availability/checkrate', { rateKey: match.rateKey });
-      return data?.rateComments ? { rateKey: match.rateKey, text: data.rateComments } : null;
+      const { data } = await axiosInstance.post('/hotel-availability/checkrate', checkrateBody(match));
+      return data?.rateComments ? { rateKey: offerKey(match), text: data.rateComments } : null;
     } catch {
       return null;
     }
@@ -1118,6 +1122,7 @@ function CheckoutContent({ stripe, elements }) {
           price: r.sellingRate ?? r.net ?? r.price ?? null,
           roomCode: r.roomCode || null, boardCode: r.boardCode || null,
           rateKey: r.rateKey || null, name: r.roomName || 'Room',
+          rateKeys: Array.isArray(r.rateKeys) ? r.rateKeys : null, parts: Array.isArray(r.parts) ? r.parts : null,
           board: r.boardName || r.boardCode || '',
           cancellation: Array.isArray(r.cancellationPolicies) ? r.cancellationPolicies : [],
           localCost: localCostOfRate(r),
@@ -1178,11 +1183,12 @@ function CheckoutContent({ stripe, elements }) {
         hotel: roomMargin > 0 ? Math.round((roomNet + roomMargin) * 100) / 100 : roomNet,
         flight: flight.price,
         rateKey: match.rateKey, roomCode: match.roomCode, boardCode: match.boardCode,
+        rateKeys: match.rateKeys, parts: match.parts,
         cancellation: match.cancellation,
         flightKeys: flight.keys,
         localCost: match.localCost,
         // The same rate keeps its checked charges; another rate's are not final until checked.
-        localCharges: match.rateKey && match.rateKey === quote.rateKey ? quote.localCharges : null,
+        localCharges: match.rateKey && offerKey(match) === offerKey(quote) ? quote.localCharges : null,
         remarks: await remarksForRepricedRate(match),
       };
       if (seq !== repriceSeq.current) return;
@@ -2448,6 +2454,10 @@ function CheckoutContent({ stripe, elements }) {
         ? {
             ...api.hotel,
             rateKey: quote.rateKey ?? api.hotel.rateKey,
+            // Every room's rate of the quoted offer (the quote starts as the hotel page's and is
+            // replaced whole by a re-price, so its own list, never the hotel page's, is sent).
+            rateKeys: quote.rateKeys || null,
+            parts: quote.parts || null,
             roomCode: quote.roomCode ?? api.hotel.roomCode,
             boardCode: quote.boardCode ?? api.hotel.boardCode,
             price: quote.hotel || api.hotel.price,
@@ -2795,7 +2805,7 @@ function CheckoutContent({ stripe, elements }) {
       }
       if (err?.response?.data?.errorCode === 'REMARKS_CHANGED') {
         const text = err.response.data.errors?.[0]?.remarks?.text || null;
-        setQuote((q) => ({ ...q, remarks: text ? { rateKey: q.rateKey || null, text } : null }));
+        setQuote((q) => ({ ...q, remarks: text ? { rateKey: offerKey(q), text } : null }));
       }
       // SUNSKY would grant a different discount than this page showed: show its answer (the
       // total moves with it) so the next click pays exactly that. Nothing was booked or charged.
