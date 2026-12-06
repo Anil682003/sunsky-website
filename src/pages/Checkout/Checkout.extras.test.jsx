@@ -121,7 +121,7 @@ describe('baggage on the extras step', () => {
     // The client's rule: a fare with hold baggage carries a cabin bag too. The supplier
     // reports handLuggage as 0 on every option, so reading it literally would offer to sell
     // a bag the ticket already includes. The row counts the bag rather than labelling it.
-    const cabin = card('Cabin baggage');
+    const cabin = card('^Handbagage$');
     [...cabin.querySelectorAll('.ck-bagrow')].forEach((r) => {
       expect(r).toHaveTextContent('1 stuk handbagage');
       expect(r.querySelector('.ck-chip-inc')).toHaveTextContent(/^inbegrepen$/i);
@@ -136,7 +136,7 @@ describe('baggage on the extras step', () => {
     renderCheckout(bookingWith({ checkedKg: 20, checkedPieces: 0, handKg: 8, infantKg: 0 }));
     await toExtras(user);
 
-    const cabin = card('Cabin baggage');
+    const cabin = card('^Handbagage$');
     const [first, ...others] = [...cabin.querySelectorAll('.ck-bagrow')];
     await user.click(first.querySelector('.ck-bag-add'));
 
@@ -166,7 +166,7 @@ describe('baggage on the extras step', () => {
     renderCheckout(bookingWith({ checkedKg: 0, checkedPieces: 0, handKg: 0, infantKg: 0 }));
     await toExtras(user);
 
-    const [first] = [...card('Cabin baggage').querySelectorAll('.ck-bagrow')];
+    const [first] = [...card('^Handbagage$').querySelectorAll('.ck-bagrow')];
     expect(first).toHaveTextContent(/niet inbegrepen/i);
     expect(first.querySelector('.ck-bag-add')).toHaveTextContent(/handbagage toevoegen · €\s25,00/i);
 
@@ -291,7 +291,7 @@ describe('baggage on the extras step', () => {
     renderCheckout(bookingWith({ checkedKg: 20, checkedPieces: 0, handKg: 0, infantKg: 0 }));
     await toExtras(user);
 
-    const cabin = card('Cabin baggage');
+    const cabin = card('^Handbagage$');
     [...cabin.querySelectorAll('.ck-bagrow')].forEach((r) => {
       expect(r).toHaveTextContent(/inbegrepen/i);
       expect(r).not.toHaveTextContent(/niet inbegrepen/i);
@@ -305,7 +305,7 @@ describe('baggage on the extras step', () => {
 
     // Not "Not included" — that is a claim about the ticket we have no basis for. The bag is
     // still offered, which is the right thing to do when nobody has told us otherwise.
-    const cabin = card('Cabin baggage');
+    const cabin = card('^Handbagage$');
     expect(cabin).toHaveTextContent(/niet bevestigd/i);
     expect(cabin.querySelectorAll('.ck-bag-add').length).toBeGreaterThan(0);
   });

@@ -54,6 +54,7 @@ import {
 } from '../../analytics';
 import './Checkout.css';
 import DateInput from '../../components/DateInput/DateInput';
+import SelectMenu from '../../components/SelectMenu/SelectMenu';
 import { fetchMargins, packageMarginOf, hotelOnlyMarginOf } from '../../utils/margins';
 
 const STRIPE_PK = import.meta.env.VITE_STRIPE_PUBLIC_KEY;
@@ -630,6 +631,18 @@ const BagMenu = ({ label, ariaLabel, options, onPick, money }) => {
  * the moment it becomes valid — and putting it outside the control means the date of birth's
  * three lists can share one tick between them, which is what they are: one date.
  */
+/**
+ * A checkout dropdown in the SUNSKY style (Levent, batch 5: no browser dropdowns on the
+ * checkout): the site's SelectMenu with the form's input frame, a search box on long lists.
+ * `onChange` receives the chosen value, as the native select's handlers did via e.target.value.
+ */
+const CkSelect = ({ label, value, onChange, options, placeholder, searchPlaceholder }) => (
+  <div className="ck-selectwrap">
+    <SelectMenu value={value} onChange={onChange} options={options} placeholder={placeholder}
+      ariaLabel={label} searchPlaceholder={searchPlaceholder} triggerClassName="ck-input ck-select ck-selectmenu" />
+  </div>
+);
+
 const TravField = ({ label, req, err, hint, ok, children }) => (
   <div className={`ck-tvf${err ? ' ck-err' : ''}`}>
     <label className="ck-tvf-label">{label}{req && <span className="ck-req"> *</span>}</label>
@@ -1771,6 +1784,20 @@ function CheckoutContent({ stripe, elements }) {
       ret: booking.flight?.retAirlineCode || legs[half]?.airline || null,
     };
   }, [booking.api?.flight, booking.flight?.outAirlineCode, booking.flight?.retAirlineCode]);
+  // The cart names each direction by its flight, "EY408" (Levent, batch 5): airline code and
+  // number, no airline name or logo. The first flight of the direction, as the hotel page's
+  // flight card shows it; the code alone when the supplier sent no number.
+  const cartFlightNo = useMemo(() => {
+    const legs = booking.api?.flight?.legs || [];
+    const half = booking.api?.flight?.tripType === 'roundtrip' ? Math.ceil(legs.length / 2) : legs.length;
+    const no = (leg, fallbackCode) => {
+      const code = String(leg?.airline || fallbackCode || '').trim().toUpperCase();
+      const num = String(leg?.flightNumber || '').replace(/\s+/g, '').toUpperCase();
+      if (!num) return code || null;
+      return code && !num.startsWith(code) ? `${code}${num}` : num;
+    };
+    return { out: no(legs[0], airlineCodes.out), ret: no(legs[half], airlineCodes.ret) };
+  }, [booking.api?.flight, airlineCodes]);
   /* ── what the final read needs that nothing else assembles ──────────────────
      The summary card shows a running total; the review page shows the BOOKING, and those
      need different shapes. Days, never nights: a traveller counts the days they are away,
@@ -1857,7 +1884,7 @@ function CheckoutContent({ stripe, elements }) {
         if (row) {
           out.push({ code: 'baggage.cabin', travellerIndex: Number(idx), direction,
             kg: row.kg ? Number(row.kg) : undefined,
-            label: row.kg ? t('checkout:baggage.cabinBaggageKg', { kg: row.kg, defaultValue: 'Cabin baggage {{kg}} kg' }) : (bagRates?.cabin?.label || t('checkout:baggage.cabinBaggage', 'Cabin baggage')),
+            label: row.kg ? t('checkout:baggage.cabinBaggageKg', { kg: row.kg, defaultValue: 'Cabin baggage {{kg}} kg' }) : t('checkout:baggage.cabinBaggage', 'Cabin baggage'),
             price: extraLine(Number(row.price) || 0) });
         }
       }
@@ -3244,7 +3271,7 @@ function CheckoutContent({ stripe, elements }) {
         <div className="ck-grid">
           {/* ═══ LEFT — STEP PANES ═══ */}
           <div className="ck-col" ref={paneRef}>
-            <div key={step} className={`ck-pane ${dir === 1 ? 'ck-fwd' : 'ck-back'}`}>
+            <div key={step} className={`ck-pane ${step === STEP.ADDONS ? 'ck-still' : dir === 1 ? 'ck-fwd' : 'ck-back'}`}>
               {stayMismatch && (
                 <div className="ck-submit-err" role="alert">{ICON.ban} {stayMismatchMsg}</div>
               )}
@@ -3343,11 +3370,10 @@ function CheckoutContent({ stripe, elements }) {
                       <div className="ck-row">
                         <Field label={t('checkout:fields.gender', 'Gender')} err={errors['priv.gender']} ok={!!priv.gender}
                           hint={leadIsBooker ? t('checkout:fields.sharedWithTraveller1', 'Shared with traveller 1') : undefined}>
-                          <select className="ck-input ck-select" value={priv.gender}
-                            onChange={(e) => setShared('gender')(e.target.value)}>
-                            <option value="">{t('checkout:fields.selectPlaceholder', 'Select…')}</option>
-                            {GENDERS_CUSTOMER.map((g) => <option key={g.v} value={g.v}>{g.l()}</option>)}
-                          </select>
+                          <CkSelect label={t('checkout:fields.gender', 'Gender')} value={priv.gender}
+                            onChange={(v) => setShared('gender')(v)}
+                            placeholder={t('checkout:fields.selectPlaceholder', 'Select…')}
+                            options={GENDERS_CUSTOMER.map((g) => ({ value: g.v, label: g.l() }))} />
                         </Field>
                         <Field label={t('checkout:fields.dateOfBirth', 'Date of birth')} req err={errors['priv.dateOfBirth']} ok={!!priv.dateOfBirth && !bookerUnderage(priv.dateOfBirth)}
                           hint={leadIsBooker ? t('checkout:fields.sharedWithTraveller1', 'Shared with traveller 1') : undefined}>
@@ -3360,11 +3386,11 @@ function CheckoutContent({ stripe, elements }) {
                       <div className="ck-row">
                         <Field label={t('checkout:fields.nationality', 'Nationality')} req err={errors['priv.nationality']} ok={!!priv.nationality}
                           hint={leadIsBooker ? t('checkout:fields.sharedWithTraveller1', 'Shared with traveller 1') : undefined}>
-                          <select className="ck-input ck-select" value={priv.nationality}
-                            onChange={(e) => setShared('nationality')(e.target.value)}>
-                            <option value="">{t('checkout:fields.selectPlaceholder', 'Select…')}</option>
-                            {NATIONALITIES.map((n) => <option key={n} value={n}>{nationalityLabel(n)}</option>)}
-                          </select>
+                          <CkSelect label={t('checkout:fields.nationality', 'Nationality')} value={priv.nationality}
+                            onChange={(v) => setShared('nationality')(v)}
+                            placeholder={t('checkout:fields.selectPlaceholder', 'Select…')}
+                            searchPlaceholder={t('checkout:fields.searchNationality', 'Search nationality…')}
+                            options={NATIONALITIES.map((n) => ({ value: n, label: nationalityLabel(n) }))} />
                         </Field>
                         <span />
                       </div>
@@ -3407,10 +3433,11 @@ function CheckoutContent({ stripe, elements }) {
                         {/* Required, as at signup: it is the invoice country, and a company
                             record cannot be created without one. */}
                         <Field label={t('checkout:fields.country', 'Country')} req err={errors['priv.country']} ok={!!priv.country}>
-                          <select className="ck-input ck-select" value={priv.country} onChange={(e) => setCountryWithDialCode(e.target.value)}>
-                            <option value="">{t('checkout:fields.selectPlaceholder', 'Select…')}</option>
-                            {COUNTRIES.map((c) => <option key={c} value={c}>{countryLabel(c)}</option>)}
-                          </select>
+                          <CkSelect label={t('checkout:fields.country', 'Country')} value={priv.country}
+                            onChange={(v) => setCountryWithDialCode(v)}
+                            placeholder={t('checkout:fields.selectPlaceholder', 'Select…')}
+                            searchPlaceholder={t('checkout:fields.searchCountry', 'Search country…')}
+                            options={COUNTRIES.map((c) => ({ value: c, label: countryLabel(c) }))} />
                         </Field>
                       </div>
 
@@ -3555,10 +3582,11 @@ function CheckoutContent({ stripe, elements }) {
                               )}
                             </TravField>
                             <TravField label={t('checkout:fields.nationality', 'Nationality')} req err={errors[`t${i}.nationality`]} ok={!!trav.nationality}>
-                              <select className="ck-input ck-select" value={trav.nationality} onChange={(e) => setT(i, 'nationality')(e.target.value)}>
-                                <option value="">{t('checkout:fields.selectPlaceholder', 'Select…')}</option>
-                                {NATIONALITIES.map((n) => <option key={n} value={n}>{nationalityLabel(n)}</option>)}
-                              </select>
+                              <CkSelect label={t('checkout:fields.nationality', 'Nationality')} value={trav.nationality}
+                                onChange={(v) => setT(i, 'nationality')(v)}
+                                placeholder={t('checkout:fields.selectPlaceholder', 'Select…')}
+                                searchPlaceholder={t('checkout:fields.searchNationality', 'Search nationality…')}
+                                options={NATIONALITIES.map((n) => ({ value: n, label: nationalityLabel(n) }))} />
                             </TravField>
                           </div>
 
@@ -3682,12 +3710,15 @@ function CheckoutContent({ stripe, elements }) {
               {step === STEP.ADDONS && hasFlight && bagRates?.enabled !== false && (
                 <>
                   {/* A. Personal item — stated, never sold: every fare carries one, and an
-                      "add" button next to something already included is a trap. */}
+                      "add" button next to something already included is a trap.
+                      Names and notes of the bags come from the site's own translations, not from
+                      the dashboard's pricing labels: those are one English text for both languages,
+                      and printed "Personal item" on the Dutch checkout (Levent, batch 5). */}
                   {bagRates?.personalItem?.included !== false && (
                     <BaggageCard
                       icon={ICON.bag}
-                      title={bagRates?.personalItem?.label || t('checkout:baggage.personalItem', 'Personal item')}
-                      note={bagRates?.personalItem?.note || t('checkout:baggage.personalItemNote', 'A small personal item that fits under the seat in front of you.')}
+                      title={t('checkout:baggage.personalItem', 'Personal item')}
+                      note={t('checkout:baggage.personalItemNote', 'A small personal item that fits under the seat in front of you.')}
                       hint={t('checkout:baggage.airlineVaries', 'Permitted dimensions and weight vary by airline. Check the website of the airline you are flying with for the correct information.')}
                       legend={<><span className="ck-lg ok">{ICON.check} {t('checkout:baggage.includedInTicket', 'Included in your ticket')}</span></>}>
                       {travellers.map((trav, i) => (
@@ -3695,7 +3726,7 @@ function CheckoutContent({ stripe, elements }) {
                           {directions.map((d) => (
                             <div className="ck-bagrow" key={d.key}>
                               <span className="ck-bagrow-dir">{d.icon} {d.label}</span>
-                              <span className="ck-bagrow-item">{ICON.bag} {bagRates?.personalItem?.label || t('checkout:baggage.personalItem', 'Personal item')}</span>
+                              <span className="ck-bagrow-item">{ICON.bag} {t('checkout:baggage.personalItem', 'Personal item')}</span>
                               <span className="ck-bagrow-state"><span className="ck-chip-inc">{t('checkout:baggage.included', 'Included')}</span>{ICON.checkCircle}</span>
                             </div>
                           ))}
@@ -3712,8 +3743,8 @@ function CheckoutContent({ stripe, elements }) {
                   {(cabinAddOns.length > 0 || bagKnown) && (
                     <BaggageCard
                       icon={ICON.cabinBag}
-                      title={bagRates?.cabin?.label || t('checkout:baggage.cabinBaggage', 'Cabin baggage')}
-                      note={bagRates?.cabin?.note || t('checkout:baggage.cabinBaggageNote', 'A cabin bag that is stored in the overhead compartment.')}
+                      title={t('checkout:baggage.cabinBaggage', 'Cabin baggage')}
+                      note={t('checkout:baggage.cabinBaggageNote', 'A cabin bag that is stored in the overhead compartment.')}
                       hint={t('checkout:baggage.airlineVaries', 'Permitted dimensions and weight vary by airline. Check the website of the airline you are flying with for the correct information.')}
                       legend={<><span className="ck-lg ok">{ICON.check} {t('checkout:baggage.includedInTicket', 'Included in your ticket')}</span><span className="ck-lg add">{ICON.plusCircle} {t('checkout:baggage.availableToAdd', 'Available to add')}</span></>}>
                       {travellers.map((trav, i) => (
@@ -3729,7 +3760,7 @@ function CheckoutContent({ stripe, elements }) {
                             const count = (cabinIncluded ? 1 : 0) + (added ? 1 : 0);
                             const main = count > 0
                               ? t('checkout:baggage.cabinPieces', { count, defaultValue_one: '{{count}} cabin bag', defaultValue_other: '{{count}} cabin bags' })
-                              : (bagRates?.cabin?.label || t('checkout:baggage.cabinBaggage', 'Cabin baggage'));
+                              : t('checkout:baggage.cabinBaggage', 'Cabin baggage');
                             const sub = cabinIncluded ? null
                               : added ? t('checkout:baggage.extra', 'Extra')
                               : bagKnown ? t('checkout:baggage.notIncluded', 'Not included') : t('checkout:baggage.notConfirmed', 'Not confirmed');
@@ -4514,10 +4545,10 @@ function CheckoutContent({ stripe, elements }) {
                   {payMethod === 'ideal' && (
                     <div className="ck-alt-pay">
                       <Field label={t('checkout:fields.chooseYourBank', 'Choose your bank')} req err={errors.idealBank}>
-                        <select className="ck-input ck-select" value={idealBank} onChange={(e) => { setIdealBank(e.target.value); setErrors((er) => ({ ...er, idealBank: undefined })); }}>
-                          <option value="">{t('checkout:fields.selectYourBank', 'Select your bank…')}</option>
-                          {IDEAL_BANKS.map((b) => <option key={b} value={b}>{b}</option>)}
-                        </select>
+                        <CkSelect label={t('checkout:fields.chooseYourBank', 'Choose your bank')} value={idealBank}
+                          onChange={(v) => { setIdealBank(v); setErrors((er) => ({ ...er, idealBank: undefined })); }}
+                          placeholder={t('checkout:fields.selectYourBank', 'Select your bank…')}
+                          options={IDEAL_BANKS} />
                       </Field>
                       <div className="ck-redirect-note">{ICON.bank} <span><Trans i18nKey="checkout:payment.redirectToBank" t={t}>After clicking <b>Book and pay</b> you'll be securely redirected to your bank to confirm the payment.</Trans></span></div>
                     </div>
@@ -4680,22 +4711,14 @@ function CheckoutContent({ stripe, elements }) {
                         <span className="ck-sum-leg-dir">{t('checkout:confirmation.out', 'OUT')}</span>
                         <span className="ck-sum-leg-time">{booking.flight.outDep} → {booking.flight.outArr}</span>
                         <span className="ck-sum-leg-route">{booking.flight.outFrom.split(' ')[0]} – {booking.flight.outTo.split(' ')[0]}</span>
-                        {airlineCodes.out && (
-                          <span className="ck-sum-leg-carrier">
-                            <AirlineMark code={airlineCodes.out} className="ck-sum-leg-air" nameClassName="ck-sum-leg-airname" />
-                          </span>
-                        )}
+                        {cartFlightNo.out && <span className="ck-sum-leg-flno">{cartFlightNo.out}</span>}
                       </div>
                       {booking.flight.retDep && (
                         <div className="ck-sum-leg">
                           <span className="ck-sum-leg-dir ret">{t('checkout:confirmation.ret', 'RET')}</span>
                           <span className="ck-sum-leg-time">{booking.flight.retDep} → {booking.flight.retArr}</span>
                           <span className="ck-sum-leg-route">{booking.flight.retFrom.split(' ')[0]} – {booking.flight.retTo.split(' ')[0]}</span>
-                          {airlineCodes.ret && (
-                            <span className="ck-sum-leg-carrier">
-                              <AirlineMark code={airlineCodes.ret} className="ck-sum-leg-air" nameClassName="ck-sum-leg-airname" />
-                            </span>
-                          )}
+                          {cartFlightNo.ret && <span className="ck-sum-leg-flno">{cartFlightNo.ret}</span>}
                         </div>
                       )}
                     </div>

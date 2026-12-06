@@ -12,6 +12,8 @@
  * their wall clock. Clicks stay as real user events in the tests themselves.
  */
 
+import { fireEvent } from '@testing-library/react';
+
 const setValue = (el, value) => {
   if (!el) return;
   const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
@@ -36,10 +38,27 @@ export const fieldByLabel = (label, root = document) => {
   return fields.find((f) => labelOf(f).startsWith(want));
 };
 
-/** Set one field by label. Selects take the first real option when given `true`. */
+/**
+ * Choose in a SUNSKY dropdown (components/SelectMenu, the checkout's lists since batch 5): open
+ * it with a real click, then click the option whose value is `value` (`true`: the first one).
+ */
+const choose = (trigger, value) => {
+  fireEvent.click(trigger);
+  const opts = [...(trigger.parentElement?.querySelectorAll('[role="option"]') || [])];
+  const opt = value === true ? opts.find((o) => o.dataset.value) : opts.find((o) => o.dataset.value === String(value));
+  if (!opt) throw new Error(`no option "${value}" in the list`);
+  fireEvent.click(opt);
+  return trigger;
+};
+
+/** The control of a field: its input, native select, textarea or SUNSKY dropdown trigger. */
+export const controlOf = (field) => field?.querySelector('input, select, textarea, button[aria-haspopup="listbox"]');
+
+/** Set one field by label. Lists take the first real option when given `true`. */
 export const fill = (label, value, root = document) => {
-  const el = fieldByLabel(label, root)?.querySelector('input, select, textarea');
+  const el = controlOf(fieldByLabel(label, root));
   if (!el) throw new Error(`no checkout field labelled "${label}"`);
+  if (el.tagName === 'BUTTON') return choose(el, value);
   if (el.tagName === 'SELECT' && value === true) {
     setValue(el, el.options[1]?.value ?? '');
     return el;
@@ -148,4 +167,4 @@ export const acceptConditions = () => {
   return boxes.length;
 };
 
-export default { fill, fieldByLabel, fillContact, fillCompany, fillTraveller, fillStepOne, setDob, dobOf, acceptConditions };
+export default { fill, controlOf, fieldByLabel, fillContact, fillCompany, fillTraveller, fillStepOne, setDob, dobOf, acceptConditions };

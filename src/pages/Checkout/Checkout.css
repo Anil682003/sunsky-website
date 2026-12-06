@@ -122,6 +122,8 @@
 .ck-pane { display:flex; flex-direction:column; gap:20px; }
 .ck-pane.ck-fwd { animation:ckPaneR .5s var(--ease) both; }
 .ck-pane.ck-back { animation:ckPaneL .5s var(--ease) both; }
+/* Extras step: shown at once, no slide or fade-in (Levent, batch 5). */
+.ck-pane.ck-still, .ck-pane.ck-still .ck-ins, .ck-pane.ck-still .ck-trav { animation:none; }
 
 /* ════ BANNERS ════ */
 .ck-auth-banner, .ck-signin-invite { display:flex; align-items:center; gap:14px; padding:15px 18px;
@@ -246,6 +248,21 @@
 .ck-select { appearance:none; -webkit-appearance:none; cursor:pointer; padding-right:34px;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235e7291' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   background-repeat:no-repeat; background-position:right 13px center; }
+/* CkSelect: the SUNSKY dropdown (SelectMenu) in the form's input frame. The menu's own trigger
+   style drops border and background, so the frame and chevron are set again here. */
+.ck-selectwrap { position:relative; width:100%; }
+.ck-selectwrap .ck-input.ck-selectmenu { display:flex; align-items:center; width:100%; text-align:left; cursor:pointer;
+  border:1.5px solid var(--border); background-color:#fff; color:var(--text);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235e7291' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat:no-repeat; background-position:right 13px center; padding-right:34px; line-height:normal; }
+.ck-selectwrap .ck-input.ck-selectmenu > span { line-height:normal; } /* same height as the text fields beside it */
+.ck-selectwrap .ck-input.ck-selectmenu:hover { border-color:var(--blue-soft); }
+.ck-selectwrap .ck-input.ck-selectmenu[aria-expanded="true"], .ck-selectwrap .ck-input.ck-selectmenu:focus-visible { border-color:var(--blue); box-shadow:0 0 0 4px rgba(10,151,243,.1); }
+.ck-field.ck-err .ck-selectwrap .ck-input.ck-selectmenu { border-color:var(--coral); background-color:#fff7f7; }
+.ck-boxed .ck-selectwrap .ck-input.ck-selectmenu { background-position:right 14px center; }
+/* An open list lies over the next card, not under it. */
+.ck-card:has(.ck-selectmenu[aria-expanded="true"]), .ck-trav:has(.ck-selectmenu[aria-expanded="true"]) { z-index:6; }
+.ck-trav:has(.ck-selectmenu[aria-expanded="true"]) { position:relative; }
 .ck-textarea { resize:vertical; min-height:58px; }
 .ck-hint { font-size:var(--fs-small); color:var(--text-light); margin-top:5px; }
 .ck-errmsg { font-size:var(--fs-small); font-weight:600; color:var(--coral); margin-top:5px; animation:ckFadeUp .3s var(--ease) both; }
@@ -552,6 +569,18 @@ img.ck-sum-leg-air { background:#fff; border:1px solid var(--border-light); padd
    name into an ellipsis beside the route. */
 .ck-sum-leg-carrier { margin-left:auto; display:inline-flex; align-items:center; gap:6px; min-width:0; }
 .ck-sum-leg-airname { font-size:var(--fs-small); font-weight:600; color:var(--text-sec); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* Cart flights (Levent, batch 5): one aligned table, direction | times | route | flight number
+   ("EY408"), no airline name or logo. The rows share the columns through subgrid, so the times,
+   routes and numbers line up whatever the labels' lengths (HEEN / TERUG). */
+.ck-sum-flight:has(.ck-sum-leg-flno) { display:grid; grid-template-columns:auto auto minmax(0,1fr) auto; gap:8px 10px; align-items:center; }
+.ck-sum-flight:has(.ck-sum-leg-flno) > .ck-sum-leg { display:grid; grid-column:1 / -1; grid-template-columns:subgrid; align-items:center; gap:0 10px; }
+.ck-sum-flight .ck-sum-leg-time { font-variant-numeric:tabular-nums; }
+.ck-sum-leg-flno { justify-self:end; font-size:var(--fs-small); font-weight:700; color:var(--text-sec); letter-spacing:.3px;
+  white-space:nowrap; font-variant-numeric:tabular-nums; }
+@media (max-width:420px) {
+  /* 375px: the route ("DUS – AYT") stays whole; the columns close up instead. */
+  .ck-sum-flight:has(.ck-sum-leg-flno), .ck-sum-flight:has(.ck-sum-leg-flno) > .ck-sum-leg { column-gap:6px; }
+}
 .ck-sum-room { display:flex; flex-direction:column; gap:1px; font-size:var(--fs-body); font-weight:600; }
 .ck-sum-room small { font-size:var(--fs-small); font-weight:var(--fw-small); color:var(--text-sec); }
 .ck-sum-rows { display:flex; flex-direction:column; }
@@ -663,7 +692,9 @@ img.ck-sum-leg-air { background:#fff; border:1px solid var(--border-light); padd
 .ck-bagrow-dir, .ck-bagrow-item { display:inline-flex; align-items:center; gap:10px;
   font-size:var(--fs-body); font-weight:600; color:var(--text); }
 .ck-bagrow-dir svg, .ck-bagrow-item svg { width:19px; height:19px; color:var(--blue); flex:none; }
-.ck-bagrow-item { font-weight:400; color:var(--text-sec); }
+/* Same weight as the counted rows below ("1 stuk handbagage", "20 kg ruimbagage"): one type style
+   for what the traveller carries, in every baggage card (Levent, batch 5). */
+.ck-bagrow-item { font-weight:600; color:var(--text); }
 .ck-bagrow-state { display:inline-flex; align-items:center; gap:10px; justify-content:flex-end; flex-wrap:wrap; }
 .ck-bagrow-state > svg { width:19px; height:19px; color:var(--green); flex:none; }
 .ck-chip-inc { padding:5px 12px; border-radius:var(--r-full); background:var(--green-light); color:var(--green);

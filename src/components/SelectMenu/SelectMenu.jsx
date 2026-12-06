@@ -29,6 +29,10 @@ export default function SelectMenu({
   triggerClassName = '',
   invalid = false,
   ariaLabelledBy,
+  /** The field's name for a screen reader, where no element carries it (the checkout's labels). */
+  ariaLabel,
+  /** The search box's prompt on a long list ("Zoek nationaliteit…"); the generic one otherwise. */
+  searchPlaceholder,
 }) {
   const { t } = useTranslation('common');
   const [open, setOpen] = useState(false);
@@ -122,6 +126,7 @@ export default function SelectMenu({
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         aria-labelledby={ariaLabelledBy}
+        aria-label={ariaLabel}
         aria-invalid={invalid || undefined}
         data-value={value}
       >
@@ -138,7 +143,8 @@ export default function SelectMenu({
               <input
                 className={styles.search}
                 value={query}
-                placeholder={t('select.search', 'Search…')}
+                placeholder={searchPlaceholder || t('select.search', 'Search…')}
+                aria-label={searchPlaceholder || t('select.search', 'Search…')}
                 onChange={(e) => { setQuery(e.target.value); setActive(0); }}
                 onKeyDown={onKey}
                 autoFocus
@@ -146,7 +152,7 @@ export default function SelectMenu({
               />
             </div>
           )}
-          <ul ref={listRef} id={listId} className={styles.list} role="listbox" aria-labelledby={ariaLabelledBy}>
+          <ul ref={listRef} id={listId} className={styles.list} role="listbox" aria-labelledby={ariaLabelledBy} aria-label={ariaLabel}>
             {shown.map((o, i) => {
               const sel = o.value === value;
               return (
@@ -154,6 +160,7 @@ export default function SelectMenu({
                   key={o.value}
                   role="option"
                   aria-selected={sel}
+                  data-value={o.value}
                   className={`${styles.option} ${sel ? styles.optionSelected : ''} ${i === active ? styles.optionActive : ''}`}
                   onMouseEnter={() => setActive(i)}
                   onMouseDown={(e) => e.preventDefault()}

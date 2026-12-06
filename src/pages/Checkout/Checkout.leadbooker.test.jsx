@@ -5,7 +5,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { Provider } from 'react-redux';
 import { configureStore, createSlice } from '@reduxjs/toolkit';
 import Checkout from './Checkout';
-import { contactFields, fieldByLabel, fill, setDob, dobOf } from '../../test/checkoutForm';
+import { contactFields, controlOf, fieldByLabel, fill, setDob, dobOf } from '../../test/checkoutForm';
 
 // "This traveller is also the lead booker" starts UNticked: traveller 1 and the booker are two
 // separate people until the traveller says they're the same one. Ticking it then populates the
@@ -49,9 +49,9 @@ const renderCheckout = () => render(
 );
 
 // The booker's side of a shared field, and traveller 1's side of the same one.
-const booker = (label) => fieldByLabel(label, contactFields()).querySelector('input, select');
+const booker = (label) => controlOf(fieldByLabel(label, contactFields()));
 const travCard = (i = 0) => [...document.querySelectorAll('.ck-trav')][i];
-const trav = (label, i = 0) => fieldByLabel(label, travCard(i)).querySelector('input, select');
+const trav = (label, i = 0) => controlOf(fieldByLabel(label, travCard(i)));
 const tickBox = () => document.querySelector('.ck-leadbook');   // the label — the input is hidden
 
 describe('traveller 1 is also the lead booker', () => {
@@ -95,8 +95,8 @@ describe('traveller 1 is also the lead booker', () => {
 
     expect(booker('voornaam')).toHaveValue('Ilhan');
     expect(dobOf(fieldByLabel('geboortedatum', contactFields()))).toBe('2001-02-16');
-    expect(booker('nationaliteit')).toHaveValue('Turkish');
-    expect(booker('geslacht')).toHaveValue('FEMALE');
+    expect(booker('nationaliteit')).toHaveAttribute('data-value', 'Turkish');
+    expect(booker('geslacht')).toHaveAttribute('data-value', 'FEMALE');
   });
 
   it('only shares the five identity fields — the address and contact details stay the booker\'s', async () => {
