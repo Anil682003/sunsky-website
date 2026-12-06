@@ -212,19 +212,18 @@ describe('the live check asks about the package the card priced', () => {
     });
   });
 
-  it('"No booking fees" and "Hand luggage" appear only once the live check has priced it (Levent, 28 Oct 2026)', async () => {
+  it('"No booking fees" appears only once the live check has priced it; no hand-luggage line, no local-charges note (Levent, batch 4)', async () => {
     const user = userEvent.setup();
     const { container } = renderPage();
     await priceDays();
-    expect(container.querySelector('.overview-extras')?.textContent || '').not.toMatch(/geen boekingskosten|handbagage inbegrepen/i);
+    expect(container.querySelector('.overview-extras')?.textContent || '').not.toMatch(/geen boekingskosten/i);
     expect(container.textContent).not.toMatch(/lokale belastingen en kosten/i);
     await runCheck(user);
     await waitFor(() => expect(container.querySelector('.overview-extras').textContent).toMatch(/geen boekingskosten/i));
-    expect(container.querySelector('.overview-extras').textContent).toMatch(/handbagage inbegrepen/i);
-    // A rate without a known local amount gets the general line once it is priced (client
-    // design, Nov 2026): the charge is named as possible, never as a figure and never as
-    // "mandatory", which only a real amount from the rate may say.
-    expect(container.textContent).toMatch(/lokale belastingen en kosten/i);
+    // The baggage is spelled out under the trip ("8 kg inbegrepen"); a separate "Hand luggage
+    // included" line said it twice, and the general local-charges note is gone (Levent, batch 4).
+    expect(container.querySelector('.overview-extras').textContent).not.toMatch(/handbagage inbegrepen/i);
+    expect(container.querySelector('.overview-note')).toBeNull();
     expect(container.textContent).not.toMatch(/verplicht ter plaatse/i);
     expect(container.querySelector('[data-local-costs]')).toBeNull();
   });
@@ -237,7 +236,7 @@ describe('the live check asks about the package the card priced', () => {
 
     const row = (label) => [...container.querySelectorAll('.overview-trip-row')]
       .find((el) => el.querySelector('.overview-trip-k')?.textContent.trim().toLowerCase() === label);
-    expect(row('vluchten')).toHaveTextContent('Frankfurt (FRA) ↔ Antalya (AYT)');
+    expect(row('vluchten')).toHaveTextContent('Frankfurt (FRA) – Antalya (AYT)');
     expect(row('vluchten')).toHaveTextContent(/heen- en terugvlucht/i);
     expect(row('kamers')).toHaveTextContent('Kamer 1');
     expect(row('kamers')).toHaveTextContent('Double Room');

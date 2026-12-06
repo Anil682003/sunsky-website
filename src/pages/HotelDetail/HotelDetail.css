@@ -2126,6 +2126,32 @@
 .sd .overview-trip-room + .overview-trip-room { margin-top:10px; }
 .sd .overview-trip-bags { display:flex; flex-wrap:wrap; gap:4px 0; }
 .sd .overview-trip-dot { font-style:normal; color:var(--text-light); margin:0 10px; }
+
+/* ── Batch 4 (Levent): "Reisoverzicht" and "Prijsdetails" like the other overviews ──
+   Each trip label carries its icon and a hairline divides it from the value; the values and
+   their second lines read at body size; the baggage says "✓ inbegrepen" in green per bag. */
+.sd .overview-body-title { font-size:1.25rem; font-weight:700; margin-bottom:8px; }
+.sd .overview-trip-row { grid-template-columns:180px minmax(0,1fr); gap:0; padding:16px 20px; align-items:center; }
+.sd .overview-trip-k {
+  display:flex; align-items:center; gap:12px; align-self:stretch;
+  padding-right:18px; margin-right:20px; border-right:1px solid var(--border-light);
+  font-size:var(--fs-card-title); font-weight:700; color:var(--ss-ink, var(--dark));
+}
+.sd .overview-trip-k svg { width:22px; height:22px; flex-shrink:0; color:var(--ss-azure, var(--blue)); }
+.sd .overview-trip-v b { font-size:var(--fs-body); }
+.sd .overview-trip-v em { font-size:var(--fs-body); margin-top:3px; }
+.sd .overview-trip-bags { align-items:center; color:var(--text-sec); }
+.sd .overview-bag { display:inline-flex; align-items:center; white-space:nowrap; }
+.sd .overview-bag-k { color:var(--text-sec); }
+.sd .overview-bag-ok { display:inline-flex; align-items:center; gap:5px; margin-left:6px; color:var(--ss-success, #147D4B); font-weight:600; }
+.sd .overview-bag-ok svg { width:16px; height:16px; flex-shrink:0; }
+.sd .overview-bag-off { margin-left:6px; color:var(--text-light); }
+/* Price details: dark labels at body size, every right-hand value on one right edge. */
+.sd .overview-body .overview-row-tight .overview-row-label { color:var(--ss-ink, var(--dark)); }
+.sd .overview-row-val.overview-row-val-soft { font-family:'DM Sans',sans-serif; font-size:var(--fs-body); font-weight:600; color:var(--text-sec); white-space:normal; text-align:right; }
+.sd .overview-body .overview-extras { padding:8px 18px 0; margin-top:4px; }
+.sd .overview-extra { font-size:var(--fs-body); }
+.sd .overview-row-val-quiet { text-align:right; }
 .sd .overview-body { padding:22px 24px 20px; }
 .sd .overview-body-title { font-family:'Sora',sans-serif; font-size:var(--fs-card-title); font-weight:var(--fw-card-title); color:var(--dark); letter-spacing:-.3px; margin-bottom:4px; }
 /* A dashed rule under each row, in place of the dotted leader that used to run BETWEEN label
@@ -3537,12 +3563,27 @@
   .sd .fc-pop.fc-pop-unavail { border-top-color:#94a3b8; }
   /* The trip rows of the overview stack their label over the value on a phone, and the
      baggage line becomes a list: a dot-separated run wraps with its dots at the line starts. */
-  .sd .overview-trip-row { grid-template-columns:1fr; gap:4px; }
+  .sd .overview-trip-row { grid-template-columns:1fr; gap:6px; padding:14px 16px; }
+  .sd .overview-trip-k { border-right:none; padding-right:0; margin-right:0; font-size:var(--fs-body); gap:10px; }
+  .sd .overview-trip-k svg { width:20px; height:20px; }
+  .sd .overview-trip-bags { align-items:flex-start; }
   .sd .overview-trip-bags { flex-direction:column; gap:3px; }
   .sd .overview-trip-dot { display:none; }
   .sd .overview-total { flex-wrap:wrap; }
   /* A long worded value ("added at checkout") wraps instead of running under its label. */
   .sd .overview-row .overview-row-val { white-space:normal; }
+  /* Batch 4 on a phone: less side inset so label and value both fit, a figure never wraps
+     ("€ 537,50 p.p."), and a worded value takes at most half the row. */
+  .sd .overview-body { padding:18px 14px 16px; }
+  .sd .overview-body .overview-row.overview-row-tight { padding-left:4px; padding-right:4px; }
+  .sd .overview-body .overview-extras { padding:8px 4px 0; }
+  .sd .overview-pay { padding:0 14px; }
+  .sd .overview-row.overview-row-pay { padding-left:4px; padding-right:4px; }
+  .sd .overview-pay-avg .overview-row.overview-row-avg { padding-left:4px; padding-right:4px; }
+  .sd .overview-total { margin-left:14px; margin-right:14px; }
+  .sd .overview-row .overview-row-val.overview-row-val-plain { white-space:nowrap; }
+  .sd .overview-row-val.overview-row-val-soft,
+  .sd .overview-row-val.overview-row-val-quiet { max-width:50%; }
   .sd .fc-col.sel .fc-under::before { border-radius:0 0 6px 6px; }
 
   /* A sticky rail with a pill-shaped background lets the page show through around it.

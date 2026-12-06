@@ -139,7 +139,7 @@ describe('the availability card spells the trip out', () => {
     const transfer = [...container.querySelectorAll('.overview-row')]
       .find((el) => /luchthaventransfer/i.test(el.textContent));
     expect(transfer).toBeTruthy();
-    expect(transfer).toHaveTextContent(/toegevoegd bij het afrekenen/i);
+    expect(transfer).toHaveTextContent(/optioneel bij te boeken/i);
   });
 
   it('on a stay alone names check-in and check-out, the length, and no airport', async () => {

@@ -376,6 +376,7 @@
   "overview": {
     "accommodation": "Accommodation",
     "addedAtCheckout": "added at checkout",
+    "transferOptional": "Optional, book at checkout",
     "airportTransfer": "Airport transfer",
     "boardBasis": "Board basis",
     "boardChosenWithRoom": "Board chosen with your room",

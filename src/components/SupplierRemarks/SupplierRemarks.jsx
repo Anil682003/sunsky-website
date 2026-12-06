@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { remarksParagraphs, remarksBlocks } from '../../utils/supplierRemarks';
+import { splitSentences, splitSentenceParts } from '../../utils/sentences';
 import styles from './SupplierRemarks.module.css';
 
 /**
@@ -117,11 +118,20 @@ export default function SupplierRemarks({ text, className = '', as: Heading = 'h
   );
 }
 
+// A "sentence" with no letter or digit in it (a lone "." Hotelbeds sends) carries nothing to read.
+const readable = (sen) => /[\p{L}\p{N}]/u.test(sen);
+
 function Para({ text }) {
-  return paraParts(text).map((part, k) => (part.tags ? (
+  return paraParts(text).filter((part) => part.tags || splitSentences(part.text).some(readable)).map((part, k) => (part.tags ? (
     <div key={k} className={styles.tags}>{part.tags.map((tag, n) => <span key={n} className={styles.tag}>{tag}</span>)}</div>
   ) : (
-    <p key={k} className={styles.para}>{withMoney(part.text, styles.money)}</p>
+    // One sentence per line (Levent, batch 4); decimals and abbreviations never break
+    // (utils/sentences). The supplier's own gap between them (space or line break) keeps the copied text as written.
+    <p key={k} className={styles.para}>
+      {splitSentenceParts(part.text).filter((sen) => readable(sen.text)).map((sen, n) => (
+        <span key={n} className={styles.sentence}>{n > 0 && <span className={styles.gap}>{sen.gap || ' '}</span>}{withMoney(sen.text, styles.money)}</span>
+      ))}
+    </p>
   )));
 }
 

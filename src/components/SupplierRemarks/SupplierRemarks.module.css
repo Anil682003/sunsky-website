@@ -33,11 +33,17 @@
 /* pre-line: the supplier's own line breaks stay, runs of spaces do not push text off a phone. */
 .para {
   margin: 0;
-  font-size: var(--fs-small); font-weight: var(--fw-small); line-height: 1.55;
-  color: var(--text-sec, #5e7291);
+  font-size: var(--fs-small); font-weight: var(--fw-small); line-height: 1.6;
+  color: var(--remarks-ink, var(--text, #1a2744));
   white-space: pre-line; overflow-wrap: anywhere;
 }
-.para + .para { margin-top: 10px; }
+.para + .para { margin-top: 12px; }
+/* Batch 4: each sentence on its own line, a little air between them, darker ink to read. */
+.sentence { display: block; }
+.sentence + .sentence { margin-top: 5px; }
+/* The supplier's own gap between two sentences: in the text (copying, tests), not drawn, since
+   each sentence already starts its own line. */
+.gap { display: none; }
 /* Option A (26 Nov 2026). Its "label:" / value pairs (check-in, minimum age …) as tiles on top. */
 .facts {
   margin: 0 0 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px;

@@ -26,7 +26,7 @@ import HotelInfoBox from '../../components/HotelInfoBox/HotelInfoBox';
 import SupplierRemarks from '../../components/SupplierRemarks/SupplierRemarks';
 import { useHotelInfo } from '../../hooks/useHotelInfo';
 import { chargesOfRate, hotelInfoSections } from '../../utils/hotelInfo';
-import { checkTimeOf, checkTimeText } from '../../utils/checkTimes';
+import { checkTimeOf, checkTimeText, withoutCheckTimeSentences } from '../../utils/checkTimes';
 import { remarksOfRate } from '../../utils/supplierRemarks';
 import HotelImg from '../../components/HotelImg/HotelImg';
 import HotelPhotoFallback from '../../components/HotelPhotoFallback/HotelPhotoFallback';
@@ -1821,8 +1821,10 @@ export default function HotelDetail() {
   const hotelOff = info?.active === false;
   // Hotel prose in the traveller's language. Falls back to English when Hotelbeds has no Dutch
   // text for a property, which is better than an empty About block.
+  // Without its check-in / check-out sentence (batch 4): the times are shown once, in "Hotel at a
+  // glance", from the structured data the description sometimes contradicts.
   const description = useMemo(
-    () => localizedDescription(info, i18n.language),
+    () => withoutCheckTimeSentences(localizedDescription(info, i18n.language)),
     [info, i18n.language],
   );
 
@@ -6089,16 +6091,16 @@ export default function HotelDetail() {
                         const port = (code) => (airportName(code) === String(code || '').toUpperCase() ? code : `${airportName(code)} (${code})`);
                         return (
                           <div className="overview-trip-row">
-                            <span className="overview-trip-k">{t('overview.flights', 'Flights')}</span>
+                            <span className="overview-trip-k">{ICON.plane}<span>{t('overview.flights', 'Flights')}</span></span>
                             <span className="overview-trip-v">
-                              <b>{port(a.from)} ↔ {port(z.to)}</b>
+                              <b>{port(a.from)} – {port(z.to)}</b>
                               <em>{ret.length ? t('overview.roundTrip', 'Outbound and return flight') : t('overview.oneWay', 'One-way flight')}</em>
                             </span>
                           </div>
                         );
                       })()}
                       <div className="overview-trip-row">
-                        <span className="overview-trip-k">{t('overview.rooms', 'Rooms')}</span>
+                        <span className="overview-trip-k">{ICON.bed}<span>{t('overview.rooms', 'Rooms')}</span></span>
                         <span className="overview-trip-v">
                           {/* One block per room: the live rate is for this room type, and the
                               party books `availRooms` of it. Before a check only the count
@@ -6123,17 +6125,25 @@ export default function HotelDetail() {
                         const cabin = cabinAllowance(liveFlight.baggage);
                         const personal = personalAllowance(liveFlight.baggage);
                         const inc = t('baggage.included', 'Included').toLowerCase();
+                        // "Persoonlijk item: ✓ inbegrepen · Handbagage: ✓ inbegrepen · Ruimbagage:
+                        // ✓ 20 kg inbegrepen" (Levent, batch 4). The green tick and "inbegrepen" only
+                        // where the fare includes it; a hold bag that is not stays grey, no tick.
+                        const handKg = liveFlight.baggage.handKg > 0 ? liveFlight.baggage.handKg : 0;
                         const parts = [
-                          personal.ok ? `${t('baggage.personalItemRow', 'Personal item')}: ${inc}` : null,
-                          cabin.ok ? `${t('baggage.cabinBag', 'Cabin bag')}: ${liveFlight.baggage.handKg > 0 ? `${liveFlight.baggage.handKg} kg` : inc}` : null,
-                          `${t('baggage.checkedBaggage', 'Checked baggage')}: ${checked.ok ? checked.sub : checked.main.toLowerCase()}`,
+                          personal.ok && { key: 'personal', label: t('baggage.personalItemRow', 'Personal item'), ok: true, value: inc },
+                          cabin.ok && { key: 'cabin', label: t('baggage.cabinBag', 'Cabin bag'), ok: true, value: handKg ? `${handKg} kg ${inc}` : inc },
+                          { key: 'checked', label: t('baggage.checkedBaggage', 'Checked baggage'), ok: checked.ok, value: checked.ok ? `${checked.sub} ${inc}` : checked.main.toLowerCase() },
                         ].filter(Boolean);
                         return (
                           <div className="overview-trip-row">
-                            <span className="overview-trip-k">{t('overview.baggage', 'Baggage')}</span>
+                            <span className="overview-trip-k">{ICON.checkedBag}<span>{t('overview.baggage', 'Baggage')}</span></span>
                             <span className="overview-trip-v overview-trip-bags">
                               {parts.map((p, i) => (
-                                <span key={p}>{i > 0 && <i className="overview-trip-dot" aria-hidden="true">·</i>}{p}</span>
+                                <span key={p.key} className="overview-bag">
+                                  {i > 0 && <i className="overview-trip-dot" aria-hidden="true">·</i>}
+                                  <span className="overview-bag-k">{p.label}:</span>{' '}
+                                  <span className={p.ok ? 'overview-bag-ok' : 'overview-bag-off'}>{p.ok && ICON.check}{p.value}</span>
+                                </span>
                               ))}
                             </span>
                           </div>
@@ -6179,20 +6189,12 @@ export default function HotelDetail() {
                       <div className="overview-row overview-row-tight">
                         <span className="overview-row-label">{t('overview.airportTransfer', 'Airport transfer')}</span>
                         <span className="overview-leader" />
-                        <span className="overview-row-val" style={{ color: 'var(--text-light)' }}>{t('overview.addedAtCheckout', 'added at checkout')}</span>
+                        <span className="overview-row-val overview-row-val-soft">{t('overview.transferOptional', 'Optional, book at checkout')}</span>
                       </div>
                     )}
                     <div className="overview-extras">
-                      {liveFlight != null && ovBase != null && (
-                        <div className="overview-extra">
-                          {ICON.check}
-                          <span>
-                            {t('overview.handLuggageIncluded', 'Hand luggage included')}
-                            <FilterHint text={t('overview.handLuggageHint', "Every fare we sell carries a cabin bag. Hold baggage depends on the fare and is listed under the flight's details.")} />
-                          </span>
-                          <b>{t('baggage.included', 'Included')}</b>
-                        </div>
-                      )}
+                      {/* "Hand luggage included" was here; the baggage row of the trip overview
+                          above says it, per bag (Levent, batch 4). */}
                       {/* Only once there is a live price (Levent, 28 Oct 2026): before the
                           check there is no amount for "included" to belong to. */}
                       {ovBase != null && (
@@ -6325,18 +6327,8 @@ export default function HotelDetail() {
                         : <>{t('overview.continueToCheckout', 'Continue to checkout')} {ICON.arrow}</>}
                     </button>
                   </div>
-                  {/* The same caveat in words under the button, for a rate whose local charge
-                      is not known to the cent. Left out when the exact amount is printed above:
-                      the figure says it better than the sentence. */}
-                  {ovBase != null && !liveLocalCost && (
-                    <div className="overview-note" role="note">
-                      <span className="overview-note-ico" aria-hidden="true">{ICON.info}</span>
-                      <span className="overview-note-text">
-                        <b>{t('overview.localNoteTitle', 'Local taxes and charges')}</b>
-                        {t('overview.localNoteText', 'Any local tourist tax is paid on the spot, if applicable. Prices are in € and may change until your booking is complete.')}
-                      </span>
-                    </div>
-                  )}
+                  {/* The "Local taxes and charges" note under the button is gone (Levent, batch
+                      4): the row "Taxes and charges payable locally" above already says it. */}
                     </>
                   )}
                 </div>
