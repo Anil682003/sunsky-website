@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, useMemo } from 'react';
+import { createContext, useContext, useState, useCallback, useMemo, useEffect } from 'react';
 import {
   parseConsent,
   buildRecord,
@@ -8,6 +8,7 @@ import {
   OPTIONAL_PURPOSES,
 } from '../utils/consentStore';
 import { enforceFunctionalConsent } from '../utils/deviceStorage';
+import { purgeCookies } from '../utils/cookiePurge';
 
 const ConsentContext = createContext(null);
 
@@ -17,6 +18,16 @@ const isSecure = () =>
 
 const readNow = () =>
   (typeof document === 'undefined' ? null : parseConsent(document.cookie));
+
+/**
+ * The optional purposes a record does NOT grant — everything whose storage has to go.
+ *
+ * Derived from what the record permits rather than from what changed, so it covers a
+ * withdrawal, a refusal, and a cookie that outlived the consent that allowed it (a stale one
+ * from before a POLICY_VERSION bump, or one set in another tab).
+ */
+const deniedIn = (record) =>
+  OPTIONAL_PURPOSES.filter((p) => record?.cat?.[p.key] !== true).map((p) => p.key);
 
 /**
  * Who has agreed to what, for the whole app.
@@ -41,10 +52,18 @@ export function ConsentProvider({ children }) {
       enforceFunctionalConsent();
     }
 
+    // WITHDRAWAL TAKES THE STORAGE BACK, not just the traffic. Before the reload below, and
+    // in the same tick as the decision, every cookie belonging to a purpose that is now off
+    // is expired across its possible domains — `_ga` lives on the registrable domain, so
+    // deleting it needs more than its name (see cookiePurge.js). Anything on a third party's
+    // OWN domain, such as whatever Trustpilot's iframe stores on trustpilot.com, stays out of
+    // reach; dropping the frame is all the reload can do about that.
+    purgeCookies(deniedIn(next));
+
     // Anything that was ON and is now OFF has to actually stop, and a third party already
-    // running in this tab cannot be called back — its script, its iframe and its cookies on
-    // ITS domain are beyond our reach. A reload is the only honest way to make withdrawal
-    // mean what it says. Consent that is merely "not renewed" is not withdrawn.
+    // running in this tab cannot be called back — its script and its iframe are beyond our
+    // reach. A reload is the only honest way to make withdrawal mean what it says. Consent
+    // that is merely "not renewed" is not withdrawn.
     const revoked = OPTIONAL_PURPOSES.some(
       (p) => record?.cat?.[p.key] === true && next.cat[p.key] !== true,
     );
@@ -53,6 +72,20 @@ export function ConsentProvider({ children }) {
     setReopened(false);
 
     if (revoked && typeof window !== 'undefined') window.location.reload();
+  }, [record]);
+
+  /**
+   * The same sweep again on every page this provider mounts in, for whatever is not granted.
+   *
+   * The purge in `commit` is the one that answers the visitor, but it cannot be the only one.
+   * gtag.js writes `_ga` asynchronously, so a tag already running in the tab can set it again
+   * between that purge and the reload; and a cookie set in another tab, or left by a decision
+   * that has since expired, was never in reach of any `commit` at all. Re-running it on load
+   * costs a handful of ignored string assignments when there is nothing to remove, which is
+   * the normal case.
+   */
+  useEffect(() => {
+    purgeCookies(deniedIn(record));
   }, [record]);
 
   const acceptAll = useCallback(() => commit('accept_all', allCategories()), [commit]);
