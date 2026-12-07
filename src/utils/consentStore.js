@@ -299,3 +299,61 @@ export const COOKIE_INVENTORY = Object.freeze([
 
 /** The inventory rows for one category, in display order. */
 export const inventoryFor = (key) => COOKIE_INVENTORY.filter((c) => c.category === key);
+
+/**
+ * The cookies an optional purpose LEAVES BEHIND, and which purpose owns each one.
+ *
+ * WHY THIS LIST EXISTS. Denying Consent Mode stops the next request; it does not remove what
+ * an earlier "yes" already wrote. A visitor who withdraws and then looks in their browser
+ * still finds `_ga` and `_ga_<stream id>` sitting there, which is what SUNSKY's consent
+ * testing found (Dec 2026). Withdrawal has to take the storage away too, so `cookiePurge.js`
+ * expires every name here that belongs to a purpose that is now off.
+ *
+ * `match` is a NAME pattern, never a value: a trailing `*` makes it a prefix, otherwise it is
+ * an exact name. It is deliberately WIDER than COOKIE_INVENTORY above. The inventory is a
+ * disclosure — it lists what we know the browser holds — while this is a clean-up, and a
+ * clean-up that only removes the names someone remembered to document is the bug it is meant
+ * to fix. Expiring a cookie that was never set costs one ignored string.
+ *
+ * Only optional categories may appear here. A test asserts that, and asserts that nothing
+ * here can match a name in NEVER_PURGE.
+ */
+export const PURGEABLE_COOKIES = Object.freeze([
+  // Analytics: GA4 through the GTM container. `_ga` is the client id and `_ga_<stream id>`
+  // the session state — the two SUNSKY's testing found surviving a withdrawal. The rest are
+  // other things Google's measurement tags write, kept here so that a container change does
+  // not quietly reintroduce the same bug: `_gid`/`_gat*` (classic gtag.js), `_dc_gtm_*` (a
+  // GTM-loaded tag), `_gaexp` (Optimize), `FPID`/`FPLC` (first-party/server-side tagging,
+  // which `VITE_GTM_SERVER_URL` in analytics/config.js already allows for).
+  Object.freeze({ category: 'analytics', match: '_ga' }),
+  Object.freeze({ category: 'analytics', match: '_ga_*' }),
+  Object.freeze({ category: 'analytics', match: '_gid' }),
+  Object.freeze({ category: 'analytics', match: '_gat*' }),
+  Object.freeze({ category: 'analytics', match: '_dc_gtm_*' }),
+  Object.freeze({ category: 'analytics', match: '_gaexp' }),
+  Object.freeze({ category: 'analytics', match: 'FPID' }),
+  Object.freeze({ category: 'analytics', match: 'FPLC' }),
+
+  // Marketing: Google Ads conversion measurement in the same container. `_gcl_*` is the
+  // conversion linker (au/aw/dc/gb), `_gac_*` the Analytics-side click id, and the `FP*`
+  // pair their first-party equivalents.
+  Object.freeze({ category: 'marketing', match: '_gcl_*' }),
+  Object.freeze({ category: 'marketing', match: '_gac_*' }),
+  Object.freeze({ category: 'marketing', match: 'FPAU' }),
+  Object.freeze({ category: 'marketing', match: 'FPGCL*' }),
+
+  // External media: Trustpilot's bootstrap runs in our page, so this one is ours to delete.
+  // What its iframe stores on trustpilot.com is not reachable from here — the reload in
+  // ConsentContext dropping the frame is all we can do about that.
+  Object.freeze({ category: 'external_media', match: 'TrustboxSplitTest_*' }),
+]);
+
+/**
+ * Names the purge may never expire, whatever a pattern above says.
+ *
+ * The consent record itself is first: a withdrawal that deleted it would turn "no" back into
+ * "not asked yet" and show the banner again on the next page, which is the nagging pattern
+ * `consentCookie()` goes out of its way to avoid. The Stripe pair is strictly necessary — it
+ * is what makes a payment work — and is disclosed as such in COOKIE_INVENTORY.
+ */
+export const NEVER_PURGE = Object.freeze([CONSENT_COOKIE, '__stripe_mid', '__stripe_sid']);
