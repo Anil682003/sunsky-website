@@ -714,15 +714,24 @@ const WX_FACT_SVG = {
 };
 
 // The UV number alone means nothing to most people; the WHO band does.
-function uvLabel(uv) {
+// The band in the page's language (was English only: "2 · Low" on the Dutch site).
+function uvLabel(uv, t) {
   const n = Number(uv);
   if (!Number.isFinite(n)) return null;
-  const band = n < 3 ? 'Low' : n < 6 ? 'Moderate' : n < 8 ? 'High' : n < 11 ? 'Very high' : 'Extreme';
-  return `${Math.round(n)} · ${band}`;
+  const [key, en] = n < 3 ? ['low', 'Low'] : n < 6 ? ['moderate', 'Moderate'] : n < 8 ? ['high', 'High']
+    : n < 11 ? ['veryHigh', 'Very high'] : ['extreme', 'Extreme'];
+  return `${Math.round(n)} · ${t(`info.weather.uvBand.${key}`, en)}`;
 }
 
-// WeatherAPI returns "06:24 AM"; drop the leading zero so it reads like a clock.
-const tidyTime = (time) => String(time || '').replace(/^0/, '');
+// WeatherAPI returns "06:24 AM" / "05:36 PM". Shown on the 24-hour clock a Belgian reads
+// ("6:24", "17:36"), without the leading zero; anything else is shown as it came.
+const tidyTime = (time) => {
+  const s = String(time || '').trim();
+  const m = s.match(/^(\d{1,2}):(\d{2})\s*([AaPp])[Mm]$/);
+  if (!m) return s.replace(/^0/, '');
+  const h = (Number(m[1]) % 12) + (/[Pp]/.test(m[3]) ? 12 : 0);
+  return `${h}:${m[2]}`;
+};
 
 const COPY_SVG  = <S size={14} sw={2}><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" /></S>;
 const PHONE_SVG = <S sw={2}><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z" /></S>;
@@ -6558,7 +6567,7 @@ export default function HotelDetail() {
 
                   const facts = [
                     showSea && { label: t('info.weather.seaTemperature', 'Sea temperature'), value: `${w.sea}°C`, icon: 'wave' },
-                    w.today?.uv != null && { label: t('info.weather.uvIndex', 'UV index'), value: uvLabel(w.today.uv), icon: 'uv' },
+                    w.today?.uv != null && { label: t('info.weather.uvIndex', 'UV index'), value: uvLabel(w.today.uv, t), icon: 'uv' },
                     w.today?.sunrise && { label: t('info.weather.sunrise', 'Sunrise'), value: tidyTime(w.today.sunrise), icon: 'sunrise' },
                     w.today?.sunset && { label: t('info.weather.sunset', 'Sunset'), value: tidyTime(w.today.sunset), icon: 'sunset' },
                   ].filter(Boolean);
@@ -6580,7 +6589,11 @@ export default function HotelDetail() {
                                 {WX_SVG[weatherIcon(w.current.code, w.current.isDay)] || WX_SVG.cloud}
                               </div>
                               <div className="hi-wx-now-temp">{w.current.tempC}°<span>C</span></div>
-                              <div className="hi-wx-now-cond">{w.current.condition}</div>
+                              {/* The feed's own words are English ("Sunny"): named from the same
+                                  code as the icon, in the page's language. */}
+                              <div className="hi-wx-now-cond">{w.current.code != null
+                                ? t(`info.weather.cond.${weatherIcon(w.current.code, w.current.isDay)}`, w.current.condition)
+                                : w.current.condition}</div>
                               {w.current.feelsLikeC != null && (
                                 <div className="hi-wx-now-feels">{t('info.weather.feelsLike', { temp: w.current.feelsLikeC, defaultValue: `Feels like ${w.current.feelsLikeC}°C` })}</div>
                               )}
@@ -6610,7 +6623,7 @@ export default function HotelDetail() {
                               {w.forecast.map((d, i) => (
                                 <div className="hi-wx-day" key={d.date}>
                                   <div className="hi-wx-day-name">{dayName(d.date, i)}</div>
-                                  <div className="hi-wx-day-icon" title={d.condition || ''}>
+                                  <div className="hi-wx-day-icon" title={d.code != null ? t(`info.weather.cond.${weatherIcon(d.code, true)}`, d.condition || '') : (d.condition || '')}>
                                     {WX_SVG[weatherIcon(d.code, true)] || WX_SVG.cloud}
                                   </div>
                                   <div className="hi-wx-day-max">{d.maxC}°</div>
@@ -7149,7 +7162,7 @@ export default function HotelDetail() {
               <span className="modal-sort-field">
                 <SelectMenu id="fsort" triggerClassName="modal-sort-btn" ariaLabelledBy="fsort-label" value={fSort}
                   onChange={setFSort} chevron align="end"
-                  options={SORTS.map((s) => ({ value: s.id, label: s.label }))} />
+                  options={SORTS.map((s) => ({ value: s.id, label: t(`flightModal.sort_${s.id}`, s.label) }))} />
               </span>
             </div>
             <button className="modal-close" ref={modalCloseRef} onClick={() => setModalOpen(false)} aria-label={t('actions.close', 'Close')}>

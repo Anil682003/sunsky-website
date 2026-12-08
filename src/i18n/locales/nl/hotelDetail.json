@@ -193,6 +193,9 @@
     "showNFlights_one": "Toon {{count}} vlucht",
     "showNFlights_other": "Toon {{count}} vluchten",
     "sort": "Sorteren:",
+    "sort_departure": "Vertrek (vroegste eerst)",
+    "sort_duration": "Reisduur (kortste eerst)",
+    "sort_price": "Prijs (laagste eerst)",
     "titleEarliest": "{{title}} — vroegst",
     "titleLatest": "{{title}} — laatst",
     "yourFlight": "De vlucht die je nu hebt"
@@ -309,6 +312,18 @@
     "seePhotos": "Foto’s bekijken ({{count}})",
     "viewAllPhotosOf": "Bekijk alle {{count}} foto’s van {{hotelName}}",
     "weather": {
+      "cond": {
+        "cloud": "Bewolkt",
+        "fog": "Mist",
+        "heavyRain": "Zware regen",
+        "moon": "Helder",
+        "partly": "Half bewolkt",
+        "partlyNight": "Half bewolkt",
+        "rain": "Regen",
+        "snow": "Sneeuw",
+        "storm": "Onweer",
+        "sun": "Zonnig"
+      },
       "conditionsToday": "Omstandigheden vandaag",
       "currentWeather": "Huidig weer",
       "dayForecast": "{{count}}-daagse verwachting",
@@ -322,6 +337,13 @@
       "sunset": "Zonsondergang",
       "title": "Weer & Klimaat",
       "today": "Vandaag",
+      "uvBand": {
+        "extreme": "Extreem",
+        "high": "Hoog",
+        "low": "Laag",
+        "moderate": "Matig",
+        "veryHigh": "Zeer hoog"
+      },
       "uvIndex": "UV-index",
       "wind": "Wind"
     }

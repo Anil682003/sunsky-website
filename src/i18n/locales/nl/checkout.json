@@ -298,6 +298,8 @@
     "emergencyPhoneHint": "Vul het telefoonnummer in van iemand die niet meereist en die we in geval van nood kunnen contacteren.",
     "asInPassport": "Zoals in het paspoort",
     "cardholderName": "Naam kaarthouder",
+    "nameOnCard": "NAAM OP DE KAART",
+    "cityExample": "Brussel",
     "cardNumber": "Kaartnummer",
     "expiryDate": "Vervaldatum",
     "cvc": "CVC",

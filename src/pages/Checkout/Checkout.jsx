@@ -3463,7 +3463,7 @@ function CheckoutContent({ stripe, elements }) {
                           <input className="ck-input" value={priv.postalCode} onChange={(e) => setP('postalCode')(e.target.value)} placeholder="1000" maxLength={20} />
                         </Field>
                         <Field label={t('checkout:fields.city', 'City')} req err={errors['priv.city']} ok={!!priv.city.trim()}>
-                          <input className="ck-input" value={priv.city} onChange={(e) => setP('city')(e.target.value)} placeholder="Brussels" maxLength={100} />
+                          <input className="ck-input" value={priv.city} onChange={(e) => setP('city')(e.target.value)} placeholder={t('checkout:fields.cityExample', 'Brussels')} maxLength={100} />
                         </Field>
                         {/* Required, as at signup: it is the invoice country, and a company
                             record cannot be created without one. */}
@@ -4523,7 +4523,7 @@ function CheckoutContent({ stripe, elements }) {
 
                       <div className="ck-pay-form">
                         <Field label={t('checkout:fields.cardholderName', 'Cardholder name')} req err={errors['card.name']}>
-                          <input className="ck-input" value={card.name} onChange={(e) => { setCard((c) => ({ ...c, name: e.target.value.toUpperCase() })); setErrors((er) => ({ ...er, 'card.name': undefined })); }} placeholder="NAME ON CARD" />
+                          <input className="ck-input" value={card.name} onChange={(e) => { setCard((c) => ({ ...c, name: e.target.value.toUpperCase() })); setErrors((er) => ({ ...er, 'card.name': undefined })); }} placeholder={t('checkout:fields.nameOnCard', 'NAME ON CARD')} />
                         </Field>
                         {stripe ? (
                           <>

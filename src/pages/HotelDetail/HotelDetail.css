@@ -2441,7 +2441,10 @@
 .sd .modal-filter-foot {
   position:sticky; bottom:0; padding-top:14px; margin-top:6px;
   display:flex; flex-direction:column; gap:10px;
-  background:linear-gradient(180deg,rgba(255,255,255,0),var(--white) 22%);
+  /* Solid from the end of the top padding: a share of the height (22%) left the count
+     see-through on a phone, where the apply button makes the foot taller, and the airline
+     row scrolled under it read through "14 vluchten gevonden". */
+  background:linear-gradient(180deg,rgba(255,255,255,0),var(--white) 14px);
 }
 .sd .mf-apply {
   display:none; width:100%; padding:12px; border-radius:var(--r-full);

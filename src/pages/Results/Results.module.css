@@ -1384,14 +1384,16 @@
 .noResults p { font-size: var(--fs-body); margin: 0; max-width: 340px; }
 
 /* ════════ Mobile filter drawer ════════ */
+/* Above the fixed navbar (z-index:1000): under it, the drawer's title, close button and first
+   filter sat hidden behind the promo strip and the header on a phone or iPad. */
 .drawerOverlay {
-  position: fixed; inset: 0; z-index: 200;
+  position: fixed; inset: 0; z-index: 1200;
   background: rgba(7,14,31,0.55);
   backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
   animation: fadeIn 0.25s both;
 }
 .drawer {
-  position: fixed; top: 0; left: 0; bottom: 0; z-index: 201;
+  position: fixed; top: 0; left: 0; bottom: 0; z-index: 1201;
   width: 340px; max-width: 90vw;
   background: var(--white); box-shadow: 24px 0 64px rgba(7,14,31,0.25);
   overflow-y: auto;

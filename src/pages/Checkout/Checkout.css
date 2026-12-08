@@ -264,6 +264,8 @@
 .ck-selectwrap .ck-input.ck-selectmenu[aria-expanded="true"], .ck-selectwrap .ck-input.ck-selectmenu:focus-visible { border-color:var(--blue); box-shadow:0 0 0 4px rgba(10,151,243,.1); }
 .ck-field.ck-err .ck-selectwrap .ck-input.ck-selectmenu { border-color:var(--coral); background-color:#fff7f7; }
 .ck-boxed .ck-selectwrap .ck-input.ck-selectmenu { background-position:right 14px center; }
+/* Room for the green tick beside the chevron, so a long choice never runs under it. */
+.ck-boxed .ck-field.ck-done .ck-selectwrap .ck-input.ck-selectmenu { padding-right:56px; }
 /* An open list, or an open date calendar, lies over the next card, not under it (on a phone the
    birth-date calendar of traveller 1 disappeared under traveller 2's card). */
 .ck-card:has(.ck-selectmenu[aria-expanded="true"]), .ck-trav:has(.ck-selectmenu[aria-expanded="true"]),
@@ -796,7 +798,9 @@ img.ck-sum-leg-air { background:#fff; border:1px solid var(--border-light); padd
 .ck-boxed .ck-tick { position:absolute; right:14px; top:31px; display:flex; color:var(--green);
   animation:ckPop .3s var(--ease-spring) both; }
 .ck-boxed .ck-tick svg { width:15px; height:15px; }
-.ck-boxed select.ck-input + .ck-tick { right:34px; }   /* clear of the chevron */
+/* Clear of the chevron. The SUNSKY dropdown (in .ck-selectwrap) replaced <select> on 7 Dec:
+   without its selector the tick sat on the arrow (Geslacht, Nationaliteit, Land). */
+.ck-boxed select.ck-input + .ck-tick, .ck-boxed .ck-selectwrap + .ck-tick { right:34px; }
 .ck-boxed .ck-dateinput + .ck-tick { right:46px; }   /* clear of the calendar button */
 .ck-boxed .ck-errmsg, .ck-boxed .ck-hint { padding-left:2px; }
 
@@ -1009,6 +1013,13 @@ img.ck-air-mark { background:#fff; border:1px solid var(--border-light); padding
   font-variant-numeric:tabular-nums lining-nums; }
 .ck-tr-price small { font-family:'DM Sans',sans-serif; font-size:var(--fs-micro); font-weight:700; letter-spacing:.06em;
   text-transform:uppercase; color:var(--text-light); }
+/* Phone: the price column ("HEEN EN TERUG, TOTAAL") took half the row and squeezed the route
+   into a 90px strip, one word per line. The price moves under the route, in line with it. */
+@media (max-width: 520px) {
+  .ck-tr { flex-wrap:wrap; row-gap:8px; }
+  .ck-tr-main { flex:1 1 calc(100% - 33px); }
+  .ck-tr-price { flex-direction:row-reverse; justify-content:flex-end; align-items:baseline; gap:8px; margin-left:33px; }
+}
 .ck-tr-note { display:flex; align-items:center; gap:8px; margin-top:4px; font-size:var(--fs-small); color:var(--text-sec); }
 .ck-tr-note svg { width:13px; height:13px; color:var(--green); flex:none; }
 .ck-tr-wait, .ck-tr-err { display:flex; align-items:center; gap:10px; padding:16px; border-radius:var(--r-md);
@@ -1087,7 +1098,9 @@ img.ck-air-mark { background:#fff; border:1px solid var(--border-light); padding
    Same light language as the cards behind it — white panel, blue heading, pale-blue
    guidance rail. No dark overlay slab: a soft ink wash keeps the checkout visible
    underneath, so the modal reads as a question about that page, not a new screen. */
-.ck-modal-wrap { position:fixed; inset:0; z-index:200; display:flex; align-items:center; justify-content:center;
+/* Above the fixed site header (z-index 1000): at 200 the review dialog's
+   title and close button sat hidden under the promo strip and the header on a phone. */
+.ck-modal-wrap { position:fixed; inset:0; z-index:1100; display:flex; align-items:center; justify-content:center;
   padding:24px; background:rgba(13,26,51,.42); backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px);
   animation:ckFadeIn .22s var(--ease) both; }
 .ck-modal { width:100%; max-width:860px; max-height:calc(100vh - 48px); display:flex; flex-direction:column;
@@ -1125,6 +1138,12 @@ img.ck-air-mark { background:#fff; border:1px solid var(--border-light); padding
 /* Disabled reads as "not yet", not as broken: it says what is missing and keeps a pointer. */
 .ck-rv-confirm:disabled { background:var(--blue-bg); color:var(--text-sec); text-shadow:none; box-shadow:none; cursor:not-allowed; }
 .ck-rv-confirm svg { width:15px; height:15px; }
+/* Phone: beside "Gegevens wijzigen" the button had 160px and wrapped "Vink elke reiziger aan
+   om door te gaan" onto three lines. It takes the full row, the link sits under it. */
+@media (max-width: 520px) {
+  .ck-modal-foot .ck-rv-confirm { flex:1 1 100%; order:-1; }
+  .ck-modal-foot .ck-rv-edit { margin:0 auto; }
+}
 
 /* ════ MOBILE BAR ════ */
 .ck-mbar { position:fixed; left:0; right:0; bottom:0; z-index:90; display:none; align-items:center; gap:13px;
@@ -1313,7 +1332,9 @@ img.ck-air-mark { background:#fff; border:1px solid var(--border-light); padding
 .ck-rv-rule { width:100%; height:2px; border-radius:2px; background:#DCE8FA; }
 .ck-rv-stops { font-size:var(--fs-small); font-weight:600; color:var(--text-light); text-align:center; }
 .ck-rv-facts { display:flex; flex-direction:column; gap:5px; }
-.ck-rv-facts .ck-rv-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; }
+/* The label half a little wider (1.1 : 1): in the trip description dialog on a 390px phone the
+   halves were 152px and "Luchtvaartmaatschappij" (158px) broke as "…maatschapp / ij". */
+.ck-rv-facts .ck-rv-row { grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:8px; }
 /* "Luchtvaartmaatschappij" is one word wider than its half of the column: it breaks (hyphenated
    where the browser can) instead of running under the carrier name beside it. */
 .ck-rv-facts .ck-rv-k { overflow-wrap:anywhere; hyphens:auto; }

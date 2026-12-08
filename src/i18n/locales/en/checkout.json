@@ -298,6 +298,8 @@
     "emergencyPhoneHint": "Enter the phone number of someone who is not travelling with you and whom we can contact in an emergency.",
     "asInPassport": "As in passport",
     "cardholderName": "Cardholder name",
+    "nameOnCard": "NAME ON CARD",
+    "cityExample": "Brussels",
     "cardNumber": "Card number",
     "expiryDate": "Expiry date",
     "cvc": "CVC",

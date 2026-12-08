@@ -193,6 +193,9 @@
     "showNFlights_one": "Show {{count}} flight",
     "showNFlights_other": "Show {{count}} flights",
     "sort": "Sort:",
+    "sort_departure": "Departure (earliest first)",
+    "sort_duration": "Duration (shortest first)",
+    "sort_price": "Price (lowest first)",
     "titleEarliest": "{{title}} — earliest",
     "titleLatest": "{{title}} — latest",
     "yourFlight": "The flight you have now"
@@ -309,6 +312,18 @@
     "seePhotos": "See photos ({{count}})",
     "viewAllPhotosOf": "View all {{count}} photos of {{hotelName}}",
     "weather": {
+      "cond": {
+        "cloud": "Cloudy",
+        "fog": "Fog",
+        "heavyRain": "Heavy rain",
+        "moon": "Clear",
+        "partly": "Partly cloudy",
+        "partlyNight": "Partly cloudy",
+        "rain": "Rain",
+        "snow": "Snow",
+        "storm": "Thunderstorm",
+        "sun": "Sunny"
+      },
       "conditionsToday": "Conditions today",
       "currentWeather": "Current weather",
       "dayForecast": "{{count}}-day forecast",
@@ -322,6 +337,13 @@
       "sunset": "Sunset",
       "title": "Weather & Climate",
       "today": "Today",
+      "uvBand": {
+        "extreme": "Extreme",
+        "high": "High",
+        "low": "Low",
+        "moderate": "Moderate",
+        "veryHigh": "Very high"
+      },
       "uvIndex": "UV index",
       "wind": "Wind"
     }
