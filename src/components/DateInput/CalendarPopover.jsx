@@ -52,8 +52,11 @@ export default function CalendarPopover({ anchorRef, open, onClose, value, onPic
       const vh = window.innerHeight;
       // The room between the fixed bars at the top and bottom of the screen (the site header, a
       // phone's "Totaal / Doorgaan" bar), which would otherwise cover the first or last week.
-      const lo = fixedEdge(vw / 2, 2, pop, anchor, 'bottom') ?? 0;
-      const hi = fixedEdge(vw / 2, vh - 2, pop, anchor, 'top') ?? vh;
+      // Bars can stack (the promo strip, then the header under it): step past each in turn.
+      let lo = 0;
+      for (let i = 0, e; i < 3 && (e = fixedEdge(vw / 2, lo + 2, pop, anchor, 'bottom')) != null && e > lo; i += 1) lo = e;
+      let hi = vh;
+      for (let i = 0, e; i < 3 && (e = fixedEdge(vw / 2, hi - 2, pop, anchor, 'top')) != null && e < hi; i += 1) hi = e;
       let top = a.bottom + GAP;
       const fitsBelow = top + h <= hi - EDGE;
       const fitsAbove = a.top - GAP - h >= lo + EDGE;
