@@ -17,12 +17,30 @@ import styles from './DateInput.module.css';
 const GAP = 6;
 const EDGE = 8;
 
+/**
+ * The given edge of a bar pinned at the point (x, y) (fixed or sticky, at most a third of the
+ * screen high, not the calendar and not a pop-up holding the field itself); else null.
+ */
+const fixedEdge = (x, y, pop, anchor, edge) => {
+  const el = document.elementFromPoint?.(x, y); // not in every browser-like test setup
+  if (!el || pop.contains(el)) return null;
+  for (let n = el; n && n !== document.body; n = n.parentElement) {
+    const p = getComputedStyle(n).position;
+    if (p === 'fixed' || p === 'sticky') {
+      const r = n.getBoundingClientRect();
+      return n.contains(anchor) || r.height > window.innerHeight / 3 ? null : r[edge];
+    }
+  }
+  return null;
+};
+
 export default function CalendarPopover({ anchorRef, open, onClose, value, onPick, min, max, openAt }) {
   const popRef = useRef(null);
   const [pos, setPos] = useState(null);
 
   useLayoutEffect(() => {
     if (!open) { setPos(null); return undefined; }
+    let first = true;
     const place = () => {
       const anchor = anchorRef.current;
       const pop = popRef.current;
@@ -32,16 +50,36 @@ export default function CalendarPopover({ anchorRef, open, onClose, value, onPic
       const h = pop.offsetHeight;
       const vw = window.innerWidth;
       const vh = window.innerHeight;
+      // The room between the fixed bars at the top and bottom of the screen (the site header, a
+      // phone's "Totaal / Doorgaan" bar), which would otherwise cover the first or last week.
+      const lo = fixedEdge(vw / 2, 2, pop, anchor, 'bottom') ?? 0;
+      const hi = fixedEdge(vw / 2, vh - 2, pop, anchor, 'top') ?? vh;
       let top = a.bottom + GAP;
+      const fitsBelow = top + h <= hi - EDGE;
+      const fitsAbove = a.top - GAP - h >= lo + EDGE;
+      // Fitting neither way on first opening: scroll the page up just enough for the calendar
+      // to show whole under the field, keeping the field itself on screen.
+      if (first && !fitsBelow && !fitsAbove) {
+        first = false;
+        const need = Math.min(top + h + EDGE - hi, a.top - lo - EDGE);
+        if (need > 0) { window.scrollBy(0, need); return; } // the scroll event places it again
+      }
+      first = false;
       // Above the field when it does not fit below but does fit above.
-      if (top + h > vh - EDGE && a.top - GAP - h >= EDGE) top = a.top - GAP - h;
-      top = Math.max(EDGE, Math.min(top, vh - h - EDGE));
+      if (!fitsBelow && fitsAbove) top = a.top - GAP - h;
+      top = Math.max(lo + EDGE, Math.min(top, hi - h - EDGE));
       const left = Math.max(EDGE, Math.min(a.left, vw - w - EDGE));
       // First pass, then correct for a transformed ancestor (see above).
       pop.style.top = `${top}px`;
       pop.style.left = `${left}px`;
       const r = pop.getBoundingClientRect();
-      setPos({ top: top - (r.top - top), left: left - (r.left - left) });
+      const next = { top: top - (r.top - top), left: left - (r.left - left) };
+      // Written to the element too: on a scroll or resize the corrected value is often the one
+      // React already rendered, so React leaves the element alone and the first-pass value
+      // above stayed on it (the calendar sat 30px too far right, past a phone's edge).
+      pop.style.top = `${next.top}px`;
+      pop.style.left = `${next.left}px`;
+      setPos(next);
     };
     place();
     window.addEventListener('resize', place);

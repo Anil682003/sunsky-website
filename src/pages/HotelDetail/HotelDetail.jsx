@@ -6985,11 +6985,11 @@ export default function HotelDetail() {
 
       {/* Mobile sticky bar */}
       <div className="mbar">
-        <div className="mbi">
+        <div className={`mbi${liveBusy && flightsChecking ? ' mbi-busy' : ''}`}>
           {/* No price at all while the live check runs, not even the last known one (Levent,
               6 Dec 2026): the bar says what is happening, as the check panel does. */}
           {liveBusy ? (
-            <div className="mbp"><small>{t('prices.checkingTodaysPrice', 'Checking today’s price…')}</small></div>
+            <div className="mbp mbp-busy"><small>{t('prices.checkingTodaysPrice', 'Checking today’s price…')}</small></div>
           ) : (
           <div className="mbp"><small>{liveTotal != null ? t('sidebar.liveTotal', 'live total') : fromPP != null ? t('sidebar.perPersonFrom', 'per person from') : t('sidebar.noPriceYet', 'no price yet')}</small>{liveTotal != null
             ? pf(ovTotal ?? liveTotal) : fromPP != null ? pc(fromPP) : '—'}

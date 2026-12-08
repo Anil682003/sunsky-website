@@ -181,3 +181,16 @@
   background: #fff; border: 1px solid #E3EBF8; border-radius: 14px; box-shadow: 0 18px 48px rgba(7,20,60,.16), 0 2px 8px rgba(7,20,60,.06); }
 .tr-suggest li { padding: 9px 12px; border-radius: 10px; font-size: var(--fs-control); font-weight: 600; color: var(--text); cursor: pointer; }
 .tr-suggest li:hover, .tr-suggest li.act { background: var(--blue-bg2); color: var(--blue-deep); }
+
+/* An open date calendar shows whole: the search card's glass blur makes it the calendar's box,
+   and the hero's overflow:hidden (there for the glow) cut it off at the hero's bottom edge. */
+.tr-hero:has([data-date-input] ~ [aria-expanded="true"]) { overflow: visible; overflow-x: clip; } /* sideways still clipped: the glow */
+
+/* Phones: date and time two to a row gave the date ~55px, showing "dd/mm" of "dd/mm/jjjj".
+   The date takes the larger share and the icons go (the labels say what each field is). */
+@media (max-width: 480px) {
+  .tr-daterow .tr-field:has([data-date-input]) { flex: 1 1 calc(58% - 10px); min-width: 0; }
+  .tr-daterow .tr-field:has(.tr-timewrap) { flex: 1 1 calc(42% - 10px); min-width: 0; }
+  .tr-daterow .tr-field:has([data-date-input]) .tr-field-ic,
+  .tr-daterow .tr-field:has(.tr-timewrap) .tr-field-ic { display: none; }
+}

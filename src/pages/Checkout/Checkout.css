@@ -264,9 +264,11 @@
 .ck-selectwrap .ck-input.ck-selectmenu[aria-expanded="true"], .ck-selectwrap .ck-input.ck-selectmenu:focus-visible { border-color:var(--blue); box-shadow:0 0 0 4px rgba(10,151,243,.1); }
 .ck-field.ck-err .ck-selectwrap .ck-input.ck-selectmenu { border-color:var(--coral); background-color:#fff7f7; }
 .ck-boxed .ck-selectwrap .ck-input.ck-selectmenu { background-position:right 14px center; }
-/* An open list lies over the next card, not under it. */
-.ck-card:has(.ck-selectmenu[aria-expanded="true"]), .ck-trav:has(.ck-selectmenu[aria-expanded="true"]) { z-index:6; }
-.ck-trav:has(.ck-selectmenu[aria-expanded="true"]) { position:relative; }
+/* An open list, or an open date calendar, lies over the next card, not under it (on a phone the
+   birth-date calendar of traveller 1 disappeared under traveller 2's card). */
+.ck-card:has(.ck-selectmenu[aria-expanded="true"]), .ck-trav:has(.ck-selectmenu[aria-expanded="true"]),
+.ck-card:has([data-date-input] ~ [aria-expanded="true"]), .ck-trav:has([data-date-input] ~ [aria-expanded="true"]) { z-index:6; }
+.ck-trav:has(.ck-selectmenu[aria-expanded="true"]), .ck-trav:has([data-date-input] ~ [aria-expanded="true"]) { position:relative; }
 .ck-textarea { resize:vertical; min-height:58px; }
 .ck-hint { font-size:var(--fs-small); color:var(--text-light); margin-top:5px; }
 .ck-errmsg { font-size:var(--fs-small); font-weight:600; color:var(--coral); margin-top:5px; animation:ckFadeUp .3s var(--ease) both; }
