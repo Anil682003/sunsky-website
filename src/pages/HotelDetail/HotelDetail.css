@@ -4145,10 +4145,12 @@
   .sd .fc-col { flex:none; scroll-snap-align:start; border-radius:14px; }
   /* A band above every card holds the "Lowest price" or price-move tag, so the cards line up
      whether or not a day carries one. A flat week has no tags and no band. */
-  .sd .fc-barzone { height:auto; position:relative; padding-top:24px; border-bottom:none; transition:none; }
+  .sd .fc-barzone { height:auto; position:relative; padding-top:28px; border-bottom:none; transition:none; }
   .sd .fc-strip.fc-flat .fc-barzone { height:auto; padding-top:2px; }
+  /* Centred in the 28px band, clear of the card's top edge (it sat 2px over the edge, on the
+     outline of the confirmed day, and the two-line "Laagste prijs" overran a 24px band). */
   .sd .fc-lowtag, .sd .fc-movetag {
-    position:absolute; left:50%; bottom:calc(100% - 26px); transform:translateX(-50%); z-index:2;
+    position:absolute; left:50%; top:14px; bottom:auto; transform:translate(-50%,-50%); z-index:2;
     max-width:calc(100% - 6px); margin:0; padding:2px 7px; border-radius:8px;
     font-size:9px; line-height:1.15; letter-spacing:.03em; text-align:center; white-space:normal;
   }
@@ -4168,6 +4170,13 @@
   .sd .fc-date { font-size:var(--fs-body); }
   .sd .fc-dot { width:18px; height:18px; margin-top:6px; }
   .sd .fc-tail { display:none; }
+}
+/* From 385px (iPhone 12-16, most Androids) three cards a row have the room the seven-column
+   strip lacked: "€ 148 lager", not a bare "€ 148" (the 700px rule above hides the word).
+   Narrower phones keep the arrow and the amount: the word would run past the card. */
+@media (min-width:385px) and (max-width:640px) {
+  .sd .fc-movetag { gap:3px; white-space:nowrap; }
+  .sd .fc-movetag .fc-movetag-w { display:inline; }
 }
 
 /* ═══ The "available" card on a phone ═════════════════════════════════════════════════════════
