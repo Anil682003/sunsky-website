@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   APP_ROUTES, isKnownRoute, robotsTxt, sitemapXml, STATIC_SITEMAP_PATHS,
-  organizationJsonLd, organizationScript, siteVerificationTag,
+  organizationJsonLd, organizationScript, siteVerificationTag, holidayLandingRedirect,
 } from './seo.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -345,5 +345,20 @@ describe('siteForHost / hreflangTags', () => {
     expect(t).toContain('hreflang="nl-BE" href="https://www.sunsky.be/hotel/turkije/antalya/x"');
     expect(t).toContain('hreflang="nl-NL" href="https://www.sunsky.nl/hotel/turkije/antalya/x"');
     expect(t).toContain('hreflang="x-default" href="https://www.sunsky.be/hotel/turkije/antalya/x"');
+  });
+});
+
+describe('holidayLandingRedirect (one landing page per holiday type, 9 Dec 2026)', () => {
+  it('sends /holidays/<slug> to /<slug>, with the query', () => {
+    expect(holidayLandingRedirect('/holidays/zonvakanties', '')).toBe('/zonvakanties');
+    expect(holidayLandingRedirect('/holidays/Last-Minute/', '?a=1')).toBe('/last-minute?a=1');
+  });
+
+  it('answers nothing for other paths or unsafe slugs', () => {
+    expect(holidayLandingRedirect('/zonvakanties', '')).toBeNull();
+    expect(holidayLandingRedirect('/holidays/', '')).toBeNull();
+    expect(holidayLandingRedirect('/holidays/a/b', '')).toBeNull();
+    expect(holidayLandingRedirect('/holidays/evil.com', '')).toBeNull();
+    expect(holidayLandingRedirect('/holidays/' + String.fromCharCode(92) + 'evil.com', '')).toBeNull();
   });
 });

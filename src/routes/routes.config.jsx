@@ -10,7 +10,8 @@ const Packages = lazy(() => import('../pages/Packages/Packages'));
 const Flights = lazy(() => import('../pages/Flights/Flights'));
 const FlightDetail = lazy(() => import('../pages/FlightDetail/FlightDetail'));
 const Hotels = lazy(() => import('../pages/Hotels/Hotels'));
-const HolidayType = lazy(() => import('../pages/HolidayType/HolidayType'));
+// /holidays/<slug> only redirects: the page itself lives at /<slug> (SeoLanding → HolidayType).
+const HolidayRedirect = lazy(() => import('../pages/HolidayType/HolidayRedirect'));
 const Transfers = lazy(() => import('../pages/Transfers/Transfers'));
 const About = lazy(() => import('../pages/About/About'));
 const Contact = lazy(() => import('../pages/Contact/Contact'));
@@ -51,7 +52,7 @@ export const routes = [
   { path: '/flights',    component: Flights,   layout: true, protected: false },
   { path: '/flights/:id', component: FlightDetail, layout: true, protected: false },
   { path: '/hotels',     component: Hotels,    layout: true, protected: false },
-  { path: '/holidays/:slug', component: HolidayType, layout: true, protected: false },
+  { path: '/holidays/:slug', component: HolidayRedirect, layout: true, protected: false },
   { path: '/transfers',  component: Transfers, layout: true, protected: false },
   { path: '/about',      component: About,     layout: true, protected: false },
   { path: '/contact',    component: Contact,   layout: true, protected: false },

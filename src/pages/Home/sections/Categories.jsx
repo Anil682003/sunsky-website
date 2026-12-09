@@ -135,7 +135,7 @@ export default function Categories({ cms }) {
             return (
               <div key={c.key} className={styles.card}>
                 <div className={styles.top}>
-                  <Link to={`/holidays/${c.slug}`} className={styles.cardLink}>
+                  <Link to={`/${c.slug}`} className={styles.cardLink}>
                     <span className={styles.media}>
                       <img src={c.img} alt={c.name} loading="lazy" />
                     </span>

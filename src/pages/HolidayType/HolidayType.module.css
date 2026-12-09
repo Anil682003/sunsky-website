@@ -343,3 +343,32 @@
   .cardCta { opacity: 1; transform: none; max-height: 30px; }
   .cardGo { opacity: 1; transform: none; }
 }
+
+/* The SEO page's main content, below the destination cards (CMS → SEO Pages, when published). */
+.seoContent {
+  max-width: 72ch;
+  margin-top: 56px;
+}
+.seoContent h2 {
+  font-family: 'Sora', sans-serif;
+  font-size: var(--fs-section); font-weight: var(--fw-section); color: var(--text);
+  letter-spacing: -0.4px;
+  margin: 32px 0 10px;
+}
+.seoContent h2:first-child { margin-top: 0; }
+.seoContent h3 {
+  font-family: 'Sora', sans-serif;
+  font-size: 18px; font-weight: 700; color: var(--text);
+  margin: 22px 0 8px;
+}
+.seoContent p {
+  font-size: var(--fs-body);
+  line-height: 1.75;
+  color: #35425a;
+  margin: 0 0 16px;
+}
+.seoContent p:last-child { margin-bottom: 0; }
+
+@media (max-width: 640px) {
+  .seoContent { margin-top: 36px; }
+}

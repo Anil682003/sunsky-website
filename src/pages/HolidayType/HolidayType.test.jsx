@@ -315,3 +315,45 @@ describe('HolidayType prices and dates', () => {
     expect(p.toString()).not.toMatch(/2027/);
   });
 });
+
+/**
+ * The landing page at /zonvakanties (Levent, 9 Dec 2026): SeoLanding renders this page with the
+ * resolved SEO page. A published SEO page leads the banner with its H1 and intro and puts its
+ * main content below the cards; an automatic one (no published row) changes nothing.
+ */
+describe('as the holiday type landing page', () => {
+  const renderLanding = (seo) => render(
+    <MemoryRouter initialEntries={['/zonvakanties']}>
+      <Routes>
+        <Route path="/:a" element={<HolidayType slug="zonvakanties" seo={seo} />} />
+      </Routes>
+    </MemoryRouter>
+  );
+
+  it('shows the published H1, intro and main content, the content after the cards', () => {
+    renderLanding({
+      authored: true,
+      h1: 'Ontdek de mooiste zonvakanties',
+      intro: 'Geniet van zon, zee en ontspanning.',
+      content: '## Populaire bestemmingen\n\nTurkije biedt prachtige stranden.',
+    });
+    expect(screen.getByRole('heading', { level: 1, name: 'Ontdek de mooiste zonvakanties' })).toBeInTheDocument();
+    expect(screen.getByText('Geniet van zon, zee en ontspanning.')).toBeInTheDocument();
+    const h2 = screen.getByRole('heading', { level: 2, name: 'Populaire bestemmingen' });
+    expect(screen.getByText('Turkije biedt prachtige stranden.').tagName).toBe('P');
+    const card = screen.getByRole('button', { name: /Turkije/ });
+    // The content comes after the destination cards in the page.
+    expect(card.compareDocumentPosition(h2) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('keeps its own heading and shows no SEO text when no published SEO page is behind it', () => {
+    renderLanding({ authored: false, h1: 'Zonvakanties', intro: null, content: null });
+    expect(screen.queryByRole('heading', { level: 1, name: 'Zonvakanties' })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
+  });
+
+  it('works without the SEO page at all (the old route param)', () => {
+    renderPage();
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+  });
+});

@@ -55,6 +55,19 @@ const toMatcher = (route) => {
 
 const MATCHERS = APP_ROUTES.map(toMatcher);
 
+/**
+ * PURE. Where an old /holidays/<slug> address now lives: /<slug> (one landing page per holiday
+ * type, 9 Dec 2026), with the query kept. Null for any other path, or a slug that is not a
+ * plain lowercase-able slug (nothing else may end up in a Location header).
+ */
+export function holidayLandingRedirect(pathname, search = '') {
+  const m = /^\/holidays\/([^/]+)\/?$/i.exec(String(pathname || ''));
+  if (!m) return null;
+  const slug = m[1].toLowerCase();
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return null;
+  return `/${slug}${search || ''}`;
+}
+
 /** True when the SPA has a route for this path, so the shell is the right answer. */
 export function isKnownRoute(pathname) {
   if (typeof pathname !== 'string' || pathname === '') return false;

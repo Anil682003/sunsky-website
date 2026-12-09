@@ -31,7 +31,7 @@ import { promisify } from 'node:util';
 import { hotelImage } from '../src/utils/hotelImage.js';
 import { localizedDescription } from '../src/utils/hotelContentLanguage.js';
 import {
-  robotsTxt, sitemapXml, isKnownRoute, STATIC_SITEMAP_PATHS,
+  robotsTxt, sitemapXml, isKnownRoute, STATIC_SITEMAP_PATHS, holidayLandingRedirect,
   resolveSeoPage, seoHeadTags, seoSitemapPaths, canonicalForHotel, organizationScript, siteVerificationTag,
   siteForHost, hreflangTags,
 } from './seo.js';
@@ -436,6 +436,17 @@ const server = http.createServer(async (req, res) => {
       const seoPaths = await seoSitemapPaths(ADMIN_API);
       sendText(res, sitemapXml(site.origin, [...STATIC_SITEMAP_PATHS, ...seoPaths]),
         req.method, 'application/xml; charset=utf-8', 3600);
+      return;
+    }
+
+    /* A holiday type has ONE landing page, /<slug> (Levent, 9 Dec 2026): the destination
+       cards with the SEO page's text in them. The old /holidays/<slug> answers a permanent
+       redirect so links, bookmarks and Google all end up on that one URL. Only a plain slug
+       is accepted, so the Location can never point at another site. */
+    const legacyHoliday = holidayLandingRedirect(pathname, url.search);
+    if (legacyHoliday) {
+      res.writeHead(301, { Location: legacyHoliday, 'Cache-Control': 'no-cache' });
+      res.end();
       return;
     }
 

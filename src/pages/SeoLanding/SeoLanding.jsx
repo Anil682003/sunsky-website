@@ -7,6 +7,8 @@ import styles from './SeoLanding.module.css';
 import { SeoHotelCodeContext } from './seoHotelCode';
 import HotelDetail from '../HotelDetail/HotelDetail';
 import SeoOffers from './SeoOffers';
+import HolidayType from '../HolidayType/HolidayType';
+import SeoContent from '../../components/SeoContent/SeoContent';
 import { SITE_DOMAINS, siteForHost } from '../../utils/siteDomain';
 
 /**
@@ -199,6 +201,15 @@ export default function SeoLanding() {
     );
   }
 
+  /* The resolver did not answer (outage, not a 404). A one-segment path may be a holiday
+     type's landing page, which worked without the SEO layer before 9 Dec 2026 and must keep
+     doing so: show the destination cards without the SEO text rather than an error. Its own
+     data call answers "no such type" with its normal empty state. */
+  const segments = pathname.split('/').filter(Boolean);
+  if (state.status === 'error' && segments.length === 1) {
+    return <HolidayType slug={segments[0].toLowerCase()} />;
+  }
+
   if (state.status === 'error' || !page) {
     // An outage is not a missing page. Say so, and offer the search, which does not depend
     // on this endpoint.
@@ -210,6 +221,23 @@ export default function SeoLanding() {
           <Link to="/results" className={styles.cta}>{t('seo.searchCta', 'Bekijk vakanties')}</Link>
         </div>
       </div>
+    );
+  }
+
+  /* A holiday type's own page (/zonvakanties) IS its commercial landing page: the existing
+     destination-card page, with this SEO page's H1, intro and main content in it (Levent,
+     9 Dec 2026). The title, description and canonical above still come from this resolve. */
+  if (page.pageType === 'HOLIDAY_TYPE') {
+    return (
+      <>
+        <HolidayType slug={pathname.split('/').filter(Boolean)[0]?.toLowerCase()} seo={page} />
+        {page.breadcrumbs?.length > 1 && (
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbJsonLd(page)) }}
+          />
+        )}
+      </>
     );
   }
 
@@ -258,15 +286,11 @@ export default function SeoLanding() {
         />
       )}
 
-      {page.content && (
-        <article className={styles.body}>
-          {/* Plain text, rendered as paragraphs. The CMS field carries no markup and there
-              is no sanitiser in this project, so nothing is set as HTML. */}
-          {String(page.content).split(/\n{2,}/).map((para, i) => (
-            <p key={i}>{para}</p>
-          ))}
-        </article>
-      )}
+      {/* Plain text: "## " lines become headings, the rest paragraphs (SeoContent). The CMS
+          field carries no markup and there is no sanitiser in this project, so nothing is
+          set as HTML. An article reads straight on; a commercial page shows it below the
+          hotel cards (Levent, 9 Dec 2026). */}
+      {isGuide && page.content && <SeoContent text={page.content} className={styles.body} />}
 
       {/* §38: the commercial block. Not on an article: §14 keeps a guide editorial and gives
           it one commercial link at the end, and a grid of priced hotel cards halfway through
@@ -280,6 +304,8 @@ export default function SeoLanding() {
           })}
         />
       )}
+
+      {!isGuide && page.content && <SeoContent text={page.content} className={`${styles.body} ${styles.bodyAfter}`} />}
 
       {/* §14: "Articles should link to relevant commercial pages." At the END of an article,
           where a reader who has finished reading is actually ready to go and book. */}

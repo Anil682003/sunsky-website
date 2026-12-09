@@ -307,7 +307,7 @@ describe('menus (version 2)', () => {
     expect(within(menu).getByText('Citytrips')).toBeInTheDocument();
     expect(within(menu).getByText('Weekendje weg')).toBeInTheDocument();
     await userEvent.click(within(menu).getByText('Citytrips'));
-    expect(navigateSpy).toHaveBeenCalledWith('/holidays/stedentrips');
+    expect(navigateSpy).toHaveBeenCalledWith('/stedentrips');
   });
 
   it('reads the English copy for an English visitor', async () => {
@@ -606,7 +606,7 @@ describe('a version 1 payload (production today)', () => {
     expect(within(menu).queryByText('Hotel only')).toBeNull();
     expect(within(menu).queryByText('Alleen hotelverblijf')).toBeNull();
     await userEvent.click(within(menu).getByText('Zon & strand'));
-    expect(navigateSpy).toHaveBeenCalledWith('/holidays/zonvakanties');
+    expect(navigateSpy).toHaveBeenCalledWith('/zonvakanties');
   });
 
   it('uses the CMS menu label', () => {

@@ -242,11 +242,21 @@ export default function Navbar() {
   const [logoAspect, setLogoAspect] = useState(null);
   const isWordmark = logoAspect === null || logoAspect > 1.6;
 
+  // The holiday-type catalogue, read once for both menus below. It is what turns a stored
+  // holiday-type id into the slug that says whether a popular-destination link is a door
+  // (entry=last_minute / entry=all_inclusive) rather than a hotel-theme filter.
+  const { data: allTypes } = useHolidayTypes();
+
   const isHome = location.pathname === '/';
+  // A holiday type's landing page (/zonvakanties) has the dark banner too. It lives at /<slug>
+  // since 9 Dec 2026, so it is recognised by the catalogue rather than by a path prefix.
+  const segments = location.pathname.split('/').filter(Boolean);
+  const isHolidayLanding = segments.length === 1
+    && (allTypes ?? []).some((ty) => ty?.slug && String(ty.slug).toLowerCase() === segments[0].toLowerCase());
   // The homepage's floating header (HomeTopStrip + the bar as a card over the hero photo).
   const floating = isHome;
   // Pages with a dark hero band — navbar starts transparent and blends in
-  const overHero = isHome || location.pathname === '/results' || location.pathname.startsWith('/hotel/') || location.pathname === '/checkout' || location.pathname.startsWith('/flights') || location.pathname.startsWith('/holidays/');
+  const overHero = isHome || location.pathname === '/results' || location.pathname.startsWith('/hotel/') || location.pathname === '/checkout' || location.pathname.startsWith('/flights') || location.pathname.startsWith('/holidays/') || isHolidayLanding;
 
   // The header search (cluster on desktop, in-drawer on mobile) rides on every screen, the
   // hotel detail page included. That page's own form only prices the stay already open, so
@@ -290,11 +300,6 @@ export default function Navbar() {
     setMobileOpen(false);
     navigate('/');
   };
-
-  // The holiday-type catalogue, read once for both menus below. It is what turns a stored
-  // holiday-type id into the slug that says whether a popular-destination link is a door
-  // (entry=last_minute / entry=all_inclusive) rather than a hotel-theme filter.
-  const { data: allTypes } = useHolidayTypes();
 
   // Popular destinations, drawn from the CMS popular-destination groups the homepage already
   // fetches — zero extra API calls. groupLinkUrl builds the right params per entry (whole
@@ -515,7 +520,7 @@ export default function Navbar() {
         label: type.title,
         sub: type.sub || defaultSub,
         icon: rowIcon(type.icon, typeIconFor(type.title)),
-        url: `/holidays/${type.slug}`,
+        url: `/${type.slug}`,
       })).filter(Boolean);
       return {
         key,

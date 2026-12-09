@@ -9,6 +9,7 @@ import { countryName, geoCountryName } from '../../utils/countryName';
 import ShowAllLink from '../../components/ShowAllLink/ShowAllLink';
 import { withThemeRule } from '../../utils/themeRule';
 import { withThemeTicked } from '../../utils/holidayThemes';
+import SeoContent from '../../components/SeoContent/SeoContent';
 
 const titleFor = (t, name) => t('holidayType:titleFor', { name: String(name || t('holidayType:fallbackName', 'holidays')).toLowerCase(), defaultValue: 'Our best {{name}}' });
 // `name`/`title`/`paragraph1` below all come from the dashboard's own holiday-type CMS
@@ -24,9 +25,17 @@ const nameFromSlug = (slug) =>
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(' ');
 
-export default function HolidayType() {
+/**
+ * A holiday type's landing page. It lives at /<slug> (/zonvakanties), rendered by SeoLanding
+ * with the resolved SEO page as `seo`; /holidays/<slug> redirects there (Levent, 9 Dec 2026:
+ * one canonical commercial page). When a PUBLISHED SEO page is behind it (`seo.authored`), its
+ * H1 and intro lead the banner and its main content follows the destination cards.
+ */
+export default function HolidayType({ slug: slugProp, seo = null } = {}) {
   const { t, i18n } = useTranslation('holidayType');
-  const { slug } = useParams();
+  const params = useParams();
+  const slug = slugProp ?? params.slug;
+  const authored = seo?.authored ? seo : null;
   const navigate = useNavigate();
 
   const { execute, data, loading, error } = useHolidayTypeCountries();
@@ -54,7 +63,7 @@ export default function HolidayType() {
   const countries = useMemo(() => data?.countries ?? [], [data]);
 
   const typeName = holidayType?.name || nameFromSlug(slug);
-  const heading  = holidayType?.title || titleFor(t, typeName);
+  const heading  = authored?.h1 || holidayType?.title || titleFor(t, typeName);
 
   // What the dashboard picked for this holiday type. When set, it REPLACES the
   // linked-country grid — that list is the editorial one, so it wins.
@@ -229,8 +238,8 @@ export default function HolidayType() {
             <div className={styles.bannerText}>
               <h1 className={styles.title}>{heading}</h1>
 
-              {holidayType?.paragraph1 ? (
-                <p className={styles.lede}>{holidayType.paragraph1}</p>
+              {authored?.intro || holidayType?.paragraph1 ? (
+                <p className={styles.lede}>{authored?.intro || holidayType.paragraph1}</p>
               ) : (
                 <p className={styles.lede}>
                   {t('holidayType:lede', 'Pick a country and we’ll show you every stay we have there.')}
@@ -340,6 +349,8 @@ export default function HolidayType() {
             })}
           </div>
         )}
+
+        {authored?.content && <SeoContent text={authored.content} className={styles.seoContent} />}
       </div>
     </div>
   );
