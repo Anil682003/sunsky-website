@@ -75,6 +75,20 @@ const slugForTypeId = (id, types) => {
 };
 
 /**
+ * PURE. Whether a CMS link's holiday type is a Holiday THEME (Geo Data category "Theme":
+ * Familievakanties, Adults Only, Hotels met aquapark...). A theme is not tagged on places, so
+ * as `themes=` it intersects the search to nothing (Turkey + Familievakanties: 0 results, 9 Dec
+ * 2026); the results page applies it as a ticked Holiday Theme (`hthemes=`, its feature rule),
+ * the same way the holiday-type pages link to it (withThemeTicked). Without `types` nothing is
+ * recognised and the link keeps `themes=`.
+ */
+export function isThemeType(holidayTypeId, types) {
+  if (holidayTypeId == null || holidayTypeId === '') return false;
+  const row = (Array.isArray(types) ? types : []).find((t) => String(t?.id) === String(holidayTypeId));
+  return row?.category === 'Theme';
+}
+
+/**
  * PURE. The door a popular-destination link opens, or null for an ordinary link.
  *
  * Two of the dashboard's choices are doors rather than filters, and both were being sent as
@@ -132,7 +146,7 @@ export const groupLinkUrl = (link, types = null) => {
   // for why sending a door as `themes=` empties the search.
   const typeIsDoor = entryOf(slugForTypeId(link.holidayTypeId, types)) != null;
   if (!typeIsDoor && link.holidayTypeId != null && link.holidayTypeId !== '') {
-    qs.set('themes', String(link.holidayTypeId));
+    qs.set(isThemeType(link.holidayTypeId, types) ? 'hthemes' : 'themes', String(link.holidayTypeId));
   }
   if ([...qs.keys()].length === 0) return null;
   const label = link.label || d?.name || '';

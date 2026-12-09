@@ -328,6 +328,7 @@
     "searchChecking": "Controleren…"
   },
   "sections": {
-    "showAll": "Toon alles"
+    "showAll": "Toon alles",
+    "showAllDestinations": "Bekijk alle bestemmingen"
   }
 }

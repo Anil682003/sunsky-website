@@ -310,6 +310,26 @@ describe('a popular-destination link opens the door the dashboard chose', () => 
     expect(q.get('entry')).toBeNull();
   });
 
+  it('sends a Holiday THEME (Familievakanties) as a ticked theme, hthemes=, not themes=', () => {
+    const live = [
+      { id: 11, slug: 'familievakanties', name: 'Familievakanties', category: 'Theme' },
+      { id: 12, slug: 'last-minute', name: 'Last Minutes', category: 'Theme' },
+      { id: 2, slug: 'stedentrips', name: 'Stedentrips', category: 'Holiday' },
+    ];
+    const fam = params(groupLinkUrl({ dest: country('TR'), label: 'Familievakantie Turkije', holidayTypeId: 11 }, live));
+    expect(fam.get('hthemes')).toBe('11');
+    expect(fam.get('themes')).toBeNull();
+    expect(fam.get('countries')).toBe('TR');
+    // A theme that is a door stays a door.
+    const lm = params(groupLinkUrl({ dest: country('ES'), holidayTypeId: 12 }, live));
+    expect(lm.get('entry')).toBe('last_minute');
+    expect(lm.get('hthemes')).toBeNull();
+    // A holiday type (category Holiday) keeps themes=.
+    const city = params(groupLinkUrl({ dest: { type: 'city', code: 'IST' }, holidayTypeId: 2 }, live));
+    expect(city.get('themes')).toBe('2');
+    expect(city.get('hthemes')).toBeNull();
+  });
+
   it('does not treat a type merely NAMED like a door as one: only the slug counts', () => {
     const q = params(groupLinkUrl({ dest: country('ES'), holidayTypeId: 99 }, [
       { id: 99, slug: 'last-minute-deals', name: 'Last Minute' },

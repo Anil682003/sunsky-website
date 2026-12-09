@@ -39,7 +39,7 @@ const renderSection = () => render(
     <Destinations cms={cms} />
   </MemoryRouter>
 );
-const showAll = () => screen.queryByRole('link', { name: /toon alles/i });
+const showAll = () => screen.queryByRole('link', { name: /bekijk alle bestemmingen/i });
 const query = (link) => new URL(link.getAttribute('href'), 'https://example.test').searchParams;
 
 beforeAll(() => i18n.changeLanguage('nl'));

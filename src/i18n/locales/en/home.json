@@ -328,6 +328,7 @@
     "searchChecking": "Checking…"
   },
   "sections": {
-    "showAll": "Show all"
+    "showAll": "Show all",
+    "showAllDestinations": "View all destinations"
   }
 }

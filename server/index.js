@@ -37,6 +37,7 @@ import {
 } from './seo.js';
 import { countryOfIp, clientIp } from './geo.js';
 import { startPricingRounding, withRoundingMeta } from './pricingRounding.js';
+import { startHomepageSeo, withHomepageSeo } from './homepageSeo.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.resolve(__dirname, '..', 'dist');
@@ -514,7 +515,8 @@ const server = http.createServer(async (req, res) => {
     /* ── SPA fallback for the app's own routes ── */
     // The homepage: its twin on the other domain (hreflang) and its own canonical address.
     if (pathname === '/') {
-      const home = html.replace(CANONICAL_RE, '').replace(/[ \t]*<\/head>/i,
+      // The dashboard's homepage SEO title and description (CMS → Homepage), where set.
+      const home = withHomepageSeo(html).replace(CANONICAL_RE, '').replace(/[ \t]*<\/head>/i,
         `    <link rel="canonical" href="${esc(`${site.origin}/`)}" />\n${hreflangTags('/', esc)}\n  </head>`);
       await sendHtml(req, res, home, req.method, 200);
       return;
@@ -531,4 +533,6 @@ server.listen(PORT, () => {
   console.log(`[server] sunsky-website on :${PORT} — dist=${DIST}, og=${SITE_ORIGIN}, cache=${CACHE_API}`);
   // The admin's rounding rule, re-read every minute and written into each page (pricingRounding.js).
   startPricingRounding(ADMIN_API);
+  // The homepage SEO title and description from the dashboard, re-read every two minutes.
+  startHomepageSeo(ADMIN_API);
 });

@@ -121,7 +121,7 @@ export default function Destinations({ cms }) {
               to={showAllHref}
               title={t('destinations.showAllIn', { place: panel.label, defaultValue: 'All holidays in {{place}}' })}
             >
-              {t('sections.showAll', 'Show all')}
+              {t('sections.showAllDestinations', 'View all destinations')}
             </ShowAllLink>
           ) : null}
         />

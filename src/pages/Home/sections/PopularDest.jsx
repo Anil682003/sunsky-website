@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import styles from './PopularDest.module.css';
 import SectionHead from './SectionHead';
-import { groupLinkUrl, groupLinkLabel, linkEntry } from '../../../utils/cmsDestinations';
+import { groupLinkUrl, groupLinkLabel, linkEntry, isThemeType } from '../../../utils/cmsDestinations';
 import { popularLinkLabel, popularGroupTitle } from '../../../utils/popularLabels';
 import { ALL_INCLUSIVE } from '../../../utils/entryRules';
 import { useHolidayTypes } from '../../../api';
@@ -72,7 +72,7 @@ const combinedSearchUrl = (links, title, types) => {
   if (destinations.size) qs.set('destinations', [...destinations].join(','));
   if (door) qs.set('entry', door);
   if (board && !(door === ALL_INCLUSIVE && board.toUpperCase() === 'AI')) qs.set('boards', board.toUpperCase());
-  if (theme && !themeIsDoor) qs.set('themes', theme);
+  if (theme && !themeIsDoor) qs.set(isThemeType(theme, types) ? 'hthemes' : 'themes', theme);
   if ([...qs.keys()].length === 0) return null;
   if (title) qs.set('destinationLabel', title);
   qs.set('transport', 'package');   // homepage links open Flight + Hotel (utils/cmsDestinations)
