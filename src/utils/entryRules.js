@@ -22,6 +22,14 @@ export const LAST_MINUTE = 'last_minute';
 export const ALL_INCLUSIVE = 'all_inclusive';
 
 /**
+ * The All Inclusive board family, as the backend's default ALL_INCLUSIVE_BOARDS (admin
+ * backend/utils/entryRules.js): All Inclusive, Ultra All Inclusive, All Inclusive Premium,
+ * All Inclusive+. Sent as `boards=` only where a link must carry the family BESIDE another door
+ * (Last Minute + All Inclusive, 9 Dec 2026); the All Inclusive door itself leaves it to the server.
+ */
+export const ALL_INCLUSIVE_FAMILY = ['AI', 'UAI', 'AS', 'TI'];
+
+/**
  * PURE. The entry a holiday type's slug or name represents, or null for every other type.
  *
  * Deliberately a closed list. A type the dashboard names "Last Minute Deals" is not this entry:

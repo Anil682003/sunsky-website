@@ -120,6 +120,18 @@
 }
 .pay:hover, .payImg:hover { background:var(--blue-light); border-color:var(--blue-ocean); }
 .pay:hover { color:var(--blue-deep); }
+
+/* Social media icons under the payment chips: round, same chip look, brand-neutral. */
+.social { display:flex; gap:8px; flex-wrap:wrap; margin-top:16px; }
+.socialLink {
+  display:inline-flex; align-items:center; justify-content:center;
+  width:40px; height:40px; border-radius:50%;
+  background:var(--white); border:1px solid var(--blue-light); box-shadow:var(--shadow-xs);
+  color:var(--footer-ink, var(--text-sec));
+  transition:all 0.3s;
+}
+.socialLink:hover { background:var(--blue-light); border-color:var(--blue-ocean); color:var(--footer-hover, var(--blue-deep)); }
+.socialLink:focus-visible { outline:2px solid var(--blue-ocean); outline-offset:2px; }
 .col h4 {
   font-family:'Sora',sans-serif; font-size: var(--fs-small); font-weight: 600;
   margin-bottom:24px; color:var(--footer-heading, var(--blue-deep));

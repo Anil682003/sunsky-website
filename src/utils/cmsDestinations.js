@@ -5,7 +5,7 @@
 // rather than in either page: the /holidays/:slug grid, and the expandable slip
 // on the homepage Categories card.
 
-import { entryOf, ALL_INCLUSIVE } from './entryRules.js';  // .js: scripts/warm-show-all.mjs imports this file under plain Node
+import { entryOf, ALL_INCLUSIVE, LAST_MINUTE, ALL_INCLUSIVE_FAMILY } from './entryRules.js';  // .js: scripts/warm-show-all.mjs imports this file under plain Node
 
 // Mirrors the CMS and backend caps (dashboard MAX_FEATURED_DESTINATIONS and the API's
 // normalizeFeaturedDestinations, which slices on read). All three move together: 24 clears the
@@ -140,7 +140,10 @@ export const groupLinkUrl = (link, types = null) => {
   // The board still travels, unless the door already says it: `entry=all_inclusive` means the
   // whole AI family, and adding `boards=AI` beside it would narrow straight back to one code.
   const board = String(link.boardCode ?? '').trim().toUpperCase();
-  if (board && !(door === ALL_INCLUSIVE && board === 'AI')) qs.set('boards', board);
+  // Last Minutes + the All Inclusive board (Levent, 9 Dec 2026: "Last minute all inclusive"):
+  // both apply, the 42-day window AND the whole All Inclusive family, not the AI code alone.
+  if (board === 'AI' && door === LAST_MINUTE) qs.set('boards', ALL_INCLUSIVE_FAMILY.join(','));
+  else if (board && !(door === ALL_INCLUSIVE && board === 'AI')) qs.set('boards', board);
 
   // A holiday type travels as a filter only when it is not itself a door. See the note above
   // for why sending a door as `themes=` empties the search.

@@ -298,6 +298,13 @@ describe('a popular-destination link opens the door the dashboard chose', () => 
     expect(q.get('entry')).toBeNull();
   });
 
+  it('Last Minutes + the All Inclusive board: the 42-day door AND the whole All Inclusive family', () => {
+    const q = params(groupLinkUrl({ label: 'Last minute all Inclusive', boardCode: 'AI', holidayTypeId: 12 }, TYPES));
+    expect(q.get('entry')).toBe('last_minute');
+    expect(q.get('boards')).toBe('AI,UAI,AS,TI');
+    expect(q.get('themes')).toBeNull();
+  });
+
   it('keeps a board that is not all-inclusive, beside its door', () => {
     const q = params(groupLinkUrl({ dest: country('ES'), boardCode: 'HB', holidayTypeId: 12 }, TYPES));
     expect(q.get('entry')).toBe('last_minute');

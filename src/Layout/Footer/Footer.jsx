@@ -9,6 +9,7 @@ import { SCORE_TEMPLATE } from '../../components/Trustpilot/trustpilotConfig';
 import { useConsent } from '../../context/ConsentContext';
 import { useBrandLogo, BUNDLED_LOGO } from '../../hooks/useBrandLogo';
 import { useTranslation } from 'react-i18next';
+import SocialLinks from './socialIcons';
 
 // Shown only until the footer CMS answers (or if it is unreachable), so the
 // footer never renders blank.
@@ -146,6 +147,9 @@ export default function Footer() {
               </span>
             ))}
           </div>
+          {/* Social media icons from CMS → Footer → Social Media. Nothing renders
+              until at least one link is filled in and switched on. */}
+          <SocialLinks links={footer?.socialLinks} className={styles.social} linkClassName={styles.socialLink} />
         </div>
 
         {/* Columns are siblings of the brand block, not nested, so they share
