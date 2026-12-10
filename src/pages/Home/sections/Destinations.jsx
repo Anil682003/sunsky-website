@@ -3,9 +3,11 @@ import { Link } from 'react-router-dom';
 import styles from './Destinations.module.css';
 import SectionHead from './SectionHead';
 import ShowAllLink from '../../../components/ShowAllLink/ShowAllLink';
-import { destUrl, sectionSearchUrl } from '../../../utils/cmsDestinations';
+import { destUrl, sectionSearchUrl, groupLinkLanding } from '../../../utils/cmsDestinations';
 import { destinationTabs } from '../../../utils/showAllSearches';
 import { useFreshDests } from '../../../utils/freshDests';
+import { useLandingPaths } from '../../../utils/seoPlacePaths';
+import { useHolidayTypes } from '../../../api';
 import { useTranslation } from 'react-i18next';
 import { MapPin } from 'lucide-react';
 
@@ -41,7 +43,10 @@ const localiseTabs = (t) =>
 // The dashboard's tabs, cards and each tab's "Show all", from utils/showAllSearches — shared with
 // the "Show all" warmer, so the warmed search is the one behind the button.
 // `fresh`: the place's current GeoData names (utils/freshDests) — the stored copy can be stale.
-function buildTabsFromCms(cms, fresh = (d) => d) {
+// A card with a holiday type opens that type's SEO landing page for its place, as the Popular
+// Destination Groups links do (Levent, 11 Dec 2026); without one, or where the place has no
+// such page, the normal search.
+function buildTabsFromCms(cms, fresh = (d) => d, types = [], landingFor = () => null) {
   const tabs = destinationTabs(cms);
   if (!tabs) return null;
   const result = {};
@@ -54,7 +59,7 @@ function buildTabsFromCms(cms, fresh = (d) => d) {
         count: c.holidays,
         badge: c.badge,
         img: c.imageUrl,
-        href: dest ? destUrl(fresh(dest)) : null,
+        href: dest ? groupLinkLanding({ dest, holidayTypeId: c.holidayTypeId }, types, landingFor) || destUrl(fresh(dest)) : null,
         dest,
       })),
     };
@@ -92,7 +97,10 @@ export default function Destinations({ cms }) {
   const subtitle = sh?.subtitle || t('destinations.subtitle', 'Handpicked destinations with guaranteed sunshine and incredible value.');
 
   const fresh = useFreshDests((destinationTabs(cms) ?? []).flatMap((tab) => tab.cards.map((c) => c.dest)));
-  const cmsTabs = buildTabsFromCms(cms, fresh);
+  const { data: types } = useHolidayTypes();
+  const typed = (destinationTabs(cms) ?? []).flatMap((tab) => tab.cards.filter((c) => c.dest && c.card.holidayTypeId != null).map((c) => c.dest));
+  const landingFor = useLandingPaths(typed);
+  const cmsTabs = buildTabsFromCms(cms, fresh, types, landingFor);
   const TABS = cmsTabs || localiseTabs(t);
 
   const [active, setActive] = useState(Object.keys(TABS)[0]);

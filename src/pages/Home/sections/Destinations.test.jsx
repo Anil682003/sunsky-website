@@ -1,9 +1,18 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import i18n from '../../../i18n';
 import Destinations from './Destinations';
+
+// The holiday types and the places' landing pages (utils/seoPlacePaths): Antalya has one.
+vi.mock('../../../api', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useHolidayTypes: () => ({ data: [{ id: 1, slug: 'zonvakanties', name: 'Zonvakanties' }] }),
+}));
+vi.mock('../../../utils/seoPlacePaths', () => ({
+  useLandingPaths: () => (slug, d) => (d.code === 'AYT' ? `/${slug}/turkije/antalya` : null),
+}));
 
 /**
  * The sun-destinations section: country tabs over photo cards. Its "Show all" searches every
@@ -26,7 +35,8 @@ const cms = {
       tab: 'Turkije',
       cards: [
         { name: 'Antalya', dest: city('AYT', 'Antalya', 'Turkey') },
-        { name: 'Bodrum', dest: city('BJV', 'Bodrum', 'Turkey') },
+        { name: 'Bodrum', dest: city('BJV', 'Bodrum', 'Turkey'), holidayTypeId: 1 },   // no landing page
+        { name: 'Antalya zon', dest: city('AYT', 'Antalya', 'Turkey'), holidayTypeId: 1 },
       ],
     },
     // A tab the dashboard has not linked to any place yet.
@@ -67,5 +77,20 @@ describe('Destinations "Show all"', () => {
     renderSection();
     await user.click(screen.getByRole('button', { name: 'Portugal' }));
     expect(showAll()).toBeNull();
+  });
+});
+
+/** Levent, 11 Dec 2026: an optional holiday type on a card, as on the Popular Destination Groups. */
+describe('a destination card with a holiday type', () => {
+  const hrefOf = (name) => screen.getAllByRole('link').find((a) => a.textContent.includes(name))?.getAttribute('href');
+  it('opens its SEO landing page; without a type, or without a page, the normal search', async () => {
+    const user = userEvent.setup();
+    renderSection();
+    await user.click(screen.getByRole('button', { name: 'Turkije' }));
+    expect(hrefOf('Antalya zon')).toBe('/zonvakanties/turkije/antalya');
+    expect(hrefOf('Bodrum')).toMatch(/^\/results\?destinations=BJV/);
+    // The same place without a type keeps its normal search.
+    const hrefs = screen.getAllByRole('link').map((l) => l.getAttribute('href'));
+    expect(hrefs.filter((h) => /^\/results\?destinations=AYT&/.test(h))).toHaveLength(1);
   });
 });
