@@ -100,4 +100,19 @@ describe('All Inclusive search → hotel page with the All Inclusive meal plan',
     await waitFor(() => expect(hotelLink(container)).toContain('/hotel/300'));
     expect(new URLSearchParams(hotelLink(container).split('?')[1]).get('board')).toBeNull();
   });
+  it('the All Inclusive door in the search carries board=AI, as on /all-inclusive/turkije', async () => {
+    // The All Inclusive theme ticked beside the door already narrows to All Inclusive, so the
+    // server reports no door default of its own (no entryApplied).
+    pkgs.current = [pkg('300')];
+    const { container } = render(<MemoryRouter initialEntries={['/x']}><Results baseQuery={`${BASE}&entry=all_inclusive&hthemes=13`} /></MemoryRouter>);
+    await waitFor(() => expect(hotelLink(container)).toContain('/hotel/300'));
+    expect(new URLSearchParams(hotelLink(container).split('?')[1]).get('board')).toBe('AI');
+  });
+
+  it('a board the traveller picks wins over the door', async () => {
+    pkgs.current = [pkg('300', 'HB')];
+    const { container } = render(<MemoryRouter initialEntries={[`/results?${BASE}&entry=all_inclusive&boards=HB`]}><Results /></MemoryRouter>);
+    await waitFor(() => expect(hotelLink(container)).toContain('/hotel/300'));
+    expect(new URLSearchParams(hotelLink(container).split('?')[1]).get('board')).toBeNull();
+  });
 });

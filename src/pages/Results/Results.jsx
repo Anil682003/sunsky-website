@@ -2743,9 +2743,14 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
     qs.set('transport', filters.transport === 'package' ? 'package' : 'hotel_only');
     // The routing choice follows the traveller to the hotel page (its "Non-stop" box).
     if (filters.transport === 'package' && filters.nonstop) qs.set('routing', 'nonstop');
-    // An All Inclusive search (the board filter, or the All Inclusive door the server applied)
-    // opens the hotel page with its "All inclusive" meal plan chosen; the traveller can change it.
-    if (allInclusiveOnly(filters.boards) || appliedSummary(entryApplied)?.entry === ALL_INCLUSIVE) qs.set('board', 'AI');
+    // An All Inclusive search opens the hotel page with its "All inclusive" meal plan chosen; the
+    // traveller can change it there. Boards the traveller picked decide; with none picked, the All
+    // Inclusive door decides (in the search, e.g. /all-inclusive/turkije whose ticked theme already
+    // narrows to All Inclusive, or as the default the server applied).
+    const aiSearch = filters.boards?.length
+      ? allInclusiveOnly(filters.boards)
+      : entryOf(params.get('entry')) === ALL_INCLUSIVE || appliedSummary(entryApplied)?.entry === ALL_INCLUSIVE;
+    if (aiSearch) qs.set('board', 'AI');
     // The hotel page prices from ONE airport: the one that priced this card, else the single
     // airport chosen. With No preference and no fare yet none is sent, and the hotel page
     // falls back to its own default.
