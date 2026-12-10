@@ -53,6 +53,13 @@ describe('landing pages', () => {
     expect(q.get('destinationLabel')).toBe('Antalya, Turkije');
   });
 
+  it('a combined destination page (Sardinië) searches all its destination codes at once', () => {
+    const q = new URLSearchParams(landingBaseQuery({ search: { countryCode: 'IT', countryName: 'Italië', destinationCode: 'NSR', destinationName: 'Sardinië', combinedDestinationCodes: ['NSR', 'SSR'] } }, linkFor));
+    expect(q.get('destinations')).toBe('NSR,SSR');
+    expect(q.get('themes')).toBe('1');
+    expect(q.get('destinationLabel')).toBe('Sardinië, Italië');
+  });
+
   it('a zone page narrows its destination to the zone', () => {
     const q = new URLSearchParams(landingBaseQuery({ search: { countryCode: 'TR', destinationCode: 'AYT', zoneCode: '12', zoneName: 'Side' }, breadcrumbs: crumbs('Home', 'Zonvakanties', 'Turkije', 'Antalya', 'Side') }, linkFor));
     expect(q.get('destinations')).toBe('AYT');

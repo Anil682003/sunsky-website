@@ -23,6 +23,18 @@ describe('place paths for landing-page links', () => {
     expect(axiosInstance.get).toHaveBeenCalledTimes(1);   // all known now
   });
 
+  it('a destination in a combined page links to it, for that holiday type only', async () => {
+    axiosInstance.get.mockResolvedValue({ data: { data: {
+      countries: {}, destinations: { NSR: 'italie/noord-sardinie', SSR: 'italie/zuid-sardinie' },
+      combined: { zonvakanties: { NSR: 'italie/sardinie', SSR: 'italie/sardinie' } },
+    } } });
+    await loadPlacePaths([{ type: 'city', code: 'NSR' }, { type: 'city', code: 'SSR' }]);
+    expect(landingPathFor('zonvakanties', { type: 'city', code: 'NSR' })).toBe('/zonvakanties/italie/sardinie');
+    expect(landingPathFor('zonvakanties', { type: 'city', code: 'ssr' })).toBe('/zonvakanties/italie/sardinie');
+    // No combined page for this type: the destination's own page, as before.
+    expect(landingPathFor('all-inclusive', { type: 'city', code: 'NSR' })).toBe('/all-inclusive/italie/noord-sardinie');
+  });
+
   it('never builds a path from an odd type slug, and a failure keeps the old links', async () => {
     axiosInstance.get.mockRejectedValue(new Error('down'));
     await loadPlacePaths([{ type: 'country', code: 'TR' }]);

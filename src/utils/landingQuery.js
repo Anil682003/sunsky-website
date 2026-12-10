@@ -49,8 +49,12 @@ export function landingBaseQuery(page, searchLinkFor = null) {
   const zoned = s.zoneCode && s.destinationCode;
   // The place's names: the resolver's, else the trail's (…, country, destination[, zone]).
   const countryName = s.countryName || label(s.destinationCode ? (zoned ? 2 : 1) : 0);
+  // A combined destination page (Sardinië = NSR + SSR, Levent 11 Dec 2026) searches all its
+  // destination codes at once: the existing multi-destination search.
+  const combined = Array.isArray(s.combinedDestinationCodes) && s.combinedDestinationCodes.length > 1
+    ? s.combinedDestinationCodes.join(',') : null;
   const dest = s.destinationCode
-    ? { type: 'city', code: s.destinationCode, name: s.destinationName || label(zoned ? 1 : 0), countryName }
+    ? { type: 'city', code: combined || s.destinationCode, name: s.destinationName || label(zoned ? 1 : 0), countryName }
     : s.countryCode
       ? { type: 'country', code: s.countryCode, name: countryName }
       : null;

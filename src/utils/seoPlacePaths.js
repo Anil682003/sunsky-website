@@ -12,6 +12,9 @@ import axiosInstance from '../services/axiosInstance';
  */
 
 const known = new Map();      // 'c:TR' / 'd:AYT' → 'turkije' / 'turkije/antalya', or null (no page)
+// 'zonvakanties|NSR' → 'italie/sardinie': a destination that is part of a combined page for that
+// holiday type (Levent, 11 Dec 2026). Only types with such a page are listed.
+const combined = new Map();
 const inflight = new Map();   // request key → Promise
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -38,6 +41,9 @@ export function loadPlacePaths(dests = []) {
         const out = data?.data || {};
         countries.forEach((c) => known.set(`c:${c}`, out.countries?.[c] || null));
         destinations.forEach((c) => known.set(`d:${c}`, out.destinations?.[c] || null));
+        for (const [type, byCode] of Object.entries(out.combined || {})) {
+          for (const [code, path] of Object.entries(byCode || {})) combined.set(`${type}|${code}`, path);
+        }
       })
       .catch(() => {})
       .finally(() => inflight.delete(req)));
@@ -49,7 +55,7 @@ export function loadPlacePaths(dests = []) {
 export function landingPathFor(typeSlug, dest) {
   const slug = String(typeSlug ?? '').trim().toLowerCase();
   if (!SLUG_RE.test(slug)) return null;
-  const path = known.get(keyOf(dest));
+  const path = (dest?.type === 'city' && combined.get(`${slug}|${codeOf(dest)}`)) || known.get(keyOf(dest));
   return path ? `/${slug}/${path}` : null;
 }
 
@@ -73,4 +79,4 @@ export function useLandingPaths(dests) {
 }
 
 /** Test seam: forget what is known. */
-export const __resetPlacePaths = () => { known.clear(); inflight.clear(); };
+export const __resetPlacePaths = () => { known.clear(); combined.clear(); inflight.clear(); };
