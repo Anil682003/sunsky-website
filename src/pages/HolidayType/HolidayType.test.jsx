@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import i18n from '../../i18n';
 import HolidayType from './HolidayType';
@@ -43,7 +43,7 @@ const renderPage = (slug = 'zonvakanties') => render(
     </Routes>
   </MemoryRouter>
 );
-const showAll = () => screen.queryByRole('link', { name: /toon alles/i });
+const showAll = () => screen.queryByRole('link', { name: /zoek in alle bestemmingen/i });
 const query = (link) => new URL(link.getAttribute('href'), 'https://example.test').searchParams;
 
 beforeAll(() => i18n.changeLanguage('nl'));
@@ -374,5 +374,39 @@ describe('HolidayType cards → the canonical landing page', () => {
     const hrefOf = (name) => screen.queryAllByRole('link').find((a) => a.querySelector('h3')?.textContent === name)?.getAttribute('href');
     expect(hrefOf('Turkije')).toBe('/zonvakanties/turkije');
     expect(hrefOf('Cyprus')).toMatch(/^\/results\?/);
+  });
+});
+
+/** Levent, 11 Dec 2026: six cards, the rest behind "Toon alle bestemmingen", still in the page. */
+describe('HolidayType: six cards, then Show all destinations', () => {
+  const nine = Array.from({ length: 9 }, (_, i) => ({ id: i + 1, code: `C${i}`, isoCode: `C${i}`, name: `Land ${i + 1}` }));
+  const visibleNames = () => screen.queryAllByRole('link').map((a) => a.querySelector('h3')?.textContent).filter(Boolean);
+
+  it('shows the first six in order; the rest stay in the page as links, hidden', () => {
+    typeData = { holidayType: { id: 1, name: 'Zonvakanties', slug: 'zonvakanties' }, countries: nine };
+    const { container } = renderPage();
+    expect(visibleNames()).toEqual(['Land 1', 'Land 2', 'Land 3', 'Land 4', 'Land 5', 'Land 6']);
+    const hidden = [...container.querySelectorAll('a[hidden]')];
+    expect(hidden.map((a) => a.querySelector('h3').textContent)).toEqual(['Land 7', 'Land 8', 'Land 9']);
+    expect(hidden.every((a) => a.getAttribute('href'))).toBe(true);
+  });
+
+  it('opens and closes the rest on the page; the search-all link stays at the top', () => {
+    typeData = { holidayType: { id: 1, name: 'Zonvakanties', slug: 'zonvakanties' }, countries: nine };
+    renderPage();
+    const more = screen.getByRole('button', { name: 'Toon alle bestemmingen' });
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(more);
+    expect(visibleNames()).toHaveLength(9);
+    expect(screen.getByRole('button', { name: 'Toon minder' }).getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Toon minder' }));
+    expect(visibleNames()).toHaveLength(6);
+    expect(showAll()).toBeTruthy();
+  });
+
+  it('no button with six cards or fewer', () => {
+    typeData = { holidayType: { id: 1, name: 'Zonvakanties', slug: 'zonvakanties' }, countries: nine.slice(0, 6) };
+    renderPage();
+    expect(screen.queryByRole('button', { name: /toon alle bestemmingen/i })).toBeNull();
   });
 });

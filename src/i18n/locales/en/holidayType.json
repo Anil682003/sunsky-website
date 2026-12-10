@@ -14,6 +14,8 @@
     "body": "We haven’t linked any countries to {{name}} yet. Check back soon.",
     "exploreOther": "Explore other holidays"
   },
-  "showAll": "Show all",
-  "showAllTitle": "Every destination on this page in one search"
+  "showAll": "Search all destinations",
+  "showAllTitle": "Every destination on this page in one search",
+  "moreCards": "Show all destinations",
+  "fewerCards": "Show less"
 }

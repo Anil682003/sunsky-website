@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import styles from './HolidayType.module.css';
@@ -30,6 +30,9 @@ const nameFromSlug = (slug) =>
  * one canonical commercial page). When a PUBLISHED SEO page is behind it (`seo.authored`), its
  * H1 and intro lead the banner and its main content follows the destination cards.
  */
+/** Cards shown before "Show all destinations" (Levent, 11 Dec 2026). */
+const CARDS_SHOWN = 6;
+
 export default function HolidayType({ slug: slugProp, seo = null } = {}) {
   const { t, i18n } = useTranslation('holidayType');
   const params = useParams();
@@ -70,6 +73,10 @@ export default function HolidayType({ slug: slugProp, seo = null } = {}) {
     .map((d) => String(d.code).trim().toUpperCase())
     .join(',');
   const [cityImages, setCityImages] = useState(() => new Map());
+  // Six cards first, the rest behind "Show all destinations" (Levent, 11 Dec 2026). The rest stay
+  // in the page, only hidden, so every place's landing-page link is there for search engines.
+  const [allCards, setAllCards] = useState(false);
+  const gridId = useId();
   useEffect(() => {
     if (!cityCodeKey) return undefined;
     let live = true;
@@ -210,7 +217,7 @@ export default function HolidayType({ slug: slugProp, seo = null } = {}) {
                 className={styles.showAll}
                 title={t('holidayType:showAllTitle', 'Every destination on this page in one search')}
               >
-                {t('holidayType:showAll', 'Show all')}
+                {t('holidayType:showAll', 'Search all destinations')}
               </ShowAllLink>
             )}
           </div>
@@ -220,7 +227,7 @@ export default function HolidayType({ slug: slugProp, seo = null } = {}) {
       <div className={styles.inner}>
         {busy && (
           <div className={styles.grid}>
-            {Array.from({ length: 8 }).map((_, i) => (
+            {Array.from({ length: CARDS_SHOWN }).map((_, i) => (
               <div key={i} className={`${styles.card} ${styles.skeleton}`} />
             ))}
           </div>
@@ -249,7 +256,7 @@ export default function HolidayType({ slug: slugProp, seo = null } = {}) {
         )}
 
         {!busy && !error && items.length > 0 && (
-          <div className={styles.grid}>
+          <div className={styles.grid} id={gridId}>
             {cards.map((c, i) => {
               const hasPhoto = Boolean(c.imageUrl);
               return (
@@ -258,6 +265,7 @@ export default function HolidayType({ slug: slugProp, seo = null } = {}) {
                   key={c.key}
                   to={c.href}
                   title={c.title}
+                  hidden={!allCards && i >= CARDS_SHOWN}
                   className={`${styles.card} ${hasPhoto ? styles.cardPhoto : styles.cardFlag}`}
                   style={{ animationDelay: `${Math.min(i, 12) * 55}ms`, '--theme': i % 6 }}
                 >
@@ -304,6 +312,22 @@ export default function HolidayType({ slug: slugProp, seo = null } = {}) {
                 </Link>
               );
             })}
+          </div>
+        )}
+
+        {!busy && !error && cards.length > CARDS_SHOWN && (
+          <div className={styles.moreRow}>
+            <button
+              type="button"
+              className={styles.moreBtn}
+              aria-expanded={allCards}
+              aria-controls={gridId}
+              onClick={() => setAllCards((v) => !v)}
+            >
+              {allCards
+                ? t('holidayType:fewerCards', 'Show less')
+                : t('holidayType:moreCards', 'Show all destinations')}
+            </button>
           </div>
         )}
 
