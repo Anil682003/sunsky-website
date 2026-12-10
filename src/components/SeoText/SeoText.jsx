@@ -1,28 +1,21 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import SeoContent from '../SeoContent/SeoContent';
 import styles from './SeoText.module.css';
 
 /**
- * The SEO text of a landing page on the results page (Levent, 10 Dec 2026): the intro, always
- * shown, and the main content folded to a few lines with Read more / Read less.
+ * The SEO text of a landing page on the results page (Levent, 10–11 Dec 2026), kept compact so
+ * the hotels show at once: the intro, always shown, with Read more right below it; the whole
+ * main content closed until Read more is clicked (no preview).
  *
- * Folded with CSS only: the whole text is in the page (and in the HTML the server sends), so
- * Google reads all of it without a click, and opening it needs no request. The button shows
- * only when the text is longer than the fold. Nothing at all when no text was written.
+ * Closed, the main content stays in the page, only hidden, and the server sends all of it in
+ * the HTML, so Google reads it without a click and opening it needs no request. Nothing at all
+ * when no text was written; no button when there is no main content.
  */
 export default function SeoText({ intro, content }) {
   const { t } = useTranslation('common');
   const id = useId();
-  const bodyRef = useRef(null);
   const [open, setOpen] = useState(false);
-  const [long, setLong] = useState(true);
-
-  useLayoutEffect(() => {
-    const el = bodyRef.current;
-    if (!el || open) return;
-    setLong(el.scrollHeight > el.clientHeight + 2);
-  }, [content, open]);
 
   const hasIntro = !!String(intro ?? '').trim();
   const hasContent = !!String(content ?? '').trim();
@@ -33,24 +26,18 @@ export default function SeoText({ intro, content }) {
       {hasIntro && <p className={styles.intro}>{intro}</p>}
       {hasContent && (
         <>
-          <div
-            id={id}
-            ref={bodyRef}
-            className={`${styles.body} ${!open && long ? styles.folded : ''}`}
+          <button
+            type="button"
+            className={styles.toggle}
+            aria-expanded={open}
+            aria-controls={id}
+            onClick={() => setOpen((v) => !v)}
           >
+            {open ? t('seoText.readLess', 'Read less') : t('seoText.readMore', 'Read more')}
+          </button>
+          <div id={id} className={styles.body} hidden={!open}>
             <SeoContent text={content} className={styles.article} />
           </div>
-          {long && (
-            <button
-              type="button"
-              className={styles.toggle}
-              aria-expanded={open}
-              aria-controls={id}
-              onClick={() => setOpen((v) => !v)}
-            >
-              {open ? t('seoText.readLess', 'Read less') : t('seoText.readMore', 'Read more')}
-            </button>
-          )}
         </>
       )}
     </section>

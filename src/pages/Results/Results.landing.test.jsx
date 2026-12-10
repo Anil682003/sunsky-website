@@ -3,7 +3,7 @@
 // under the search bar, and the trail is links. And an All Inclusive search opens the hotel page
 // with its All Inclusive meal plan chosen (board=AI).
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Results from './Results';
 
@@ -64,6 +64,9 @@ describe('Results as an SEO landing page', () => {
     render(<MemoryRouter initialEntries={['/zonvakanties/turkije']}><Results baseQuery={BASE} seo={seo} /></MemoryRouter>);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Zonvakanties naar Turkije');
     expect(screen.getByText('Ontdek Turkije.')).toBeTruthy();
+    // The main content: closed under Read more, all of it in the page.
+    expect(screen.queryByRole('heading', { level: 2, name: 'Waarom Turkije' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /lees meer|read more/i }));
     expect(screen.getByRole('heading', { level: 2, name: 'Waarom Turkije' })).toBeTruthy();
     expect(screen.getByText('Zon en zee.')).toBeTruthy();
     const trail = screen.getByRole('navigation', { name: /breadcrumb|kruimel/i });

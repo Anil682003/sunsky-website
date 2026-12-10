@@ -1,8 +1,9 @@
 /* The SEO text of a landing page, under the results page's search bar, on the blue hero band:
-   compact, in the band's own ink, so it reads as part of the header and not as an article. */
+   compact, in the band's own ink, so it reads as part of the header and not as an article.
+   As wide as the search bar above it, both edges aligned (Levent, 11 Dec 2026). */
 .seo {
   margin-top: 18px;
-  max-width: 980px;
+  width: 100%;
   color: var(--hero-ink-soft);
   font-size: var(--fs-body);
   line-height: 1.6;
@@ -12,16 +13,9 @@
   color: var(--hero-ink);
 }
 .body {
-  position: relative;
   margin-top: 10px;
 }
-/* Folded: the first few lines, fading out. The text stays in the page (SEO), only clipped. */
-.folded {
-  max-height: 7.2em;
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
-  mask-image: linear-gradient(to bottom, #000 55%, transparent);
-}
+.body[hidden] { display: none; }
 .article h2,
 .article h3 {
   font-family: 'Sora', sans-serif;
@@ -35,7 +29,8 @@
 .article h3:first-child { margin-top: 0; }
 .article p { margin: 0 0 8px; }
 .toggle {
-  margin-top: 6px;
+  display: block;
+  margin-top: 4px;
   padding: 0;
   border: 0;
   background: none;
