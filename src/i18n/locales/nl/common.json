@@ -381,5 +381,9 @@
     "ageTitle": "Leeftijdsbeperking",
     "adultsOnly": "Adults Only: deze accommodatie accepteert uitsluitend volwassen gasten.",
     "adultsOnlyChildren": "Deze accommodatie kan niet geboekt worden met kinderen of reizigers jonger dan 18 jaar. Kies een andere accommodatie of pas je reisgezelschap aan."
+  },
+  "seoText": {
+    "readMore": "Lees meer",
+    "readLess": "Lees minder"
   }
 }

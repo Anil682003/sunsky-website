@@ -38,6 +38,10 @@
   color: var(--hero-ink-soft); margin-bottom: 12px;
 }
 .bcSep { color: var(--hero-ink-faint); }
+/* An SEO landing page's trail: its crumbs are links (Home › Zonvakanties › Turkije). */
+.bcItem { display: inline-flex; align-items: center; gap: 9px; }
+.bcLink { color: inherit; text-decoration: none; }
+.bcLink:hover { color: var(--hero-ink); text-decoration: underline; text-underline-offset: 3px; }
 .bcActive { color: var(--hero-ink); }
 .heroTitle {
   font-family: 'Sora', sans-serif;

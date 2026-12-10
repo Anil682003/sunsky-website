@@ -1,0 +1,65 @@
+import { destUrl } from './cmsDestinations';
+
+/**
+ * The search of an SEO landing page (/zonvakanties/turkije), which shows the existing results
+ * page (Levent, 10 Dec 2026). Its address carries no query: the search is the one the holiday
+ * type's card links to (`base`), and anything the visitor's own address adds (dates, party, a
+ * filter) wins over it, key by key.
+ */
+
+/** PURE. `base` (a query string or URLSearchParams) with every key of `url` replacing its own. */
+export function withBaseQuery(base, url) {
+  const own = url instanceof URLSearchParams ? url : new URLSearchParams(url || '');
+  if (!base) return own;
+  const out = new URLSearchParams(base);
+  for (const key of new Set(own.keys())) {
+    out.delete(key);
+    own.getAll(key).forEach((v) => out.append(key, v));
+  }
+  return out;
+}
+
+/** PURE. The query string of a /results link ('/results?a=1' → 'a=1'); '' for anything else. */
+export const queryOfResultsLink = (href) => {
+  const m = /^\/results\?(.*)$/.exec(String(href || ''));
+  return m ? m[1] : '';
+};
+
+/**
+ * The SEO page types whose page IS the existing results page (Levent, 10 Dec 2026): a holiday
+ * type + country, destination or zone (/zonvakanties/turkije/antalya), Last Minute + place, and
+ * the cheap-holiday country page. One commercial page per place, no separate simplified one.
+ */
+export const RESULTS_PAGE_TYPES = new Set(['COUNTRY', 'DESTINATION', 'ZONE', 'LAST_MINUTE', 'CHEAP_HOLIDAY']);
+
+/** PURE. The holiday type a landing page searches by: its first segment, none for cheap holidays. */
+export const landingTypeSlug = (page) => (page?.pageType === 'CHEAP_HOLIDAY'
+  ? null
+  : String(page?.canonicalPath || '').split('/').filter(Boolean)[0]?.toLowerCase() || null);
+
+/**
+ * PURE. The search of a landing page, as a query string: the link the holiday type's card for
+ * this place opens (`searchLinkFor`, useHolidayTypeSearch), or a plain place search without a
+ * type. A zone narrows its destination. null when the page names no place.
+ */
+export function landingBaseQuery(page, searchLinkFor = null) {
+  const s = page?.search || {};
+  const crumbs = Array.isArray(page?.breadcrumbs) ? page.breadcrumbs : [];
+  const label = (i) => crumbs[crumbs.length - 1 - i]?.label || '';
+  const zoned = s.zoneCode && s.destinationCode;
+  // The place's names: the resolver's, else the trail's (…, country, destination[, zone]).
+  const countryName = s.countryName || label(s.destinationCode ? (zoned ? 2 : 1) : 0);
+  const dest = s.destinationCode
+    ? { type: 'city', code: s.destinationCode, name: s.destinationName || label(zoned ? 1 : 0), countryName }
+    : s.countryCode
+      ? { type: 'country', code: s.countryCode, name: countryName }
+      : null;
+  if (!dest) return null;
+  const q = new URLSearchParams(queryOfResultsLink(searchLinkFor ? searchLinkFor(dest) : destUrl(dest)));
+  if (zoned) {
+    // The results page scopes a zone as `<destination>:<zone>` beside its destination.
+    q.set('zones', `${s.destinationCode}:${s.zoneCode}`);
+    q.set('destinationLabel', s.zoneName || label(0) || q.get('destinationLabel') || '');
+  }
+  return q.toString();
+}

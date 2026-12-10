@@ -2,7 +2,8 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import styles from './PopularDest.module.css';
 import SectionHead from './SectionHead';
-import { groupLinkUrl, groupLinkLabel, linkEntry, isThemeType } from '../../../utils/cmsDestinations';
+import { groupLinkUrl, groupLinkLabel, linkEntry, isThemeType, groupLinkLanding } from '../../../utils/cmsDestinations';
+import { useLandingPaths } from '../../../utils/seoPlacePaths';
 import { popularLinkLabel, popularGroupTitle } from '../../../utils/popularLabels';
 import { ALL_INCLUSIVE } from '../../../utils/entryRules';
 import { useHolidayTypes } from '../../../api';
@@ -86,13 +87,16 @@ const combinedSearchUrl = (links, title, types) => {
  * The links carry no emoji. A palm tree, a camel or a guardsman on every row read as
  * childish, and the client asked for the playful touches to go; the place name says it.
  */
-const resolveCard = (group, index, t, types) => {
+const resolveCard = (group, index, t, types, landingFor = () => null) => {
   const auto = inferGroupStyle(group.title) || {};
   const links = (Array.isArray(group.links) ? group.links : []).map((l) => {
     const isObj = l && typeof l === 'object';
     const label = popularLinkLabel(t, isObj ? groupLinkLabel(l) : l);
     // The results page heads with the link's label, so it gets the translated one too.
-    return { label, href: groupLinkUrl(isObj && label ? { ...l, label } : l, types) };
+    // One holiday type + one place, nothing else: that place's SEO landing page (Levent, 10 Dec
+    // 2026); every other link keeps its /results search.
+    const landing = isObj ? groupLinkLanding(l, types, landingFor) : null;
+    return { label, href: landing || groupLinkUrl(isObj && label ? { ...l, label } : l, types) };
   });
 
   const title = popularGroupTitle(t, group.title || '');
@@ -130,7 +134,9 @@ export default function PopularDest({ cms }) {
         title: t(`popular.groups.${c.key}.title`, c.title),
         count: t(`popular.groups.${c.key}.count`, c.count),
       }));
-  const cards = groups.map((g, i) => resolveCard(g, i, t, types));
+  const landingFor = useLandingPaths(groups.flatMap((g) => (Array.isArray(g.links) ? g.links : []))
+    .filter((l) => l && typeof l === 'object' && l.dest).map((l) => l.dest));
+  const cards = groups.map((g, i) => resolveCard(g, i, t, types, landingFor));
 
   return (
     <section className={styles.section}>

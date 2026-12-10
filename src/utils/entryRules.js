@@ -30,6 +30,16 @@ export const ALL_INCLUSIVE = 'all_inclusive';
 export const ALL_INCLUSIVE_FAMILY = ['AI', 'UAI', 'AS', 'TI'];
 
 /**
+ * PURE. Whether a board selection is All Inclusive only: every board is of the family or an
+ * All Inclusive variant (AI+, LIGHT AI, ALL INCLUSIVE…). Empty = no. The hotel page opens such a
+ * search with its "All inclusive" meal plan chosen (Levent, 10 Dec 2026).
+ */
+export function allInclusiveOnly(boards) {
+  const list = (Array.isArray(boards) ? boards : []).map((b) => String(b ?? '').trim().toUpperCase()).filter(Boolean);
+  return list.length > 0 && list.every((b) => ALL_INCLUSIVE_FAMILY.includes(b) || /\bAI\b|ALL\s*INCLUSIVE/.test(b));
+}
+
+/**
  * PURE. The entry a holiday type's slug or name represents, or null for every other type.
  *
  * Deliberately a closed list. A type the dashboard names "Last Minute Deals" is not this entry:

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import {
   APP_ROUTES, isKnownRoute, robotsTxt, sitemapXml, STATIC_SITEMAP_PATHS,
   organizationJsonLd, organizationScript, siteVerificationTag, holidayLandingRedirect,
+  seoBodyHtml, withRootContent,
 } from './seo.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -360,5 +361,27 @@ describe('holidayLandingRedirect (one landing page per holiday type, 9 Dec 2026)
     expect(holidayLandingRedirect('/holidays/a/b', '')).toBeNull();
     expect(holidayLandingRedirect('/holidays/evil.com', '')).toBeNull();
     expect(holidayLandingRedirect('/holidays/' + String.fromCharCode(92) + 'evil.com', '')).toBeNull();
+  });
+});
+
+/* ══════════════════ the SEO text in the initial HTML (Levent, 10 Dec 2026) ══════════════════ */
+
+describe('seoBodyHtml', () => {
+  const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  it('writes the published H1, intro and main content ("## " as H2), escaped', () => {
+    const html = seoBodyHtml({ authored: true, h1: 'Zon & zee', intro: 'Ontdek <Turkije>.', content: '## Waarom\n\nOmdat het kan.' }, esc);
+    expect(html).toContain('<h1>Zon &amp; zee</h1>');
+    expect(html).toContain('<p>Ontdek &lt;Turkije&gt;.</p>');
+    expect(html).toContain('<article><h2>Waarom</h2><p>Omdat het kan.</p></article>');
+  });
+  it('writes nothing for a page without published text', () => {
+    expect(seoBodyHtml({ authored: false, h1: 'Auto' }, esc)).toBe('');
+    expect(seoBodyHtml(null, esc)).toBe('');
+  });
+  it('goes into the empty #root, and nowhere else', () => {
+    const shell = '<body><div id="root"></div><script></script></body>';
+    expect(withRootContent(shell, '<h1>x</h1>')).toBe('<body><div id="root"><h1>x</h1></div><script></script></body>');
+    expect(withRootContent(shell, '')).toBe(shell);
+    expect(withRootContent(shell, '$& $1')).toContain('<div id="root">$& $1</div>');
   });
 });

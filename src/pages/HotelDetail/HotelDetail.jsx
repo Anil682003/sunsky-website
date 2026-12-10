@@ -2062,7 +2062,8 @@ export default function HotelDetail() {
   // favourites, OG shares) keep the historic behaviour: flights shown.
   const transport = ovr.transport ?? ((state?.transport || qp('transport')) === 'hotel_only' ? 'hotel_only' : 'package');
   // Board preference: '' = no preference, else a boardRank key the room list filters on.
-  const boardPref = ovr.board ?? '';
+  // An All Inclusive search hands over `board=AI` (Results): the page opens on that meal plan.
+  const boardPref = ovr.board ?? (qp('board').toUpperCase() === 'AI' ? 'AI' : '');
   // ── the package this page is about (utils/packageHandoff) ──
   // The results card hands over the package it priced: its flights, flight dates and arrival
   // airport. A date picked in the package matrix replaces it with that date's package. The live

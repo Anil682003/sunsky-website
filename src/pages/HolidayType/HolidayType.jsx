@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import styles from './HolidayType.module.css';
-import { useHolidayTypeCountries, useHolidayTypeScope, useHomepageConfig, useCountries, fetchCityImages } from '../../api';
-import { destsForHolidayType, destUrl, destLabel, sectionSearchUrl, holidayScopeSearchUrl, dateRangeForHolidayType } from '../../utils/cmsDestinations';
-import { entryOf } from '../../utils/entryRules';
+import { useCountries, fetchCityImages } from '../../api';
+import { destsForHolidayType, destUrl, destLabel, sectionSearchUrl, holidayScopeSearchUrl } from '../../utils/cmsDestinations';
+import useHolidayTypeSearch from './useHolidayTypeSearch';
+import { useLandingPaths } from '../../utils/seoPlacePaths';
 import { countryName, geoCountryName } from '../../utils/countryName';
 import ShowAllLink from '../../components/ShowAllLink/ShowAllLink';
-import { withThemeRule } from '../../utils/themeRule';
-import { withThemeTicked } from '../../utils/holidayThemes';
 import SeoContent from '../../components/SeoContent/SeoContent';
 
 const titleFor = (t, name) => t('holidayType:titleFor', { name: String(name || t('holidayType:fallbackName', 'holidays')).toLowerCase(), defaultValue: 'Our best {{name}}' });
@@ -36,51 +35,19 @@ export default function HolidayType({ slug: slugProp, seo = null } = {}) {
   const params = useParams();
   const slug = slugProp ?? params.slug;
   const authored = seo?.authored ? seo : null;
-  const navigate = useNavigate();
 
-  const { execute, data, loading, error } = useHolidayTypeCountries();
-  // Where this type applies, for "Show all". Its failure is not the page's failure: the grid
-  // below is drawn from the countries call, so a scope that does not answer costs the button
-  // its precision, nothing more.
-  const { execute: loadScope, data: scope } = useHolidayTypeScope();
-
-  useEffect(() => {
-    if (slug) execute(slug);
-  }, [slug, execute]);
-
-  useEffect(() => {
-    if (slug) loadScope(slug);
-  }, [slug, loadScope]);
-
-  const holidayType = data?.holidayType ?? null;
-  const holidayTypeId = holidayType?.id ?? null;
-  // The type's feature rule (dashboard → GeoData → Holiday Types): every search link on this page
-  // narrows its places by it, the same rule a homepage card linked to this type applies.
-  const rule = holidayType?.search ?? scope?.holidayType?.search ?? null;
-  /* Memoised because it is a dependency of the grid below: `?? []` hands back a new empty
-     array on every render while the request is in flight, which would rebuild the grid each
-     time for no reason. */
-  const countries = useMemo(() => data?.countries ?? [], [data]);
+  // The type, its places and how a card links (shared with the SEO landing page, useHolidayTypeSearch).
+  const {
+    execute, loading, error, scope, cms, holidayType, countries,
+    cardRange, door, ruleOnly, typeFilterId, typeLink,
+  } = useHolidayTypeSearch(slug);
 
   const typeName = holidayType?.name || nameFromSlug(slug);
   const heading  = authored?.h1 || holidayType?.title || titleFor(t, typeName);
 
   // What the dashboard picked for this holiday type. When set, it REPLACES the
   // linked-country grid — that list is the editorial one, so it wins.
-  const { data: cms } = useHomepageConfig();
   const cmsDests = destsForHolidayType(cms, { id: holidayType?.id, slug });
-  /**
-   * UI-21 (Ch1 §12B.3): the departure window this card carries, if the dashboard switched one
-   * on. It rides every link out of this page so the search opens inside it.
-   *
-   * Memoised because it answers with a fresh object, and the links below are themselves
-   * memoised against it: an unstable identity here would rebuild every link on every render
-   * and quietly undo that memo.
-   */
-  const cardRange = useMemo(
-    () => dateRangeForHolidayType(cms, { id: holidayType?.id, slug }),
-    [cms, holidayType?.id, slug]
-  );
 
   // Every country, purely to borrow flags/artwork for the CMS entries (a picked
   // country need not be linked to this holiday type, so `countries` may not hold it).
@@ -114,25 +81,6 @@ export default function HolidayType({ slug: slugProp, seo = null } = {}) {
     });
     return () => { live = false; };
   }, [cityCodeKey]);
-
-  /* Last Minute and All Inclusive are doors, not places (§12B.2, UI-20): one is a departure
-     window and the other a board, so the dashboard links them to no country at all and the grid
-     above comes back empty. The page still owes the traveller somewhere to go (§12B.1), so a
-     door lists every active country instead of dead-ending on "no destinations yet". What keeps
-     the category is `entry`, which the server applies where the traveller has not chosen; the
-     type's own id would be a `themes=` filter, and for these two that matches no hotel. */
-  const door = entryOf(slug);
-  /* A theme with a feature rule and no places of its own (Family, Aquapark, Adults Only…): the
-     rule IS the theme, so like a door it lists every country and searches everywhere by the rule.
-     Its `themes=` id is left off: with no places linked it matches no hotel. */
-  const scopeEmpty = !!scope && !(scope.destinations?.length || scope.zones?.length || scope.hotelCodes?.length);
-  const ruleOnly = !door && !!rule?.criteria?.length && !!data && !countries.length && scopeEmpty;
-  // A THEME (category Theme: Honeymoon, All Inclusive, …) arrives on the results page TICKED under
-  // Holiday Themes (`hthemes`), removable — not as its rule applied out of sight, nor as a holiday
-  // type (Levent, 18 Nov 2026). A holiday type (Zonvakanties) keeps `themes=` + its rule, as before.
-  const isTheme = holidayType?.category === 'Theme' && holidayTypeId != null;
-  const typeFilterId = ruleOnly || isTheme ? null : holidayTypeId;
-  const typeLink = (href) => (isTheme ? withThemeTicked(href, holidayTypeId) : withThemeRule(href, rule));
 
   // One shape for both sources so the grid below renders them identically.
   const items = useMemo(() => {
@@ -190,7 +138,16 @@ export default function HolidayType({ slug: slugProp, seo = null } = {}) {
     });
     // `cardRange` belongs here: the homepage config is a second request, so without it the
     // links would be built before the card's window is known and never rebuilt once it lands.
-  }, [cmsDests, countries, door, allCountries, countryLookup, cityImages, t, i18n.language, typeFilterId, ruleOnly, slug, cardRange, rule, isTheme, holidayTypeId]);
+  }, [cmsDests, countries, door, allCountries, countryLookup, cityImages, t, i18n.language, typeFilterId, ruleOnly, slug, cardRange, typeLink]);
+
+  /* A card that is this type + one place opens that place's SEO landing page
+     (/zonvakanties/turkije: the same results page, Levent 10 Dec 2026). Until its path is known,
+     or for a place without one, the card keeps its /results link. */
+  const landingFor = useLandingPaths(items.map((it) => it.dest));
+  const cards = useMemo(
+    () => items.map((it) => ({ ...it, href: landingFor(slug, it.dest) || it.href })),
+    [items, landingFor, slug]
+  );
 
   /* A door's grid is the active countries, which is a second request. Until it lands the page is
      still loading: without this the empty state shows first and then swaps to a full grid. */
@@ -293,16 +250,16 @@ export default function HolidayType({ slug: slugProp, seo = null } = {}) {
 
         {!busy && !error && items.length > 0 && (
           <div className={styles.grid}>
-            {items.map((c, i) => {
+            {cards.map((c, i) => {
               const hasPhoto = Boolean(c.imageUrl);
               return (
-                <button
+                // A real link, so the landing pages are crawlable internal links (SEO §13).
+                <Link
                   key={c.key}
-                  type="button"
+                  to={c.href}
                   title={c.title}
                   className={`${styles.card} ${hasPhoto ? styles.cardPhoto : styles.cardFlag}`}
                   style={{ animationDelay: `${Math.min(i, 12) * 55}ms`, '--theme': i % 6 }}
-                  onClick={() => navigate(c.href)}
                 >
                   {hasPhoto ? (
                     <img className={styles.cardImg} src={c.imageUrl} alt={c.name} loading="lazy" />
@@ -344,7 +301,7 @@ export default function HolidayType({ slug: slugProp, seo = null } = {}) {
                   <span className={styles.cardGo} aria-hidden="true">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M7 17L17 7M17 7H7M17 7v10"/></svg>
                   </span>
-                </button>
+                </Link>
               );
             })}
           </div>

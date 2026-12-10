@@ -249,6 +249,22 @@ export const holidayScopeSearchUrl = ({ destinations = [], zones = [], label = '
   return `/results?${qs.toString()}`;
 };
 
+/**
+ * PURE. A group link's SEO landing page (/zonvakanties/turkije), or null. Only a link that is
+ * exactly one holiday type and one country or city, with no board, has one: the landing page
+ * searches that type and place as the holiday type's own card does (Levent, 10 Dec 2026). A
+ * board ("Last minute all Inclusive") or no type keeps the link's /results search.
+ * `landingFor(typeSlug, dest)` answers the path when it is known (utils/seoPlacePaths).
+ */
+export function groupLinkLanding(link, types, landingFor) {
+  if (!link || typeof link !== 'object' || typeof landingFor !== 'function') return null;
+  const d = link.dest;
+  if (!d?.code || (d.type !== 'country' && d.type !== 'city')) return null;
+  if (String(link.boardCode ?? '').trim()) return null;
+  const slug = slugForTypeId(link.holidayTypeId, types);
+  return slug ? landingFor(slug, d) || null : null;
+}
+
 /** Display text for a group link, whether it is a legacy string or an object. */
 export const groupLinkLabel = (link) =>
   typeof link === 'string' ? link : link?.label || link?.dest?.name || '';

@@ -298,6 +298,7 @@ export async function canonicalForHotel(apiBase, hotelCode, timeoutMs = 2000) {
  */
 // One rule for the server and the browser (src/utils/siteDomain.js).
 import { SITE_DOMAINS, siteForHost } from '../src/utils/siteDomain.js';
+import { contentBlocks } from '../src/utils/seoContent.js';
 export { SITE_DOMAINS, siteForHost };
 
 /**
@@ -331,6 +332,31 @@ export function seoHeadTags(page, origin, esc) {
   }
   return out.join('\n');
 }
+
+/**
+ * The SEO page's own text in the HTML the server sends (Levent, 10 Dec 2026: "the complete SEO
+ * content must be present in the initial page HTML"): its H1, intro and main content, put inside
+ * #root. React replaces it with the same text when the page starts, so a crawler that runs no
+ * script and a visitor read the same words. Only text an author PUBLISHED (`authored`): an
+ * automatic page has none of its own. Plain text, escaped; "## " lines become H2 as on the page.
+ */
+export function seoBodyHtml(page, esc) {
+  if (!page?.authored) return '';
+  const parts = [];
+  if (page.h1) parts.push(`<h1>${esc(page.h1)}</h1>`);
+  if (page.intro) parts.push(`<p>${esc(page.intro)}</p>`);
+  const blocks = contentBlocks(page.content);
+  if (blocks.length) {
+    parts.push(`<article>${blocks.map((b) => `<${b.type}>${esc(b.text)}</${b.type}>`).join('')}</article>`);
+  }
+  if (!parts.length) return '';
+  return `<div class="seo-prerender" style="max-width:980px;margin:120px auto 40px;padding:0 20px;font-family:'DM Sans',sans-serif;color:#1d2a3a;line-height:1.6">${parts.join('')}</div>`;
+}
+
+/** PURE. `html` with `inner` written into its empty #root (unchanged when there is none). */
+export const withRootContent = (html, inner) => (inner
+  ? String(html).replace(/<div id="root"><\/div>/, () => `<div id="root">${inner}</div>`)
+  : html);
 
 /* ────────────────────────── Organization (§15) ────────────────────────── */
 

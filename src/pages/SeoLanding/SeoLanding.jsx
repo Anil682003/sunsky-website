@@ -9,6 +9,8 @@ import HotelDetail from '../HotelDetail/HotelDetail';
 import SeoOffers from './SeoOffers';
 import HolidayType from '../HolidayType/HolidayType';
 import SeoContent from '../../components/SeoContent/SeoContent';
+import SeoResultsPage from './SeoResultsPage';
+import { RESULTS_PAGE_TYPES } from '../../utils/landingQuery';
 import { SITE_DOMAINS, siteForHost } from '../../utils/siteDomain';
 
 /**
@@ -231,6 +233,24 @@ export default function SeoLanding() {
     return (
       <>
         <HolidayType slug={pathname.split('/').filter(Boolean)[0]?.toLowerCase()} seo={page} />
+        {page.breadcrumbs?.length > 1 && (
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbJsonLd(page)) }}
+          />
+        )}
+      </>
+    );
+  }
+
+  /* A place's commercial page (/zonvakanties/turkije, /last-minute/turkije/antalya…) IS the
+     existing results page: the search the holiday type's card opens, with this SEO page's H1,
+     intro and main content in it (Levent, 10 Dec 2026). The head tags above still come from
+     this resolve, and so does the trail. */
+  if (RESULTS_PAGE_TYPES.has(page.pageType)) {
+    return (
+      <>
+        <SeoResultsPage key={pathname} page={page} />
         {page.breadcrumbs?.length > 1 && (
           <script
             type="application/ld+json"

@@ -1,0 +1,56 @@
+/* The SEO text of a landing page, under the results page's search bar, on the blue hero band:
+   compact, in the band's own ink, so it reads as part of the header and not as an article. */
+.seo {
+  margin-top: 18px;
+  max-width: 980px;
+  color: var(--hero-ink-soft);
+  font-size: var(--fs-body);
+  line-height: 1.6;
+}
+.intro {
+  margin: 0;
+  color: var(--hero-ink);
+}
+.body {
+  position: relative;
+  margin-top: 10px;
+}
+/* Folded: the first few lines, fading out. The text stays in the page (SEO), only clipped. */
+.folded {
+  max-height: 7.2em;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+}
+.article h2,
+.article h3 {
+  font-family: 'Sora', sans-serif;
+  color: var(--hero-ink);
+  line-height: 1.3;
+  margin: 14px 0 4px;
+}
+.article h2 { font-size: 1.15em; }
+.article h3 { font-size: 1.02em; }
+.article h2:first-child,
+.article h3:first-child { margin-top: 0; }
+.article p { margin: 0 0 8px; }
+.toggle {
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--hero-ink);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.toggle:focus-visible {
+  outline: 2px solid var(--hero-ink);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+@media (max-width: 640px) {
+  .seo { font-size: var(--fs-small); margin-top: 14px; }
+}

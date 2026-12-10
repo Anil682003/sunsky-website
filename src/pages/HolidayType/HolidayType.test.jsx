@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import i18n from '../../i18n';
 import HolidayType from './HolidayType';
@@ -23,6 +23,11 @@ let cms;
 let allCountries;
 let cityRows;
 let scopeData;
+// The canonical landing pages of the cards' places (utils/seoPlacePaths): none known by default.
+let landingPaths = {};
+vi.mock('../../utils/seoPlacePaths', () => ({
+  useLandingPaths: () => (slug, d) => (landingPaths[d.code] ? `/${slug}/${landingPaths[d.code]}` : null),
+}));
 vi.mock('../../api', () => ({
   useHolidayTypeCountries: () => ({ execute: vi.fn(), data: typeData, loading: false, error: null }),
   useHolidayTypeScope: () => ({ execute: vi.fn(), data: scopeData, loading: false, error: null }),
@@ -56,6 +61,7 @@ beforeEach(() => {
   // No scope by default, so the existing cases keep asserting the countries fallback.
   scopeData = null;
   navigated.length = 0;
+  landingPaths = {};
 });
 
 describe('HolidayType city cards', () => {
@@ -189,10 +195,12 @@ describe('HolidayType "Show all" uses the type scope', () => {
  * hotel at all. They travel as the door they are.
  */
 describe('HolidayType cards: a place, with the category still applied', () => {
-  const cards = () => screen.queryAllByRole('button').filter((b) => b.querySelector('h3'));
+  // A card is a real link (crawlable, SEO §13): where it goes is its href.
+  const cards = () => screen.queryAllByRole('link').filter((b) => b.querySelector('h3'));
   const cardNamed = (name) => cards().find((b) => b.querySelector('h3').textContent === name);
-
-  const went = () => new URL(navigated.at(-1), 'https://example.test').searchParams;
+  let opened = null;
+  const openCard = (name) => { opened = cardNamed(name).getAttribute('href'); };
+  const went = () => new URL(opened, 'https://example.test').searchParams;
 
   it('keeps the category on a country card, so Spain is not searched entire', () => {
     typeData = {
@@ -200,7 +208,7 @@ describe('HolidayType cards: a place, with the category still applied', () => {
       countries: [{ id: 1, code: 'ES', isoCode: 'ES', name: 'Spanje' }],
     };
     renderPage('stedentrips');
-    fireEvent.click(cardNamed('Spanje'));
+    openCard('Spanje');
     // themes= resolves through the countries and destinations the type is linked to, so this is
     // Spain's city-trip destinations rather than all 8,000 Spanish hotels.
     expect(went().get('countries')).toBe('ES');
@@ -238,7 +246,7 @@ describe('HolidayType cards: a place, with the category still applied', () => {
     allCountries = [{ id: 1, code: 'ES', isoCode: 'ES', name: 'Spanje' }, { id: 2, code: 'TR', isoCode: 'TR', name: 'Turkije' }];
     renderPage('familievakanties');
     expect(cards().map((b) => b.querySelector('h3').textContent)).toEqual(['Spanje', 'Turkije']);
-    fireEvent.click(cardNamed('Turkije'));
+    openCard('Turkije');
     expect(went().get('countries')).toBe('TR');
     expect(went().get('any')).toBe('kids:340;kids:385');
     expect(went().get('excludeAdultsOnly')).toBe('1');
@@ -252,7 +260,7 @@ describe('HolidayType cards: a place, with the category still applied', () => {
   it('a type with places and a rule keeps its places and adds the rule', () => {
     typeData.holidayType.search = { criteria: [{ filterKey: 'segments', value: 81 }], match: 'all' };
     renderPage();
-    fireEvent.click(cardNamed('Turkije'));
+    openCard('Turkije');
     expect(went().get('countries')).toBe('TR');
     expect(went().get('themes')).toBe('1');
     expect(went().get('segments')).toBe('81');
@@ -262,7 +270,7 @@ describe('HolidayType cards: a place, with the category still applied', () => {
     typeData = { holidayType: { id: 13, name: 'All Inclusive', slug: 'all-inclusive' }, countries: [] };
     allCountries = [{ id: 1, code: 'ES', isoCode: 'ES', name: 'Spanje' }];
     renderPage('all-inclusive');
-    fireEvent.click(cardNamed('Spanje'));
+    openCard('Spanje');
     expect(went().get('countries')).toBe('ES');
     expect(went().get('entry')).toBe('all_inclusive');
     // themes=13 matches no hotel at all, so sending it here would empty the search.
@@ -341,7 +349,7 @@ describe('as the holiday type landing page', () => {
     expect(screen.getByText('Geniet van zon, zee en ontspanning.')).toBeInTheDocument();
     const h2 = screen.getByRole('heading', { level: 2, name: 'Populaire bestemmingen' });
     expect(screen.getByText('Turkije biedt prachtige stranden.').tagName).toBe('P');
-    const card = screen.getByRole('button', { name: /Turkije/ });
+    const card = screen.getByRole('link', { name: /Turkije/ });
     // The content comes after the destination cards in the page.
     expect(card.compareDocumentPosition(h2) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -355,5 +363,16 @@ describe('as the holiday type landing page', () => {
   it('works without the SEO page at all (the old route param)', () => {
     renderPage();
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+  });
+});
+
+/** Levent, 10 Dec 2026: a card whose place has an SEO landing page links to that page. */
+describe('HolidayType cards → the canonical landing page', () => {
+  it('links a card to /<type>/<place> when the place has one, else to its search', () => {
+    landingPaths = { TR: 'turkije' };
+    renderPage();
+    const hrefOf = (name) => screen.queryAllByRole('link').find((a) => a.querySelector('h3')?.textContent === name)?.getAttribute('href');
+    expect(hrefOf('Turkije')).toBe('/zonvakanties/turkije');
+    expect(hrefOf('Cyprus')).toMatch(/^\/results\?/);
   });
 });

@@ -68,8 +68,10 @@ import { defaultSearchContext } from '../../utils/searchDefaults';
 import { packageParams } from '../../utils/packageHandoff';
 import { EMPTY_SEARCH_FALLBACK_MS } from './emptySearchFallback';
 import { countState, CALCULATING } from './resultCount';
-import { entryOf, appliedSummary, LAST_MINUTE, ALL_INCLUSIVE } from '../../utils/entryRules';
+import { entryOf, appliedSummary, allInclusiveOnly, LAST_MINUTE, ALL_INCLUSIVE } from '../../utils/entryRules';
 import { resultsHeading, customHeading } from '../../utils/resultsHeading';
+import { withBaseQuery } from '../../utils/landingQuery';
+import SeoText from '../../components/SeoText/SeoText';
 import { resultSeed } from '../../utils/resultSeed';
 import { priceScale, priceFloorOf } from './priceScale';
 
@@ -644,7 +646,13 @@ function AirportList({ rows, selected, onPick, multiple, name, language, unavail
   );
 }
 
-export default function Results() {
+/**
+ * `baseQuery` / `seo`: the page is an SEO landing page (/zonvakanties/turkije, SeoLanding). Its
+ * search is `baseQuery`, the one the holiday type's card links to, under whatever the address
+ * itself adds; `seo` is the resolved SEO page, whose H1, intro and main content it shows when an
+ * author published them (Levent, 10 Dec 2026).
+ */
+export default function Results({ baseQuery = null, seo = null } = {}) {
   const { t, i18n: i18nInstance } = useTranslation('results');
   // Admin overrides for the results heading (Homepage Settings → Results page headings).
   // Same shared call as useHomepageConfig (api/index), made through useApi directly.
@@ -678,7 +686,8 @@ export default function Results() {
   );
   // The option lists are module constants, so their labels resolve here.
   const transportOptions = TRANSPORT_OPTIONS.map((o) => ({ ...o, label: t(`transport.${o.value}`, o.label) }));
-  const [params] = useSearchParams();
+  const [urlParams] = useSearchParams();
+  const params = useMemo(() => withBaseQuery(baseQuery, urlParams), [baseQuery, urlParams]);
   // A theme's informational amenities (`?show=70:574,…`, doc §3 / §9): named on the cards of
   // hotels that have them. Deliberately NOT a filter: kept out of `filters`, so no search, count
   // or cache request ever reads it.
@@ -2734,6 +2743,9 @@ export default function Results() {
     qs.set('transport', filters.transport === 'package' ? 'package' : 'hotel_only');
     // The routing choice follows the traveller to the hotel page (its "Non-stop" box).
     if (filters.transport === 'package' && filters.nonstop) qs.set('routing', 'nonstop');
+    // An All Inclusive search (the board filter, or the All Inclusive door the server applied)
+    // opens the hotel page with its "All inclusive" meal plan chosen; the traveller can change it.
+    if (allInclusiveOnly(filters.boards) || appliedSummary(entryApplied)?.entry === ALL_INCLUSIVE) qs.set('board', 'AI');
     // The hotel page prices from ONE airport: the one that priced this card, else the single
     // airport chosen. With No preference and no fare yet none is sent, and the hotel page
     // falls back to its own default.
@@ -3103,7 +3115,9 @@ export default function Results() {
     if (childDobs && dobsMatchAges(childDobs, fetchParams.childAges, fetchParams.checkIn)) {
       qp.set('childDobs', childDobs);
     }
-    navigate({ search: qp.toString() });
+    // On an SEO landing page (/zonvakanties/turkije) another place is another search: the normal
+    // results page, so the address never names one place while showing another.
+    navigate(baseQuery ? `/results?${qp.toString()}` : { search: qp.toString() });
   };
 
   /**
@@ -3852,6 +3866,10 @@ export default function Results() {
     lang: headingLang,
     custom: customHeading(cmsConfig?.sectionHeaders?.resultsHeadings, { type: headingType, placeKeys: headingPlace.keys, lang: headingLang }),
   });
+  // An SEO landing page: its trail always, its H1 / intro / main content when an author
+  // published them (the resolver's `authored`: a draft never shows).
+  const seoCrumbs = seo?.breadcrumbs?.length > 1 ? seo.breadcrumbs : null;
+  const seoAuthored = seo?.authored ? seo : null;
 
   // The search bar's fields. Dates in the house format (dd/mm/yyyy), never the browser's.
   const dmy = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '');
@@ -3923,15 +3941,30 @@ export default function Results() {
       {/* Hero header */}
       <header className={styles.hero}>
         <div className={styles.heroInner}>
-          <div className={styles.breadcrumb}>
-            <span>{t('hero.home', 'Home')}</span>
-            <span className={styles.bcSep}>·</span>
-            <span>{t('hero.holidays', 'Holidays')}</span>
-            <span className={styles.bcSep}>·</span>
-            <span className={styles.bcActive}>{scopeLabel || t('hero.results', 'Results')}</span>
-          </div>
+          {seoCrumbs ? (
+            // An SEO landing page: its own trail, as links (SEO §13: Home › Zonvakanties › Turkije).
+            <nav className={styles.breadcrumb} aria-label={t('hero.breadcrumb', 'Breadcrumb')}>
+              {seoCrumbs.map((c, i) => (
+                <span key={`${c.label}-${i}`} className={styles.bcItem}>
+                  {i > 0 && <span className={styles.bcSep}>·</span>}
+                  {c.path && i < seoCrumbs.length - 1
+                    ? <Link to={c.path} className={styles.bcLink}>{c.label}</Link>
+                    : <span className={styles.bcActive} aria-current={i === seoCrumbs.length - 1 ? 'page' : undefined}>{c.label}</span>}
+                </span>
+              ))}
+            </nav>
+          ) : (
+            <div className={styles.breadcrumb}>
+              <span>{t('hero.home', 'Home')}</span>
+              <span className={styles.bcSep}>·</span>
+              <span>{t('hero.holidays', 'Holidays')}</span>
+              <span className={styles.bcSep}>·</span>
+              <span className={styles.bcActive}>{scopeLabel || t('hero.results', 'Results')}</span>
+            </div>
+          )}
           <h1 className={styles.heroTitle}>
-            {heading.before}<em>{heading.em}</em>{heading.after}
+            {/* The SEO page's H1 when an author published one (CMS → SEO Pages). */}
+            {seoAuthored?.h1 ? seoAuthored.h1 : <>{heading.before}<em>{heading.em}</em>{heading.after}</>}
           </h1>
           {barOpen && (
             // Click-away. A transparent sheet behind the open panel rather than a document
@@ -4008,6 +4041,10 @@ export default function Results() {
               {t('bar.search', 'Search holidays')}
             </button>
           </div>
+          {/* SEO landing page: the intro, then the main content folded with Read more. Below the
+              search bar, above the results, so it never sits under hundreds of hotels and a Load
+              more (Levent, 10 Dec 2026). Nothing when no text was written. */}
+          {seoAuthored && <SeoText intro={seoAuthored.intro} content={seoAuthored.content} />}
         </div>
       </header>
 

@@ -33,6 +33,7 @@ import { localizedDescription } from '../src/utils/hotelContentLanguage.js';
 import {
   robotsTxt, sitemapXml, isKnownRoute, STATIC_SITEMAP_PATHS, holidayLandingRedirect,
   resolveSeoPage, seoHeadTags, seoSitemapPaths, canonicalForHotel, organizationScript, siteVerificationTag,
+  seoBodyHtml, withRootContent,
   siteForHost, hreflangTags,
 } from './seo.js';
 import { countryOfIp, clientIp } from './geo.js';
@@ -503,7 +504,7 @@ const server = http.createServer(async (req, res) => {
            leaving the site-wide one: the tab shows nothing and Google picks a line of its
            own from the page. The resolver already falls back to the page's heading, so this
            is the last resort behind that. */
-        const stamped = html
+        const stamped = withRootContent(html, seoBodyHtml(page, esc))
           .replace(
             /<title>[\s\S]*?<\/title>/i,
             page.title ? `<title>${esc(page.title)}</title>` : '$&',
