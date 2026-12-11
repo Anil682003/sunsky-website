@@ -9,6 +9,7 @@ import styles from './Hotels.module.css';
 import SectionHead from './SectionHead';
 import { useTranslation } from 'react-i18next';
 import { moneyCompact } from '../../../utils/money';
+import { fullCountryInLocation } from '../../../utils/hotelLocation';
 
 // The CMS-picked cards carry the hotel's real identity (hotelCode + destinationCode), so each
 // one links to that hotel's own live-priced detail page.
@@ -107,7 +108,7 @@ function usePackageFromPrices(cards) {
 }
 
 export default function Hotels({ cms }) {
-  const { t } = useTranslation('home');
+  const { t, i18n } = useTranslation('home');
   const sh = cms?.sectionHeaders?.hotels;
   const tag      = sh?.tag      || t('hotels.tag', 'Top Rated');
   const title    = sh?.title    || t('hotels.title', 'Popular with our holidaymakers');
@@ -125,7 +126,8 @@ export default function Hotels({ cms }) {
         const rev = formatReview(h.review);
         const card = {
           name:  h.name,
-          loc:   h.location || h.loc,
+          // A country saved as a bare code ("ANTALYA, TR") shows its full name (Levent, 11 Dec 2026).
+          loc:   fullCountryInLocation(h.location || h.loc, i18n.language),
           score:      rev ? rev.score : h.score,
           scoreLabel: rev ? rev.label : t('hotels.guestScore', 'Guest score'),
           stars: h.stars || 5,
