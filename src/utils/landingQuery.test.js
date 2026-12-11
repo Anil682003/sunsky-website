@@ -88,11 +88,17 @@ describe('allInclusiveOnly', () => {
 });
 
 describe('groupLinkLanding', () => {
-  const types = [{ id: 1, slug: 'zonvakanties' }, { id: 12, slug: 'last-minute' }];
+  const types = [{ id: 1, slug: 'zonvakanties' }, { id: 12, slug: 'last-minute' }, { id: 13, slug: 'all-inclusive' }];
   const landingFor = (slug, d) => (d.code === 'TR' ? `/${slug}/turkije` : null);
   it('one holiday type + one place, no board: its landing page', () => {
     expect(groupLinkLanding({ dest: { type: 'country', code: 'TR' }, holidayTypeId: 1 }, types, landingFor)).toBe('/zonvakanties/turkije');
     expect(groupLinkLanding({ dest: { type: 'country', code: 'TR' }, holidayTypeId: 12 }, types, landingFor)).toBe('/last-minute/turkije');
+  });
+  it('All Inclusive type + the All Inclusive board: its landing page (the board adds nothing)', () => {
+    expect(groupLinkLanding({ dest: { type: 'country', code: 'TR' }, holidayTypeId: 13, boardCode: 'AI' }, types, landingFor)).toBe('/all-inclusive/turkije');
+    // Any other board, or the AI board on another type, still narrows: the link keeps its search.
+    expect(groupLinkLanding({ dest: { type: 'country', code: 'TR' }, holidayTypeId: 13, boardCode: 'UAI' }, types, landingFor)).toBeNull();
+    expect(groupLinkLanding({ dest: { type: 'country', code: 'TR' }, holidayTypeId: 1, boardCode: 'AI' }, types, landingFor)).toBeNull();
   });
   it('a board, no type, no place, or no known path: none (the link keeps its search)', () => {
     expect(groupLinkLanding({ dest: { type: 'country', code: 'TR' }, holidayTypeId: 12, boardCode: 'AI' }, types, landingFor)).toBeNull();

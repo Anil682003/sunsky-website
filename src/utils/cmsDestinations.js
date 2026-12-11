@@ -253,15 +253,18 @@ export const holidayScopeSearchUrl = ({ destinations = [], zones = [], label = '
  * PURE. A group link's SEO landing page (/zonvakanties/turkije), or null. Only a link that is
  * exactly one holiday type and one country or city, with no board, has one: the landing page
  * searches that type and place as the holiday type's own card does (Levent, 10 Dec 2026). A
- * board ("Last minute all Inclusive") or no type keeps the link's /results search.
+ * board ("Last minute all Inclusive") or no type keeps the link's /results search. The All
+ * Inclusive board on the All Inclusive type is no extra filter (the type is the whole All Inclusive
+ * family already, as in groupLinkUrl), so that link has its landing page too (Levent, 11 Dec 2026).
  * `landingFor(typeSlug, dest)` answers the path when it is known (utils/seoPlacePaths).
  */
 export function groupLinkLanding(link, types, landingFor) {
   if (!link || typeof link !== 'object' || typeof landingFor !== 'function') return null;
   const d = link.dest;
   if (!d?.code || (d.type !== 'country' && d.type !== 'city')) return null;
-  if (String(link.boardCode ?? '').trim()) return null;
+  const board = String(link.boardCode ?? '').trim().toUpperCase();
   const slug = slugForTypeId(link.holidayTypeId, types);
+  if (board && !(board === 'AI' && entryOf(slug) === ALL_INCLUSIVE)) return null;
   return slug ? landingFor(slug, d) || null : null;
 }
 
