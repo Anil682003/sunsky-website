@@ -144,6 +144,17 @@ export const cardSearch = (card, holidayTypes) => {
   return card?.search;
 };
 
+/**
+ * PURE. The SEO landing page of the holiday type a card is linked to (/adults-only,
+ * /vroegboekvakanties), or null (Levent, 11 Dec 2026). It is the type's existing page: its
+ * destination cards and "Search all destinations", which opens the results with the type's filter.
+ * `type` is an active type from the website's list, so its page exists.
+ */
+export const typeLandingHref = (type) => {
+  const slug = String(type?.slug ?? '').trim().toLowerCase();
+  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ? `/${slug}` : null;
+};
+
 export default function VacationTypes({ cms }) {
   const { t } = useTranslation('home');
   const { data: holidayTypes } = useHolidayTypes();
@@ -165,16 +176,18 @@ export default function VacationTypes({ cms }) {
         // A card linked to a THEME with a rule (Honeymoon, …) opens the results with that theme
         // TICKED under Holiday Themes, removable (Levent, 18 Nov 2026) — the same hotels its rule
         // finds, but visible. Otherwise: the card's own criteria / board, as before.
+        // A card linked to a holiday type opens that type's SEO landing page first (/adults-only,
+        // Levent 11 Dec 2026); the results link stays for a type the website does not list.
         const linked = v.holidayTypeId != null && Array.isArray(holidayTypes)
           ? holidayTypes.find((x) => String(x?.id) === String(v.holidayTypeId)) : null;
         const themeHref = linked?.category === 'Theme' && linked.search?.criteria?.length
           ? withThemeTicked(`/results?${new URLSearchParams({ cardLabel: v.title || linked.name || '', transport: 'package' })}`, linked.id)
           : null;
-        const href = themeHref
-                   ? themeHref
-                   : criteria.length ? criteriaUrl(criteria, v.title, { match: search?.match, min: search?.min, excludeAdultsOnly: search?.excludeAdultsOnly, groups: search?.groups, info: search?.info })
+        const href = typeLandingHref(linked)
+                   || themeHref
+                   || (criteria.length ? criteriaUrl(criteria, v.title, { match: search?.match, min: search?.min, excludeAdultsOnly: search?.excludeAdultsOnly, groups: search?.groups, info: search?.info })
                    : v.boardCode    ? boardUrl(v.boardCode, v.title)
-                   : null;
+                   : null);
         return {
           label: v.label,
           title: v.title,

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { criteriaUrl } from './VacationTypes';
+import { criteriaUrl, typeLandingHref } from './VacationTypes';
 import { facetsParams } from '../../../utils/facetsParams';
 
 const q = (url) => new URL(url, 'https://x').searchParams;
@@ -33,5 +33,18 @@ describe('Theme Holiday card link', () => {
     const p = facetsParams({ destinations: ['AYT'] }, { segments: [81], any: 'kids:340;segments:81', excludeAdultsOnly: true });
     expect(p).toMatchObject({ segments: '81', any: 'kids:340;segments:81', excludeAdultsOnly: '1' });
     expect(facetsParams({ destinations: ['AYT'] }, {})).not.toHaveProperty('any');
+  });
+});
+
+describe('Holiday Themes card linked to a holiday type', () => {
+  it('opens the type\'s SEO landing page', () => {
+    expect(typeLandingHref({ id: 30, slug: 'adults-only' })).toBe('/adults-only');
+    expect(typeLandingHref({ id: 57, slug: 'vroegboekvakanties' })).toBe('/vroegboekvakanties');
+    expect(typeLandingHref({ id: 14, slug: 'luxury-collection' })).toBe('/luxury-collection');
+  });
+  it('no type, or an odd slug: none (the card keeps its results link)', () => {
+    expect(typeLandingHref(null)).toBeNull();
+    expect(typeLandingHref({ id: 1, slug: '../x' })).toBeNull();
+    expect(typeLandingHref({ id: 1 })).toBeNull();
   });
 });
