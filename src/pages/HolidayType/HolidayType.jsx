@@ -7,6 +7,7 @@ import { destsForHolidayType, destUrl, destLabel, sectionSearchUrl, holidayScope
 import useHolidayTypeSearch from './useHolidayTypeSearch';
 import { useLandingPaths } from '../../utils/seoPlacePaths';
 import { countryName, geoCountryName } from '../../utils/countryName';
+import { sortByPopularOrder, popularOrderOf } from '../../utils/popularCountryOrder';
 import ShowAllLink from '../../components/ShowAllLink/ShowAllLink';
 import SeoContent from '../../components/SeoContent/SeoContent';
 
@@ -54,7 +55,7 @@ export default function HolidayType({ slug: slugProp, seo = null } = {}) {
 
   // Every country, purely to borrow flags/artwork for the CMS entries (a picked
   // country need not be linked to this holiday type, so `countries` may not hold it).
-  const { data: allCountries } = useCountries();
+  const { data: allCountries, error: allCountriesError } = useCountries();
   const countryLookup = useMemo(() => {
     const byCode = new Map();
     const byName = new Map();
@@ -124,7 +125,19 @@ export default function HolidayType({ slug: slugProp, seo = null } = {}) {
     // No CMS selection — fall back to the countries linked in the dashboard, or, for a door
     // that has none by design, to every active country.
     const grid = countries.length ? countries : ((door || ruleOnly) ? (allCountries ?? []) : []);
-    return grid.map((c) => {
+    // Geo Data's Popular order first, then the rest A–Z by the shown name (Levent, 11 Dec 2026).
+    // The linked-countries list carries no Popular order, so it is read from the Geo Data row.
+    const geoOf = (c) =>
+      countryLookup.byCode.get(String(c.code || '').toUpperCase())
+      || countryLookup.byCode.get(String(c.isoCode || '').toUpperCase())
+      || c;
+    const ordered = sortByPopularOrder(
+      grid,
+      (c) => popularOrderOf(geoOf(c)),
+      (c) => geoCountryName(c.isoCode, i18n.language, c.name),
+      i18n.language
+    );
+    return ordered.map((c) => {
       const cName = geoCountryName(c.isoCode, i18n.language, c.name);
       // The results page matches Country.code (the Hotelbeds code), NOT the ISO
       // code — they diverge (Cyprus is NY, the UK is UK).
@@ -159,7 +172,11 @@ export default function HolidayType({ slug: slugProp, seo = null } = {}) {
   /* A door's grid is the active countries, which is a second request. Until it lands the page is
      still loading: without this the empty state shows first and then swaps to a full grid. */
   const gridPending = !countries.length && (door != null || ruleOnly) && !Array.isArray(allCountries);
-  const busy = loading || gridPending;
+  // A linked grid takes its order from Geo Data's Popular order, the same second request: wait for
+  // it (unless it failed) so the cards do not jump from A–Z into that order.
+  const orderPending = countries.length > 0 && !cmsDests.length
+    && !Array.isArray(allCountries) && !allCountriesError;
+  const busy = loading || gridPending || orderPending;
 
   // "Show all": every stay of this category in one search (UI-19, Ch1 §12B.1, §12B.4).
   //

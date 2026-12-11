@@ -105,7 +105,7 @@ describe('HolidayType "Show all"', () => {
     const link = showAll();
     expect(link).toBeInTheDocument();
     // Cyprus is NY to the results page, not its ISO code.
-    expect(query(link).get('countries')).toBe('TR,NY');
+    expect(query(link).get('countries')).toBe('NY,TR');
     // Places only: the holiday type does not travel as a filter.
     expect(query(link).has('themes')).toBe(false);
   });
@@ -180,7 +180,7 @@ describe('HolidayType "Show all" uses the type scope', () => {
   it('falls back when the type resolves to nowhere', () => {
     scopeData = { destinations: [], zones: [], hotelCodes: [] };
     renderPage();
-    expect(query(showAll()).get('countries')).toBe('TR,NY');
+    expect(query(showAll()).get('countries')).toBe('NY,TR');
   });
 });
 
@@ -408,5 +408,55 @@ describe('HolidayType: six cards, then Show all destinations', () => {
     typeData = { holidayType: { id: 1, name: 'Zonvakanties', slug: 'zonvakanties' }, countries: nine.slice(0, 6) };
     renderPage();
     expect(screen.queryByRole('button', { name: /toon alle bestemmingen/i })).toBeNull();
+  });
+});
+
+/** Levent, 11 Dec 2026: Geo Data's Popular order first, then the rest A–Z (e.g. /vroegboekvakanties). */
+describe('HolidayType: country cards in Popular order', () => {
+  const visibleNames = () => screen.queryAllByRole('link').map((a) => a.querySelector('h3')?.textContent).filter(Boolean);
+  const linked = [
+    { id: 1, code: 'NY', isoCode: 'CY', name: 'Cyprus' },
+    { id: 2, code: 'EG', isoCode: 'EG', name: 'Egypte' },
+    { id: 3, code: 'GR', isoCode: 'GR', name: 'Griekenland' },
+    { id: 4, code: 'IT', isoCode: 'IT', name: 'Italië' },
+    { id: 5, code: 'PT', isoCode: 'PT', name: 'Portugal' },
+    { id: 6, code: 'ES', isoCode: 'ES', name: 'Spanje' },
+    { id: 7, code: 'TN', isoCode: 'TN', name: 'Tunesië' },
+    { id: 8, code: 'TR', isoCode: 'TR', name: 'Turkije' },
+  ];
+  const geo = [
+    { code: 'TR', isoCode: 'TR', name: 'Turkije', popular: true, popularOrder: 1 },
+    { code: 'ES', isoCode: 'ES', name: 'Spanje', popular: true, popularOrder: 2 },
+    { code: 'GR', isoCode: 'GR', name: 'Griekenland', popular: true, popularOrder: 3 },
+    { code: 'PT', isoCode: 'PT', name: 'Portugal', popular: true, popularOrder: 4 },
+    { code: 'EG', isoCode: 'EG', name: 'Egypte', popular: true, popularOrder: 5 },
+    { code: 'IT', isoCode: 'IT', name: 'Italië', popular: true, popularOrder: 5 },
+    { code: 'NY', isoCode: 'CY', name: 'Cyprus', popular: false, popularOrder: null },
+    { code: 'TN', isoCode: 'TN', name: 'Tunesië', popular: false, popularOrder: null },
+  ];
+
+  it('orders the linked countries by Popular order, then the others alphabetically', () => {
+    typeData = { holidayType: { id: 9, name: 'Vroegboekvakanties', slug: 'vroegboekvakanties' }, countries: linked };
+    allCountries = geo;
+    const { container } = renderPage('vroegboekvakanties');
+    expect(visibleNames()).toEqual(['Turkije', 'Spanje', 'Griekenland', 'Portugal', 'Egypte', 'Italië']);
+    expect([...container.querySelectorAll('a[hidden]')].map((a) => a.querySelector('h3').textContent))
+      .toEqual(['Cyprus', 'Tunesië']);
+  });
+
+  it('keeps the CMS-picked order where the dashboard chose the destinations', () => {
+    allCountries = geo;
+    cms = {
+      featuredHolidayTypes: [{
+        holidayTypeId: 1,
+        title: 'Zonvakanties',
+        destinations: [
+          { type: 'country', code: 'ES', name: 'Spanje' },
+          { type: 'country', code: 'TR', name: 'Turkije' },
+        ],
+      }],
+    };
+    renderPage();
+    expect(visibleNames()).toEqual(['Spanje', 'Turkije']);
   });
 });
