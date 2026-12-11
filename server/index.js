@@ -39,6 +39,7 @@ import {
 import { countryOfIp, clientIp } from './geo.js';
 import { startPricingRounding, withRoundingMeta } from './pricingRounding.js';
 import { startHomepageSeo, withHomepageSeo } from './homepageSeo.js';
+import { startFavicon, withFavicon } from './favicon.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.resolve(__dirname, '..', 'dist');
@@ -148,7 +149,8 @@ async function shell(origin = SITE_ORIGIN) {
     shellCaches.set(origin, shellCache);
   }
   // Pricing Logic's rounding rule, per request so a change shows within a minute (26 Nov 2026).
-  return withRoundingMeta(shellCache.html);
+  // The favicon from CMS → Header → Logo, the same way (03H.10B, 11 Dec 2026).
+  return withFavicon(withRoundingMeta(shellCache.html));
 }
 
 /* ── hotel records: 6h TTL, bounded LRU-ish ── */
@@ -545,6 +547,7 @@ server.listen(PORT, () => {
   console.log(`[server] sunsky-website on :${PORT} — dist=${DIST}, og=${SITE_ORIGIN}, cache=${CACHE_API}`);
   // The admin's rounding rule, re-read every minute and written into each page (pricingRounding.js).
   startPricingRounding(ADMIN_API);
+  startFavicon(ADMIN_API);
   // The homepage SEO title and description from the dashboard, re-read every two minutes.
   startHomepageSeo(ADMIN_API);
 });

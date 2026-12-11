@@ -1,6 +1,7 @@
 /**
  * Social media icons in the footer. The links come from CMS → Footer → Social Media; an icon
- * shows only when its link is an http(s) address and its switch is on. Order is the CMS order.
+ * shows when its link is an http(s) address (Levent, 11 Dec 2026: the url alone decides, no
+ * on/off switch). Order is the CMS order.
  */
 
 const PLATFORMS = {
@@ -34,6 +35,15 @@ const PLATFORMS = {
     label: 'X',
     icon: <path d="M17.8 3h3.1l-6.8 7.8 8 10.2h-6.3l-4.9-6.4L5.3 21H2.2l7.3-8.3L1.8 3h6.4l4.4 5.9L17.8 3zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5z" />,
   },
+  whatsapp: {
+    label: 'WhatsApp',
+    icon: (
+      <g>
+        <path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+        <path d="M9.2 7.6c.3 0 .5 0 .7.5l.8 1.9c.1.2 0 .5-.1.7l-.6.7c-.1.2-.1.4 0 .6.6 1.1 1.5 2 2.7 2.6.2.1.4.1.6-.1l.7-.8c.2-.2.4-.2.6-.1l1.8.9c.3.1.4.3.4.5 0 .5-.2 1.2-.7 1.5-.6.4-1.4.6-2.4.3-1.4-.4-2.9-1.4-4-2.7-1-1.2-1.6-2.4-1.7-3.4-.1-.9.3-1.7.8-2.2.3-.3.5-.4.8-.4z" />
+      </g>
+    ),
+  },
   pinterest: {
     label: 'Pinterest',
     icon: <path d="M12 2a10 10 0 0 0-3.6 19.3c-.1-.8-.2-2 0-2.9l1.3-5.4s-.3-.7-.3-1.6c0-1.5.9-2.6 2-2.6.9 0 1.4.7 1.4 1.5 0 .9-.6 2.3-.9 3.6-.3 1.1.6 2 1.7 2 2 0 3.5-2.1 3.5-5.2 0-2.7-2-4.6-4.8-4.6-3.3 0-5.2 2.5-5.2 5 0 1 .4 2.1.9 2.7.1.1.1.2.1.3l-.3 1.4c0 .2-.2.3-.4.2-1.4-.7-2.3-2.7-2.3-4.4 0-3.6 2.6-6.9 7.5-6.9 3.9 0 7 2.8 7 6.6 0 3.9-2.5 7.1-5.9 7.1-1.2 0-2.3-.6-2.6-1.3l-.7 2.7c-.3 1-1 2.2-1.4 2.9A10 10 0 1 0 12 2z" />,
@@ -42,11 +52,11 @@ const PLATFORMS = {
 
 const isWebUrl = (url) => /^https?:\/\/\S+$/i.test(String(url || '').trim());
 
-/** PURE. The links worth an icon: known platform, http(s) url, switched on. */
+/** PURE. The links worth an icon: known platform and an http(s) url. */
 export function visibleSocialLinks(list) {
   return (Array.isArray(list) ? list : [])
     .map((l) => ({ platform: String(l?.platform || '').trim().toLowerCase(), url: String(l?.url || '').trim(), active: l?.active }))
-    .filter((l) => PLATFORMS[l.platform] && isWebUrl(l.url) && l.active !== false);
+    .filter((l) => PLATFORMS[l.platform] && isWebUrl(l.url));
 }
 
 export default function SocialLinks({ links, className, linkClassName }) {
