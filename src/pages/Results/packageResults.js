@@ -85,18 +85,17 @@ export function packageBody({ fp, childAges = '', filters = {}, origins = [], ho
   };
   const ages = fp.childAges || childAges;
   if (ages) body.childAges = ages;
-  // UI-21 (Ch1 §12B.3): a homepage card can carry its own departure window, and it is the
-  // traveller's starting point rather than a date they chose, so an explicit date beats it.
-  // The window constrains the travel START only; the return may fall after `to`.
-  //
-  // /packages takes at most 31 days, so a longer range is clipped here rather than silently
-  // rejected by the server. Clipping to the FIRST 31 days keeps the soonest departures, which
-  // is what someone who clicked "June to August" is most likely to want to see first.
-  if (dated && !fp.checkIn && startWindow?.from && startWindow?.to) {
-    const limit = isoAddDays(startWindow.from, PACKAGE_WINDOW_DAYS - 1);
-    body.from = startWindow.from;
-    body.to = startWindow.to > limit ? limit : startWindow.to;
-  } else if (dated && fp.checkIn) {
+  // UI-21 (Ch1 §12B.3) / 03H.7: a category's departure window (Zomervakantie 2027 = 1 Jun–30 Sep
+  // 2027) is the traveller's starting point rather than a date they chose, so a date of their own
+  // beats it. Sent whole: the admin answers the standard search from the night's months inside it
+  // and any other search over its first 31 days (packageRequest seasonFrom). The window constrains
+  // the travel START only; the return may fall after it.
+  const ownDate = dated && !!fp.checkIn;
+  if (!ownDate && startWindow?.from && startWindow?.to) {
+    body.startFrom = startWindow.from;
+    body.startTo = startWindow.to;
+  }
+  if (ownDate) {
     body.from = flex > 0 ? isoAddDays(fp.checkIn, -flex) : fp.checkIn;
     body.to = flex > 0 ? isoAddDays(fp.checkIn, flex) : fp.checkIn;
     // The trip length in days (N nights = N + 1 days); the flights decide the exact stay.

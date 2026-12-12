@@ -245,36 +245,40 @@ describe('mergeDestinationCounts', () => {
  * window constrains the travel START only, so a return may fall after it.
  */
 describe('packageBody with a card window', () => {
-  const fp = { checkIn: '', checkOut: '', adults: 2, children: 0, rooms: 1 };
-  const win = { from: '2027-06-01', to: '2027-06-20' };
+  const fp = { checkIn: '2026-12-20', checkOut: '2026-12-27', adults: 2, children: 0, rooms: 1 };
+  const summer = { from: '2027-06-01', to: '2027-09-30' };
 
-  it('searches the card window when the traveller has chosen no date', () => {
-    const b = packageBody({ fp, dated: true, startWindow: win });
-    expect(b.from).toBe('2027-06-01');
-    expect(b.to).toBe('2027-06-20');
+  it('a search without a date of its own sends the whole window (03H.7: Zomervakantie 2027)', () => {
+    const b = packageBody({ fp, dated: false, startWindow: summer });
+    expect(b.startFrom).toBe('2027-06-01');
+    expect(b.startTo).toBe('2027-09-30');
+    // No dates and no length: the admin answers the standard search from the stored months.
+    expect(b.from).toBeUndefined();
+    expect(b.to).toBeUndefined();
+    expect(b.nights).toBeUndefined();
+  });
+
+  it('a trip length chosen without a date keeps the window', () => {
+    const b = packageBody({ fp, dated: false, bandNights: [5, 6, 7, 8, 9], band: '6-10 days', startWindow: summer });
+    expect(b.startTo).toBe('2027-09-30');
+    expect(b.nights).toBe('7');
+    expect(b.band).toBe('6-10');
   });
 
   it('an explicit date beats the card window', () => {
-    // The card suggested June; the traveller said 15 March. Their choice stands, and the
-    // window must not quietly widen it back out.
-    const b = packageBody({ fp: { ...fp, checkIn: '2027-03-15' }, dated: true, flex: 0, startWindow: win });
+    // The card suggested the summer; the traveller said 15 March. Their choice stands.
+    const b = packageBody({ fp: { ...fp, checkIn: '2027-03-15' }, dated: true, flex: 0, startWindow: summer });
     expect(b.from).toBe('2027-03-15');
     expect(b.to).toBe('2027-03-15');
-  });
-
-  it('clips a range longer than the endpoint accepts, keeping the soonest departures', () => {
-    // /packages takes 31 days. Someone who clicked "June to August" is shown June first
-    // rather than getting a 400 nobody can see.
-    const b = packageBody({ fp, dated: true, startWindow: { from: '2027-06-01', to: '2027-08-31' } });
-    expect(b.from).toBe('2027-06-01');
-    const days = (new Date(`${b.to}T00:00:00Z`) - new Date(`${b.from}T00:00:00Z`)) / 86400000 + 1;
-    expect(days).toBeLessThanOrEqual(PACKAGE_WINDOW_DAYS);
+    expect(b.startFrom).toBeUndefined();
   });
 
   it('adds no window when the card carries none, or only half of one', () => {
-    expect(packageBody({ fp, dated: true, startWindow: null }).from).toBeUndefined();
-    expect(packageBody({ fp, dated: true, startWindow: { from: '2027-06-01' } }).from).toBeUndefined();
-    expect(packageBody({ fp, dated: true, startWindow: { to: '2027-06-20' } }).from).toBeUndefined();
+    for (const w of [null, { from: '2027-06-01' }, { to: '2027-06-20' }]) {
+      const b = packageBody({ fp, dated: false, startWindow: w });
+      expect(b.startFrom).toBeUndefined();
+      expect(b.from).toBeUndefined();
+    }
   });
 });
 
