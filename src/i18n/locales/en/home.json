@@ -189,6 +189,7 @@
     "search": "Search",
     "tabPackage": "Package",
     "tabFlights": "Flights Only",
+    "searchFlights": "Search flights",
     "destination": "Destination",
     "whereTo": "Where to?",
     "destinationHint": "Search city, region or hotel",

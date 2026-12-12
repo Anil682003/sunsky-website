@@ -1349,7 +1349,9 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
   const flightSearchButton = (
     <button className={styles.searchBtn} onClick={handleFlightSearch}>
       {ICON_SEARCH}
-      {cmsSearchBtn || t('hero.search', 'Search')}
+      {/* The homepage's button text is written for holidays ("Toon vakanties"); the flights
+          page (/vliegtickets) says what it does. */}
+      {flightsOnly ? t('hero.searchFlights', 'Search flights') : (cmsSearchBtn || t('hero.search', 'Search'))}
     </button>
   );
 
