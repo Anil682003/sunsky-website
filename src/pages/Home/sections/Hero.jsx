@@ -213,7 +213,12 @@ function selectionLabel({ countries = [], places = [] } = {}, language, t) {
 // Legacy safety net: a title saved before this syntax (no asterisks at all) still
 // highlights the literal sun/zon, so the flourish never silently disappears.
 
-export default function Hero() {
+/**
+ * The homepage hero and search. `flightsOnly` (03H.6, /vliegtickets): the same hero opened on the
+ * Flights Only search, without the Package tab, under the page's own heading and intro (the SEO
+ * page's H1 and intro, passed in). Nothing searches until the visitor does.
+ */
+export default function Hero({ flightsOnly = false, heading = null, intro = null } = {}) {
   const navigate = useNavigate();
   const { t, i18n } = useTranslation('home');
   // Dates and country names are formatted by the browser, so they need the
@@ -274,7 +279,7 @@ export default function Hero() {
   // fills BOTH tabs' fields (see `remembered` above) — someone who was pricing flights finds
   // their route already there the moment they open that tab, they just are not dropped onto
   // it on arrival.
-  const [searchMode, setSearchMode] = useState('package');
+  const [searchMode, setSearchMode] = useState(flightsOnly ? 'flights' : 'package');
 
   // Hero background: use the CMS-managed image when one is set, otherwise fall
   // back to the default image defined in Hero.module.css (.bg). resolveCmsImageUrl
@@ -1901,12 +1906,17 @@ export default function Hero() {
       </div>
 
       <div className={styles.content}>
-        {badgeText && <div className={styles.badge}>{badgeText}</div>}
+        {!flightsOnly && badgeText && <div className={styles.badge}>{badgeText}</div>}
 
-        {heroTitle && <h1 className={styles.title}>{heroTitle}</h1>}
+        {flightsOnly
+          ? heading && <h1 className={styles.title}>{heading}</h1>
+          : heroTitle && <h1 className={styles.title}>{heroTitle}</h1>}
 
-        {subtitleText && <p className={styles.subtitle}>{cmsText(subtitleText)}</p>}
+        {flightsOnly
+          ? intro && <p className={styles.subtitle}>{intro}</p>
+          : subtitleText && <p className={styles.subtitle}>{cmsText(subtitleText)}</p>}
 
+        {!flightsOnly && (
         <div className={styles.modeTabs}>
           <button
             className={`${styles.modeTab} ${searchMode === 'package' ? styles.modeTabActive : ''}`}
@@ -1923,6 +1933,7 @@ export default function Hero() {
             {t('hero.tabFlights', 'Flights Only')}
           </button>
         </div>
+        )}
 
         {/* ── PACKAGE SEARCH — destination via country → destination modal (unchanged) ── */}
         {searchMode === 'package' && (

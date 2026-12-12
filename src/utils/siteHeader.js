@@ -205,16 +205,21 @@ function normalizeResolved(list) {
   if (!Array.isArray(list)) return null;
   return list
     .filter((r) => r && typeof r === 'object')
-    .map((r) => ({
-      id: positiveId(r.id),
-      name: str(r.name, 120),
-      slug: str(r.slug, 120) || toSlug(r.name),
-      label: text(r.label),
-      sub: text(r.sub, MAX_SUB),
-      icon: iconName(r.icon),
-    }))
-    // No slug, no page to open.
-    .filter((r) => r.slug)
+    .map((r) => {
+      // A plain link row (03H.6: Vliegtickets → /vliegtickets): a path of this site, no type.
+      const url = typeof r.url === 'string' && /^\/(?!\/)/.test(r.url.trim()) ? str(r.url.trim(), 300) : '';
+      return {
+        id: positiveId(r.id),
+        name: str(r.name, 120),
+        slug: url ? '' : (str(r.slug, 120) || toSlug(r.name)),
+        url,
+        label: text(r.label),
+        sub: text(r.sub, MAX_SUB),
+        icon: iconName(r.icon),
+      };
+    })
+    // No slug or link, no page to open.
+    .filter((r) => r.slug || r.url)
     .slice(0, MAX_MENU_ITEMS);
 }
 

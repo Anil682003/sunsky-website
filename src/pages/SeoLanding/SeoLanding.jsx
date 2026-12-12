@@ -10,6 +10,7 @@ import SeoOffers from './SeoOffers';
 import HolidayType from '../HolidayType/HolidayType';
 import SeoContent from '../../components/SeoContent/SeoContent';
 import SeoResultsPage from './SeoResultsPage';
+import CampaignPage from './CampaignPage';
 import { RESULTS_PAGE_TYPES } from '../../utils/landingQuery';
 import { SITE_DOMAINS, siteForHost } from '../../utils/siteDomain';
 
@@ -224,6 +225,11 @@ export default function SeoLanding() {
         </div>
       </div>
     );
+  }
+
+  /* A campaign page (/vliegtickets, 03H.6): its own search under its own heading. */
+  if (page.pageType === 'CUSTOM_LANDING_PAGE') {
+    return <CampaignPage page={page} />;
   }
 
   /* A holiday type's own page (/zonvakanties) IS its commercial landing page: the existing
