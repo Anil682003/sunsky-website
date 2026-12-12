@@ -32,7 +32,11 @@ const nameFromSlug = (slug) =>
  * H1 and intro lead the banner and its main content follows the destination cards.
  */
 /** Cards shown before "Show all destinations" (Levent, 11 Dec 2026). */
+// Destination cards (Levent, 12 Dec 2026): 6 first, 12 after "Toon meer"; every other place is a
+// compact text link under them. All of them are in the page from the start (the hidden ones only
+// hidden), so search engines find every link without clicking.
 const CARDS_SHOWN = 6;
+const CARDS_MAX = 12;
 
 export default function HolidayType({ slug: slugProp, seo = null } = {}) {
   const { t, i18n } = useTranslation('holidayType');
@@ -74,8 +78,7 @@ export default function HolidayType({ slug: slugProp, seo = null } = {}) {
     .map((d) => String(d.code).trim().toUpperCase())
     .join(',');
   const [cityImages, setCityImages] = useState(() => new Map());
-  // Six cards first, the rest behind "Show all destinations" (Levent, 11 Dec 2026). The rest stay
-  // in the page, only hidden, so every place's landing-page link is there for search engines.
+  // "Toon meer" / "Toon minder" (CARDS_SHOWN, CARDS_MAX above).
   const [allCards, setAllCards] = useState(false);
   const gridId = useId();
   useEffect(() => {
@@ -274,7 +277,7 @@ export default function HolidayType({ slug: slugProp, seo = null } = {}) {
 
         {!busy && !error && items.length > 0 && (
           <div className={styles.grid} id={gridId}>
-            {cards.map((c, i) => {
+            {cards.slice(0, CARDS_MAX).map((c, i) => {
               const hasPhoto = Boolean(c.imageUrl);
               return (
                 // A real link, so the landing pages are crawlable internal links (SEO §13).
@@ -332,6 +335,17 @@ export default function HolidayType({ slug: slugProp, seo = null } = {}) {
           </div>
         )}
 
+        {!busy && !error && cards.length > CARDS_MAX && (
+          // The places after the 12th: compact links to the same pages as the cards.
+          <ul className={styles.textLinks} hidden={!allCards} aria-label={t('holidayType:moreDestinations', 'More destinations')}>
+            {cards.slice(CARDS_MAX).map((c) => (
+              <li key={c.key}>
+                <Link to={c.href} title={c.title} className={styles.textLink}>{c.name}</Link>
+              </li>
+            ))}
+          </ul>
+        )}
+
         {!busy && !error && cards.length > CARDS_SHOWN && (
           <div className={styles.moreRow}>
             <button
@@ -343,7 +357,7 @@ export default function HolidayType({ slug: slugProp, seo = null } = {}) {
             >
               {allCards
                 ? t('holidayType:fewerCards', 'Show less')
-                : t('holidayType:moreCards', 'Show all destinations')}
+                : t('holidayType:moreCards', 'Show more')}
             </button>
           </div>
         )}

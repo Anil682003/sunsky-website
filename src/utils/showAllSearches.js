@@ -7,7 +7,7 @@
 //   2. "Our best sun destinations" (Destinations): one search per country tab
 //   3. the empty search: no place at all — every destination (see EMPTY_SEARCH_URLS)
 
-import { normalizeDests, sectionSearchUrl } from './cmsDestinations.js';
+import { normalizeDests, sectionSearchUrl, HOMEPAGE_CARD_DESTS } from './cmsDestinations.js';
 
 // The categories grid is built for exactly four cards; the CMS decides which holiday types fill
 // them (Homepage Settings → Featured Holiday Types).
@@ -40,13 +40,13 @@ export function categoryCards(cms, types = [], { fallbackCount = 0 } = {}) {
         const type =
           types.find((x) => String(x.id) === String(f.holidayTypeId)) ||
           types.find((x) => slugify(x.name) === slugify(f.title));
-        return type ? { type, featured: f, index, destinations: normalizeDests(f.destinations) } : null;
+        return type ? { type, featured: f, index, destinations: normalizeDests(f.destinations, HOMEPAGE_CARD_DESTS) } : null;
       })
       .filter(Boolean);
   } else if (types.length > 0) {
     cards = types.map((type, index) => ({ type, index, destinations: normalizeDests(undefined) }));
   } else if (cmsCats.length > 0) {
-    cards = cmsCats.map((c) => ({ cmsCategory: c, destinations: normalizeDests(c.destinations) }));
+    cards = cmsCats.map((c) => ({ cmsCategory: c, destinations: normalizeDests(c.destinations, HOMEPAGE_CARD_DESTS) }));
   } else {
     cards = Array.from({ length: fallbackCount }, () => ({ destinations: [] }));
   }

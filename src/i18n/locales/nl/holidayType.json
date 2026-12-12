@@ -16,6 +16,7 @@
   },
   "showAll": "Zoek in alle bestemmingen",
   "showAllTitle": "Alle bestemmingen op deze pagina in één zoekopdracht",
-  "moreCards": "Toon alle bestemmingen",
-  "fewerCards": "Toon minder"
+  "moreCards": "Toon meer",
+  "fewerCards": "Toon minder",
+  "moreDestinations": "Meer bestemmingen"
 }

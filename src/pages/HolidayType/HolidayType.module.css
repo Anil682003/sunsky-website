@@ -109,6 +109,31 @@
 .moreBtn:hover { background: var(--blue-deep); color: #fff; }
 .moreBtn:focus-visible { outline: 2px solid var(--blue-deep); outline-offset: 3px; }
 
+/* The places after the 12th card: compact links, same pages as the cards (shown with "Toon meer"). */
+.textLinks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 10px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.textLinks[hidden] { display: none; }
+.textLink {
+  display: inline-block;
+  padding: 7px 14px;
+  border: 1px solid var(--blue-light);
+  border-radius: 999px;
+  color: var(--blue-deep);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 0.2s var(--ease), color 0.2s var(--ease);
+}
+.textLink:hover { background: var(--blue-deep); color: #fff; }
+.textLink:focus-visible { outline: 2px solid var(--blue-deep); outline-offset: 2px; }
+
 .card {
   position: relative;
   display: block;

@@ -377,8 +377,8 @@ describe('HolidayType cards → the canonical landing page', () => {
   });
 });
 
-/** Levent, 11 Dec 2026: six cards, the rest behind "Toon alle bestemmingen", still in the page. */
-describe('HolidayType: six cards, then Show all destinations', () => {
+/** Levent, 11-12 Dec 2026: six cards, twelve after "Toon meer", the rest as text links; all in the page. */
+describe('HolidayType: six cards, then Toon meer', () => {
   const nine = Array.from({ length: 9 }, (_, i) => ({ id: i + 1, code: `C${i}`, isoCode: `C${i}`, name: `Land ${i + 1}` }));
   const visibleNames = () => screen.queryAllByRole('link').map((a) => a.querySelector('h3')?.textContent).filter(Boolean);
 
@@ -394,7 +394,7 @@ describe('HolidayType: six cards, then Show all destinations', () => {
   it('opens and closes the rest on the page; the search-all link stays at the top', () => {
     typeData = { holidayType: { id: 1, name: 'Zonvakanties', slug: 'zonvakanties' }, countries: nine };
     renderPage();
-    const more = screen.getByRole('button', { name: 'Toon alle bestemmingen' });
+    const more = screen.getByRole('button', { name: 'Toon meer' });
     expect(more.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(more);
     expect(visibleNames()).toHaveLength(9);
@@ -404,10 +404,29 @@ describe('HolidayType: six cards, then Show all destinations', () => {
     expect(showAll()).toBeTruthy();
   });
 
+  it('twelve cards at most; every other place a text link to the same page, in the page from the start', () => {
+    const fifteen = Array.from({ length: 15 }, (_, i) => ({ id: i + 1, code: `C${i}`, isoCode: `C${i}`, name: `Land ${String(i + 1).padStart(2, '0')}` }));   // A–Z = this order
+    typeData = { holidayType: { id: 1, name: 'Zonvakanties', slug: 'zonvakanties' }, countries: fifteen };
+    const { container } = renderPage();
+    const cardsInPage = [...container.querySelectorAll('a h3')].map((h) => h.textContent);
+    expect(cardsInPage).toEqual(fifteen.slice(0, 12).map((c) => c.name));
+    const list = container.querySelector('ul[aria-label="Meer bestemmingen"]');
+    expect(list.hidden).toBe(true);
+    const textLinks = [...list.querySelectorAll('a')];
+    expect(textLinks.map((a) => a.textContent)).toEqual(['Land 13', 'Land 14', 'Land 15']);
+    expect(textLinks.every((a) => a.getAttribute('href'))).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Toon meer' }));
+    expect(visibleNames()).toHaveLength(12);
+    expect(list.hidden).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Toon minder' }));
+    expect(visibleNames()).toHaveLength(6);
+    expect(list.hidden).toBe(true);
+  });
+
   it('no button with six cards or fewer', () => {
     typeData = { holidayType: { id: 1, name: 'Zonvakanties', slug: 'zonvakanties' }, countries: nine.slice(0, 6) };
     renderPage();
-    expect(screen.queryByRole('button', { name: /toon alle bestemmingen/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /toon meer/i })).toBeNull();
   });
 });
 

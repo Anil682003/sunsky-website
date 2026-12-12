@@ -7,17 +7,20 @@
 
 import { entryOf, ALL_INCLUSIVE, LAST_MINUTE, ALL_INCLUSIVE_FAMILY } from './entryRules.js';  // .js: scripts/warm-show-all.mjs imports this file under plain Node
 
-// Mirrors the CMS and backend caps (dashboard MAX_FEATURED_DESTINATIONS and the API's
-// normalizeFeaturedDestinations, which slices on read). All three move together: 24 clears the
-// largest real holiday type, which links 21 countries.
-export const MAX_DESTS = 24;
+// Mirrors the CMS and backend ceilings (dashboard MAX_FEATURED_DESTINATIONS and the API's
+// normalizeFeaturedDestinations, which slices on read). No selection limit since Levent, 12 Dec
+// 2026; the ceiling only stops an unbounded paste. All three move together.
+export const MAX_DESTS = 200;
+// The homepage Categories card shows (and its "Show all" searches) the first 24, as before the
+// limit was removed: the homepage stays as it was.
+export const HOMEPAGE_CARD_DESTS = 24;
 
 // CMS destinations are free-form JSON — keep only entries that can actually
 // build a search link, so a half-filled dashboard row never renders a dead card.
-export const normalizeDests = (list) =>
+export const normalizeDests = (list, max = MAX_DESTS) =>
   (Array.isArray(list) ? list : [])
     .filter((d) => d && d.code && (d.type === 'country' || d.type === 'city'))
-    .slice(0, MAX_DESTS);
+    .slice(0, max);
 
 export const destLabel = (d) =>
   d.type === 'city' && d.countryName ? `${d.name}, ${d.countryName}` : d.name || d.code;
