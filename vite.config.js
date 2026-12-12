@@ -20,7 +20,9 @@ export default defineConfig({
     // and several of them wait on an IntersectionObserver or a debounce. Run 12-wide they
     // starve each other for CPU and fail on the clock — a different one each time, which
     // reads as a broken test suite rather than a busy machine.
-    poolOptions: { threads: { maxThreads: 4 } },
+    // (Vitest 4 moved this to the top level. The old poolOptions.threads.maxThreads never
+    // applied: the default pool has been forks since Vitest 2, so the cap only holds now.)
+    maxWorkers: 4,
   },
   server: {
     port: process.env.PORT ? Number(process.env.PORT) : 5173,
