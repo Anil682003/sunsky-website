@@ -67,3 +67,20 @@ export function landingBaseQuery(page, searchLinkFor = null) {
   }
   return q.toString();
 }
+
+/**
+ * PURE. The search of a Hotel Only campaign page (04B.6, Levent 13 Dec 2026: /goedkope-hotels-turkije):
+ * the Hotel Only results for the page's destination, else its country, else every destination.
+ * The same place link every other page uses (destUrl), with the product switched to Hotel Only.
+ */
+export function campaignHotelQuery(page) {
+  const s = page?.search || {};
+  const dest = s.destinationCode
+    ? { type: 'city', code: s.destinationCode, name: s.destinationName || s.destinationCode, countryName: s.countryName || '' }
+    : s.countryCode
+      ? { type: 'country', code: s.countryCode, name: s.countryName || s.countryCode }
+      : null;
+  const q = new URLSearchParams(dest ? queryOfResultsLink(destUrl(dest)) : '');
+  q.set('transport', 'hotel_only');
+  return q.toString();
+}

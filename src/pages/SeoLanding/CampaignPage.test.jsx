@@ -11,7 +11,13 @@ vi.mock('../Home/sections/Hero', () => ({
   ),
 }));
 
+// The results page is the existing one; here only the search and SEO page it is given matter.
+vi.mock('../Results/Results', () => ({
+  default: (props) => <div data-testid="results" data-query={props.baseQuery} data-h1={props.seo?.h1} />,
+}));
+
 const { default: CampaignPage } = await import('./CampaignPage');
+const { campaignHotelQuery } = await import('../../utils/landingQuery');
 
 const page = (themeCode) => ({
   status: 'OK', pageType: 'CUSTOM_LANDING_PAGE', h1: 'Goedkope vliegtickets',
@@ -35,5 +41,27 @@ describe('campaign page (03H.6 /vliegtickets)', () => {
     expect(screen.queryByTestId('hero')).toBeNull();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Goedkope vliegtickets');
     expect(screen.getByText('Alle vluchten op één plek.')).toBeTruthy();
+  });
+
+  it('"Hotel only" (04B.6): the results page on Hotel Only, with the page itself as its SEO text', async () => {
+    render(<CampaignPage page={{ ...page('HOTELS'), h1: 'Goedkope hotels in Turkije', search: { themeCode: 'HOTELS', countryCode: 'TR', countryName: 'Turkije' } }} />);
+    const results = await screen.findByTestId('results');
+    expect(screen.queryByTestId('hero')).toBeNull();
+    expect(results.dataset.h1).toBe('Goedkope hotels in Turkije');
+    const q = new URLSearchParams(results.dataset.query);
+    expect(q.get('transport')).toBe('hotel_only');
+    expect(q.get('countries')).toBe('TR');
+    expect(q.get('destinationLabel')).toBe('Turkije');
+  });
+});
+
+describe('campaignHotelQuery', () => {
+  const q = (search) => Object.fromEntries(new URLSearchParams(campaignHotelQuery({ search })));
+  it('a destination wins over its country; no place = every destination; always Hotel Only', () => {
+    expect(q({ countryCode: 'TR', countryName: 'Turkije', destinationCode: 'AYT', destinationName: 'Antalya' }))
+      .toMatchObject({ destinations: 'AYT', transport: 'hotel_only' });
+    expect(q({ countryCode: 'TR', countryName: 'Turkije', destinationCode: 'AYT', destinationName: 'Antalya' }).countries).toBeUndefined();
+    expect(q({ countryCode: 'ES', countryName: 'Spanje' })).toMatchObject({ countries: 'ES', destinationLabel: 'Spanje', transport: 'hotel_only' });
+    expect(q({ themeCode: 'HOTELS' })).toEqual({ transport: 'hotel_only' });
   });
 });

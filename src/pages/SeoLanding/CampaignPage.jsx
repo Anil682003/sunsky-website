@@ -1,6 +1,10 @@
+import { lazy, Suspense } from 'react';
 import Hero from '../Home/sections/Hero';
 import SeoContent from '../../components/SeoContent/SeoContent';
+import { campaignHotelQuery } from '../../utils/landingQuery';
 import styles from './SeoLanding.module.css';
+
+const Results = lazy(() => import('../Results/Results'));
 
 /**
  * A campaign page (SEO type CUSTOM_LANDING_PAGE, CMS "Campaign page") at its own slug.
@@ -11,6 +15,12 @@ import styles from './SeoLanding.module.css';
  * Without a form the page is its text alone.
  */
 const CAMPAIGN_FLIGHTS = 'FLIGHTS';
+/**
+ * 04B.6 Hotel Only (Levent, 13 Dec 2026): the existing results page on Hotel Only, for the page's
+ * destination or country when it names one, with the page's H1, intro and text in it, as on the
+ * holiday-type landing pages (/zonvakanties/turkije).
+ */
+const CAMPAIGN_HOTELS = 'HOTELS';
 
 const campaignForm = (page) => String(page?.search?.themeCode || '').trim().toUpperCase();
 
@@ -18,6 +28,14 @@ export default function CampaignPage({ page }) {
   const content = page.content
     ? <div className={styles.page}><SeoContent text={page.content} className={styles.body} /></div>
     : null;
+
+  if (campaignForm(page) === CAMPAIGN_HOTELS) {
+    return (
+      <Suspense fallback={<div className={styles.page} />}>
+        <Results baseQuery={campaignHotelQuery(page)} seo={page} />
+      </Suspense>
+    );
+  }
 
   if (campaignForm(page) === CAMPAIGN_FLIGHTS) {
     return (
