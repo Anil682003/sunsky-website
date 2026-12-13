@@ -24,7 +24,7 @@ B2C travel booking website for hotel packages and flights. Built with React + Vi
 ## Getting Started
 
 ### Prerequisites
-- Node.js 18+
+- Node.js 20.19+ or 22.12+ (Vite 8); production and CI use Node 24 (`.nvmrc`)
 - npm
 
 ### Install & Run
@@ -77,7 +77,7 @@ SITE_ORIGIN=https://holidaybooking.be npm start   # og:url / canonical origin
 
 > **Deploying this the first time changes the pm2 process.** Process id 2 currently runs a
 > plain static serve; it must become `npm start` (see `sunsky-admin/DEPLOYMENT.md`).
-> Node 18+ required (global `fetch`).
+> Node 20.19+ required (Vite 8 for the build; the server needs global `fetch`); production runs Node 24.
 
 ---
 
