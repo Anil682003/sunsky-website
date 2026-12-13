@@ -1,0 +1,94 @@
+# SUNSKY website: continuous integration.
+#
+# NOT ACTIVE. GitHub only runs workflows from .github/workflows. SUNSKY activates this one by
+# moving it there after approval: see ci/README.md (also for the required status checks).
+#
+# Runs on every pull request to master and every push to master: tests, production build,
+# lint (non-blocking until the existing errors are fixed) and a non-blocking npm audit report.
+# No secrets, no deploy, read-only token.
+
+name: CI
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NPM_CONFIG_FUND: 'false'
+  NPM_CONFIG_UPDATE_NOTIFIER: 'false'
+
+jobs:
+  test-build:
+    name: Tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # TODO(SUNSKY): pin every action to its full commit SHA when activating
+      # (e.g. actions/checkout@<40-char sha> # v4). Major tags can be moved by their owner.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install
+        run: npm ci --no-audit
+      - name: Tests (Vitest)
+        run: npm test
+      - name: Build
+        # The tracked .env / .env.production supply the build values. The CI build is a
+        # compile check only; nothing is deployed from it.
+        run: npm run build
+
+  lint:
+    name: Lint (non-blocking)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # About 115 existing ESLint errors (Dec 2026). Non-blocking until that baseline is zero;
+    # then remove continue-on-error and make "Lint (non-blocking)" a required check.
+    continue-on-error: true
+    steps:
+      # TODO(SUNSKY): pin to the full commit SHA when activating (see above).
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit
+      - run: npm run lint
+
+  audit:
+    name: npm audit (report only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      # TODO(SUNSKY): pin to the full commit SHA when activating (see above).
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Audit production dependencies
+        shell: bash
+        run: |
+          echo '### npm audit --omit=dev' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          npm audit --omit=dev --package-lock-only >> "$GITHUB_STEP_SUMMARY" 2>&1 || status=1
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          exit $status
