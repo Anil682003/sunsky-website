@@ -93,6 +93,8 @@
     "guestScore": "Gastenscore",
     "saveToFavourites": "{{name}} bij favorieten bewaren",
     "from": "Vanaf",
+    "fromFlightHotel": "Vlucht + hotel vanaf",
+    "fromHotelOnly": "Alleen hotel vanaf",
     "perPerson": "p.p.",
     "viewDeal": "Bekijk deal",
     "viewDealFor": "Bekijk de deal voor {{name}}",
