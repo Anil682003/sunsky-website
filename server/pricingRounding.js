@@ -34,9 +34,20 @@ export function withRoundingMeta(html, rule = current) {
   return tag ? String(html).replace(/[ \t]*<\/head>/i, `  ${tag}\n  </head>`) : html;
 }
 
+/**
+ * Headers for the admin call. The admin guards this endpoint with its service key once SUNSKY
+ * sets SERVICE_API_KEY there; this server then sends the same value from ADMIN_SERVICE_KEY.
+ * Server-only variable (no VITE_ prefix), so it never reaches the browser bundle. Unset: no header,
+ * exactly as before.
+ */
+export function adminHeaders(env = process.env) {
+  const key = String(env.ADMIN_SERVICE_KEY || '').trim();
+  return key ? { accept: 'application/json', 'X-Service-Key': key } : { accept: 'application/json' };
+}
+
 async function refresh(adminApi) {
   try {
-    const r = await fetch(`${adminApi}/website/pricing-rounding`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(5_000) });
+    const r = await fetch(`${adminApi}/website/pricing-rounding`, { headers: adminHeaders(), signal: AbortSignal.timeout(5_000) });
     if (!r.ok) return;
     const data = (await r.json())?.data;
     if (data && typeof data.apply === 'boolean') current = (data.apply || data.partyRounding === true) ? data : null;

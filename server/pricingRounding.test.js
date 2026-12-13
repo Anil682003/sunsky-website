@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { roundingMetaTag, withRoundingMeta } from './pricingRounding.js';
+import { adminHeaders, roundingMetaTag, withRoundingMeta } from './pricingRounding.js';
 import { ruleFromMeta } from '../src/utils/pricingRounding.js';
 
 const PAGE = '<html><head>\n  <title>x</title>\n  </head><body></body></html>';
@@ -29,5 +29,15 @@ describe('the whole-euro rules tag (26 Nov 2026)', () => {
   it('is not written when it is off', () => {
     expect(withRoundingMeta(PAGE2, { apply: false, partyRounding: false })).toBe(PAGE2);
     expect(withRoundingMeta(PAGE2, { apply: true, strategy: 'ceil', decimals: 2 })).not.toContain('sunsky-party-rounding');
+  });
+});
+
+describe('adminHeaders: the service key for the admin call', () => {
+  it('sends no key while ADMIN_SERVICE_KEY is unset (behaviour unchanged)', () => {
+    expect(adminHeaders({})).toEqual({ accept: 'application/json' });
+    expect(adminHeaders({ ADMIN_SERVICE_KEY: '  ' })).toEqual({ accept: 'application/json' });
+  });
+  it('sends X-Service-Key once ADMIN_SERVICE_KEY is set', () => {
+    expect(adminHeaders({ ADMIN_SERVICE_KEY: ' k1 ' })).toEqual({ accept: 'application/json', 'X-Service-Key': 'k1' });
   });
 });
