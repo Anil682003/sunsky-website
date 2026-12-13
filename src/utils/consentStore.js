@@ -30,7 +30,9 @@ export const SCHEMA_VERSION = 1;
  */
 // 3 (2 Dec 2026): Functionele cookies became a real category, conveniences moved out of
 // "necessary", and Google Analytics / Google Ads were listed by name.
-export const POLICY_VERSION = 3;
+// 4 (13 Dec 2026): the Meta-pixel joined the GTM container. A new vendor under an existing
+// purpose is still a new vendor: nobody who accepted "Google Ads" was told about Meta.
+export const POLICY_VERSION = 4;
 
 /**
  * 180 days. The APD calls six months "redelijk in beginsel" (reasonable in principle). It is
@@ -53,7 +55,8 @@ const MAX_AGE_SECONDS = MAX_AGE_DAYS * 24 * 60 * 60;
  *     dismissed notices, cached site content). utils/deviceStorage keeps them between visits
  *     only with this consent.
  *   - analytics: Google Analytics 4, through the GTM container.
- *   - marketing: Google Ads click measurement, which GA4 does through its Google Ads link.
+ *   - marketing: Google Ads click measurement, which GA4 does through its Google Ads link,
+ *     and since 13 Dec 2026 the Meta-pixel in the same container.
  *   - external_media: the Trustpilot review widget.
  *
  * `necessary` is registered so the record is complete and auditable; it has no toggle, and
@@ -92,12 +95,17 @@ export const PURPOSES = Object.freeze([
   Object.freeze({
     key: 'marketing',
     // IN USE alongside analytics: the same container carries Google Ads conversion
-    // measurement, which is advertising rather than statistics and is asked separately so a
-    // visitor can accept one without the other.
+    // measurement and, since 13 December 2026, the Meta-pixel, which is advertising rather
+    // than statistics and is asked separately so a visitor can accept one without the other.
+    // Naming Meta is why POLICY_VERSION went to 4: a visitor who accepted the old wording was
+    // told about Google Ads and nothing else.
     optional: true,
     inUse: true,
     label: 'Marketingcookies',
-    description: 'Google Ads: meten welke advertenties bezoekers naar onze website brengen en tot een boeking leiden, en advertenties van SUNSKY afstemmen op je bezoek.',
+    description:
+      'Google Ads en de Meta-pixel: meten welke advertenties bezoekers naar onze website brengen '
+      + 'en tot een boeking leiden, en advertenties van SUNSKY afstemmen op je bezoek. De Meta-pixel '
+      + 'geeft je bezoek door aan Meta voor advertenties op Facebook en Instagram.',
   }),
   Object.freeze({
     key: 'external_media',
@@ -422,6 +430,23 @@ export const COOKIE_INVENTORY = Object.freeze([
     recipient: 'Google Ireland Limited',
   }),
 
+  Object.freeze({
+    // The Meta-pixel runs from the GTM container and writes these on sunsky.be itself, so
+    // they are first-party cookies set by someone else's script: `party` names Meta, because
+    // Meta is who receives what they identify. `_fbc` only appears when the visit started on
+    // a Meta ad; it is listed anyway, because a notice that only describes some visits is not
+    // a notice. Retention is Meta's published 90 days.
+    category: 'marketing',
+    name: '_fbp, _fbc',
+    party: 'Meta',
+    type: 'Cookie',
+    purpose:
+      'Herkent je browser voor advertenties op Facebook en Instagram en meet of een advertentie '
+      + 'tot een boeking leidde.',
+    duration: '90 dagen',
+    recipient: 'Meta Platforms Ireland Ltd.',
+  }),
+
   // ── Externe media ───────────────────────────────────────────────────────────────────────
   Object.freeze({
     category: 'external_media',
@@ -478,6 +503,14 @@ export const PURGEABLE_COOKIES = Object.freeze([
   Object.freeze({ category: 'marketing', match: '_gac_*' }),
   Object.freeze({ category: 'marketing', match: 'FPAU' }),
   Object.freeze({ category: 'marketing', match: 'FPGCL*' }),
+
+  // Marketing: the Meta-pixel. `_fbp` is the browser id Meta matches a visit on and `_fbc`
+  // the click id from an `fbclid` landing. Both are written on our own domain by a script in
+  // the container, so unlike what Meta holds on facebook.com they ARE ours to expire, and
+  // withdrawal has to do it: leaving `_fbp` behind means the next grant resumes the same
+  // identified visitor rather than starting over.
+  Object.freeze({ category: 'marketing', match: '_fbp' }),
+  Object.freeze({ category: 'marketing', match: '_fbc' }),
 
   // External media: Trustpilot's bootstrap runs in our page, so this one is ours to delete.
   // What its iframe stores on trustpilot.com is not reachable from here — the reload in

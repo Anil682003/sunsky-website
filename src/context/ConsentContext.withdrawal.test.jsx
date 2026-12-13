@@ -38,6 +38,9 @@ const arriveWithConsentAndCookies = () => {
   document.cookie = '_ga=GA1.1.1234567890.1234567890; Path=/';
   document.cookie = '_ga_X4N72FR2YL=GS1.1.1234567890.1.1.1234567890.0.0.0; Path=/';
   document.cookie = '_gcl_au=1.1.123456789.1234567890; Path=/';
+  // The Meta-pixel's own two, written on our domain by the tag in the GTM container.
+  document.cookie = '_fbp=fb.1.1234567890123.1234567890; Path=/';
+  document.cookie = '_fbc=fb.1.1234567890123.IwAR0exampleclickid; Path=/';
   document.cookie = '__stripe_mid=a-payment-cookie; Path=/';
 };
 
@@ -105,6 +108,10 @@ describe('withdrawing consent', () => {
     await userEvent.click(screen.getByRole('button', { name: 'withdraw' }));
 
     expect(names()).not.toContain('_gcl_au');
+    // Meta's browser id and click id go with them. Leaving `_fbp` behind would mean a later
+    // grant picks the same identified visitor back up instead of starting over.
+    expect(names()).not.toContain('_fbp');
+    expect(names()).not.toContain('_fbc');
   });
 
   it('keeps the consent record itself, so the visitor is not asked all over again', async () => {

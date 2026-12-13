@@ -23,7 +23,7 @@
  * and only the gate in gtm.js changes.
  */
 
-import { pushConsentCommand } from './dataLayer';
+import { push, pushConsentCommand } from './dataLayer';
 
 /**
  * SUNSKY consent purposes -> Google Consent Mode v2 signals.
@@ -77,4 +77,34 @@ export function updateConsent({ analytics = false, marketing = false } = {}) {
     ...signalsFor({ analytics, marketing }),
     personalization_storage: marketing ? 'granted' : 'denied',
   });
+}
+
+/**
+ * The event name GTM listens for to fire an advertising tag that missed its own trigger.
+ *
+ * Exported so the container's configuration and this file can never drift apart by a typo.
+ */
+export const MARKETING_CONSENT_EVENT = 'marketing_consent_granted';
+
+/**
+ * Say, in the dataLayer, that marketing consent exists on a page that is ALREADY RUNNING.
+ *
+ * WHY THIS IS NEEDED. A Consent Mode update unblocks a tag; it does not fire one. A tag whose
+ * trigger is "All Pages" has already had its one chance by the time the container is running,
+ * so a visitor who accepts analytics first and marketing a minute later unblocks the Meta
+ * Pixel at a moment when nothing will ever trigger it again, and the visit goes unmeasured
+ * until the next page load. The container needs something to listen for, and this is it.
+ *
+ * WHY IT IS NOT PUSHED EVERY TIME CONSENT IS GRANTED. When the container has not booted yet,
+ * loading it fires its own container-load and All Pages triggers, which is what fires the
+ * Pixel's PageView on an ordinary visit. Pushing this as well would be the second PageView
+ * for one page view. <Analytics /> therefore pushes it only when marketing goes from absent
+ * to granted while the container is already on the page: exactly the case All Pages cannot
+ * cover, and never alongside it.
+ *
+ * So in GTM the Pixel's PageView tag can safely carry both triggers: All Pages, and a Custom
+ * Event trigger on `marketing_consent_granted`. One page view fires exactly one of them.
+ */
+export function pushMarketingConsentGranted() {
+  return push({ event: MARKETING_CONSENT_EVENT, marketing_consent: 'granted' });
 }

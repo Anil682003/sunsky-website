@@ -2,8 +2,8 @@ import { useEffect, useRef } from 'react';
 import { useConsent } from '../context/ConsentContext';
 import { GTM_ENABLED } from './config';
 import { setCollectionAllowed } from './dataLayer';
-import { setConsentDefaults, updateConsent } from './consentMode';
-import { loadGtm, unloadGtm } from './gtm';
+import { setConsentDefaults, updateConsent, pushMarketingConsentGranted } from './consentMode';
+import { isGtmLoaded, loadGtm, unloadGtm } from './gtm';
 
 /**
  * Wires consent to Google. Renders nothing.
@@ -34,6 +34,13 @@ export default function Analytics() {
   // The defaults must be pushed exactly once, before anything else reaches the array.
   const defaultsPushed = useRef(false);
 
+  // What marketing consent was the last time this ran, so a GRANT can be told apart from the
+  // state simply still being granted. `null` means this page has not looked yet.
+  const marketingBefore = useRef(null);
+  // One announcement per page view at most. Reopening the notice and saving the same answer
+  // is not a new grant, and must not become a second PageView.
+  const announced = useRef(false);
+
   useEffect(() => {
     if (!GTM_ENABLED) return;
 
@@ -49,6 +56,22 @@ export default function Analytics() {
     // The event gate in dataLayer.js. Kept in step with consent on every change, so a
     // withdrawal stops collection in this tick rather than at the next reload.
     setCollectionAllowed(granted);
+
+    // A grant that arrives while the container is already running has missed every trigger
+    // the container fires on startup, so an advertising tag sitting on "All Pages" would stay
+    // silent for the rest of the visit. Tell the container, once, and only in that case: when
+    // the container has not booted yet, loading it below fires those triggers itself, and
+    // announcing as well would be a second PageView for one page view. See consentMode.js.
+    const firstLook = marketingBefore.current === null;
+    const becameGranted = !firstLook && marketingBefore.current === false && marketing === true;
+    marketingBefore.current = marketing;
+    // Withdrawn and granted again later is a new grant, on whatever page that happens on.
+    if (!marketing) announced.current = false;
+
+    if (becameGranted && !announced.current && isGtmLoaded()) {
+      announced.current = true;
+      pushMarketingConsentGranted();
+    }
 
     if (granted) loadGtm();
   }, [analytics, marketing, granted, decided]);
