@@ -60,6 +60,9 @@ vi.mock('../../api/filters', () => ({
   fetchDestinations: vi.fn(() => Promise.resolve([])),
   // A factory that omits an export the tree imports throws at render, not at import.
   fetchZones: vi.fn(() => Promise.resolve([])),
+  // The week an undated Hotel Only search prices (null = keep the default week, which is
+  // what every test here asserts against).
+  fetchUndatedStay: vi.fn(() => Promise.resolve(null)),
   fetchDestinationCountries: vi.fn(() => Promise.resolve([])),
   fetchArrivalAirports: vi.fn(() => Promise.resolve([])),
   fetchThemes: vi.fn(() => Promise.resolve([])),

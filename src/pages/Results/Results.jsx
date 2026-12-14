@@ -12,7 +12,7 @@ import { ENDPOINTS } from '../../api/endpoints';
 // committed copy, so a fetch on it failed on the live site (23 Oct).
 import axiosInstance from '../../services/axiosInstance';
 import { withHolidayThemes, themeRulesOf } from '../../utils/holidayThemes';
-import { fetchFacets, fetchCountries, fetchDestinations, fetchZones, fetchArrivalAirports, fetchPackages, fetchDestinationCountries } from '../../api/filters';
+import { fetchFacets, fetchCountries, fetchDestinations, fetchZones, fetchArrivalAirports, fetchPackages, fetchDestinationCountries, fetchUndatedStay } from '../../api/filters';
 import {
   packageBody, chunkDestinations, chunkSizeFor, mapPackage, mergePackages, groupsToExtend, unknownDestinations, mergeBoardFacets, mergePromoFacets, mergeAirportFacets, mergeDestinationCounts, PACKAGE_CONCURRENCY, isoAddDays,
   packageTotal, cheapestPackage,
@@ -1740,6 +1740,46 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
   useEffect(() => { childDobsRef.current   = childDobs; },   [childDobs]);
   useEffect(() => { appliedRef.current     = applied; },     [applied]);
   useEffect(() => { priceScopeRef.current  = priceScope; },  [priceScope]);
+  // NO DATE CHOSEN. The search runs on the default window (30 days out, a week), but that window
+  // is not the traveller's choice: the summary says "Any date" and no date or length shows as
+  // picked. Worked out once here because three things need the same answer: the package body
+  // (which then asks the admin for its 12-month search), the Hotel Only week below, and the chips.
+  const undatedSearch = !params.get('checkIn') && fetchParams.checkIn === defaultCheckIn && fetchParams.checkOut === defaultCheckOut;
+
+  // HOTEL ONLY WITHOUT A DATE: price the destination's season, not the default week.
+  //
+  // Flight + Hotel asks the admin, which answers an undated search from its 12-month search and
+  // so finds the season by itself. Hotel Only goes straight to the price cache for one named
+  // week, and in winter that week is the two or three hotels a summer destination keeps open:
+  // Bodrum All Inclusive showed ONE hotel in December and twenty-eight for the same party in
+  // June (Levent, 14 Dec 2026). The admin names the week from the months its stored package
+  // answers sit in, and names none at all whenever the near dates are good enough, so a
+  // year-round destination keeps today's dates and the cheap week that comes with them.
+  //
+  // Only the REQUEST moves. `fetchParams` keeps the default dates, so the summary still says
+  // "Any date", nothing shows as chosen, and each card still shows the stay it was priced for.
+  const seasonKey = undatedSearch && applied.transport !== 'package'
+    ? [...(priceScope?.destinations ?? [])].sort().join(',')
+    : '';
+  const [season, setSeason] = useState({ key: '', stay: null });
+  useEffect(() => {
+    if (!seasonKey) { setSeason({ key: '', stay: null }); return undefined; }
+    let live = true;
+    fetchUndatedStay(seasonKey.split(','))
+      .then((stay) => { if (live) setSeason({ key: seasonKey, stay }); })
+      .catch(() => { if (live) setSeason({ key: seasonKey, stay: null }); });   // keep the default week
+    return () => { live = false; };
+  }, [seasonKey]);
+  // `undefined` while the answer is on its way: the page-1 fetch waits for it rather than
+  // searching the default week and then searching again.
+  const undatedStay = season.key === seasonKey ? season.stay : undefined;
+  const undatedStayKey = undatedStay === undefined ? '?' : (undatedStay?.checkIn ?? '');
+  // What every cache request is built from. The only difference from `fetchParams` is the week.
+  const searchParams = undatedStay
+    ? { ...fetchParams, checkIn: undatedStay.checkIn, checkOut: undatedStay.checkOut }
+    : fetchParams;
+  const searchParamsRef = useRef(searchParams);
+  useEffect(() => { searchParamsRef.current = searchParams; }, [fetchParams, undatedStayKey]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Only ever *raise* the slider ceiling, and only from a price-unfiltered response.
   const growCeiling = (amounts) => {
@@ -2100,7 +2140,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
         if (answers.some((a) => !Array.isArray(a?.resultHotelCodes))) return;   // incomplete: keep what is shown
         codes = [...new Set(answers.flatMap((a) => a.resultHotelCodes))];
       } else {
-        const { url, opts } = buildRequest(fetchParams, { ...priceScope, destinations: dests, hotelCodes }, childAges, 1, sel, { noFacetHotels: true });
+        const { url, opts } = buildRequest(searchParams, { ...priceScope, destinations: dests, hotelCodes }, childAges, 1, sel, { noFacetHotels: true });
         const res = await fetch(url, { ...opts, signal: ctrl.signal });
         const data = await res.json();
         if (!Array.isArray(data?.resultHotelCodes)) return;
@@ -2259,6 +2299,10 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
       return;
     }
 
+    // Hotel Only without a date: which week to price is still being asked (undatedStay above).
+    // Waiting here keeps this to ONE search, instead of the default week and then the season.
+    if (undatedStayKey === '?') return;
+
     const isNewSearch = prevSearchKeyRef.current !== searchKey;
     prevSearchKeyRef.current = searchKey;
 
@@ -2282,7 +2326,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
     setCacheTotal(null);
 
     const reqId = ++reqIdRef.current;
-    const { url, opts } = buildRequest(fetchParams, priceScope, childAges, 1, applied);
+    const { url, opts } = buildRequest(searchParams, priceScope, childAges, 1, applied);
     console.log('[Results] Page 1 fetch:', opts.method || 'GET', url);
 
     // GA4 `search` (Tracking Master §9). On the request, not the response: the traveller
@@ -2304,7 +2348,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
       const arrDests = arrivalDestRef.current;
       const dests = arrDests ? priceScope.destinations.filter((d) => arrDests.includes(d)) : priceScope.destinations;
       // A search without dates of its own (a homepage link) asks the precalculated default.
-      const undated = !params.get('checkIn') && fetchParams.checkIn === defaultCheckIn && fetchParams.checkOut === defaultCheckOut;
+      const undated = undatedSearch;
       const body = packageBody({
         fp: fetchParams, childAges, filters: applied, origins: applied.origins || [],
         hotelCodes: Array.isArray(priceScope.hotelCodes) ? priceScope.hotelCodes : null,
@@ -2404,7 +2448,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
     // arrival seeded from the URL resolves to its destinations only AFTER `applied` has
     // settled. Without it, a shared link with an arrival airport would render the unfiltered
     // search and never correct itself.
-  }, [scopeKey, fetchParams, applied, priceScopeKey, arrivalKey, retryTick]);
+  }, [scopeKey, fetchParams, applied, priceScopeKey, arrivalKey, retryTick, undatedStayKey]);
 
   // TRAVEL-TIME COUNTS. For each day option in the band, price the same scope at that stay length
   // (in the background) and record how many hotels come back — the number shown next to each
@@ -2434,8 +2478,8 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
     let live = true;
     setDurationCounts({});
     dayOptions.forEach((n) => {
-      const { url, opts } = buildRequest(fetchParams, priceScope, childAges, 1, applied, {
-        checkOut: checkOutForNights(fetchParams.checkIn, n), pageSize: 100,
+      const { url, opts } = buildRequest(searchParams, priceScope, childAges, 1, applied, {
+        checkOut: checkOutForNights(searchParams.checkIn, n), pageSize: 100,
       });
       fetch(url, opts)
         .then((r) => (r.ok ? r.json() : null))
@@ -2458,7 +2502,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
     setFetchingMore(true);
     setMoreError(null);
 
-    const fp  = fetchParamsRef.current;
+    const fp  = searchParamsRef.current;
     const ca  = childAgesRef.current;
     const f   = appliedRef.current;
     const reqId = reqIdRef.current;
@@ -3184,10 +3228,6 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
       : '',
   ].filter(Boolean).join(', ');
 
-  // No date chosen yet: the search runs on the default window (30 days out, a week — the
-  // precalculated one), but that window is not the traveller's choice and every card shows its
-  // own dates. So the summary says "Any date", and no date or length is shown as picked.
-  const undatedSearch = !params.get('checkIn') && fetchParams.checkIn === defaultCheckIn && fetchParams.checkOut === defaultCheckOut;
   // What the door actually applied, or null when the traveller's own choices stood.
   const entrySummary = appliedSummary(entryApplied);
   const heroChips = [];
