@@ -20,6 +20,8 @@ vi.mock('../../../utils/seoPlacePaths', () => ({
  */
 
 const city = (code, name, countryName) => ({ type: 'city', code, name, countryName });
+// A card as the dashboard stores it since 14 Dec 2026: with the country it sits in.
+const cityIn = (code, name, countryCode, countryName) => ({ type: 'city', code, name, countryCode, countryName });
 
 const cms = {
   destinationTabs: [
@@ -92,5 +94,47 @@ describe('a destination card with a holiday type', () => {
     // The same place without a type keeps its normal search.
     const hrefs = screen.getAllByRole('link').map((l) => l.getAttribute('href'));
     expect(hrefs.filter((h) => /^\/results\?destinations=AYT&/.test(h))).toHaveLength(1);
+  });
+});
+
+/**
+ * Levent, 14 Dec 2026: "Show all destinations" was searching the carded cities, so Portugal's
+ * fourth destination (the Azores, which has no card) could not be reached from the button. It
+ * searches the country now, and the results page opens every active destination in it.
+ */
+describe('"Show all destinations" on a country tab', () => {
+  const cms2 = {
+    destinationTabs: [
+      {
+        tab: 'Portugal',
+        cards: [
+          { name: 'Algarve', dest: cityIn('FAO', 'Algarve', 'PT', 'Portugal') },
+          { name: 'Madeira', dest: cityIn('FNC', 'Madeira', 'PT', 'Portugal') },
+          { name: 'Lissabon', dest: cityIn('LIS', 'Lissabon', 'PT', 'Portugal') },
+        ],
+      },
+      { tab: 'Spanje', cards: [{ name: 'Tenerife', dest: cityIn('TFS', 'Tenerife', 'ES', 'Spanje') }] },
+    ],
+  };
+  const renderIt = () => render(
+    <MemoryRouter>
+      <Destinations cms={cms2} />
+    </MemoryRouter>
+  );
+
+  it('searches the whole country, and still follows the open tab', async () => {
+    const user = userEvent.setup();
+    renderIt();
+    expect(query(showAll()).get('countries')).toBe('PT');
+    expect(query(showAll()).get('destinations')).toBe(null);
+    expect(query(showAll()).get('destinationLabel')).toBe('Portugal');
+    await user.click(screen.getByRole('button', { name: 'Spanje' }));
+    expect(query(showAll()).get('countries')).toBe('ES');
+  });
+
+  it('leaves the cards themselves pointing at their own place', () => {
+    renderIt();
+    const hrefs = screen.getAllByRole('link').map((l) => l.getAttribute('href'));
+    expect(hrefs.some((h) => /^\/results\?destinations=FAO&/.test(h))).toBe(true);
   });
 });

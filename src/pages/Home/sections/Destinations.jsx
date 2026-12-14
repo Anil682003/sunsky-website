@@ -4,7 +4,7 @@ import styles from './Destinations.module.css';
 import SectionHead from './SectionHead';
 import ShowAllLink from '../../../components/ShowAllLink/ShowAllLink';
 import { destUrl, sectionSearchUrl, groupLinkLanding } from '../../../utils/cmsDestinations';
-import { destinationTabs } from '../../../utils/showAllSearches';
+import { destinationTabs, tabShowAllUrl } from '../../../utils/showAllSearches';
 import { useFreshDests } from '../../../utils/freshDests';
 import { useLandingPaths } from '../../../utils/seoPlacePaths';
 import { useHolidayTypes } from '../../../api';
@@ -53,7 +53,9 @@ function buildTabsFromCms(cms, fresh = (d) => d, types = [], landingFor = () => 
   tabs.forEach((tab, i) => {
     result[`tab_${i}`] = {
       label: tab.label,
-      showAllUrl: tab.showAllUrl,
+      // Built again from the freshened places: the GeoData lookup fills in a country code the
+      // stored card is missing, so "Show all destinations" covers the whole country either way.
+      showAllUrl: tabShowAllUrl(tab.cards.map(({ dest }) => (dest ? fresh(dest) : null)), tab.label) ?? tab.showAllUrl,
       dest: tab.cards.map(({ card: c, dest }) => ({
         name: c.name,
         count: c.holidays,

@@ -58,11 +58,48 @@ export const categoriesShowAllUrl = (cms, types = []) =>
   sectionSearchUrl({ dests: categoryCards(cms, types).flatMap((c) => c.destinations) });
 
 /**
+ * PURE. The country a tab stands for, as the code a search scopes by, or null when its cards do
+ * not agree on one (a tab of cities in several countries, a card that already is a country, a
+ * card whose country is unknown).
+ *
+ * A card carries its country since 14 Dec 2026 (the dashboard fills `countryCode` in on read);
+ * the homepage also refreshes it from GeoData (utils/freshDests), so a payload saved before that
+ * resolves as soon as the lookup answers.
+ */
+export function tabCountryCode(dests) {
+  const list = (Array.isArray(dests) ? dests : []).filter(Boolean);
+  if (list.length === 0) return null;
+  if (!list.every((d) => d.type === 'city' && d.countryCode)) return null;
+  const codes = new Set(list.map((d) => String(d.countryCode).trim().toUpperCase()));
+  return codes.size === 1 ? [...codes][0] : null;
+}
+
+/**
+ * A country tab's "Show all destinations": the WHOLE country, not the cards on the tab.
+ *
+ * The cards are presentation - the four or five places the dashboard chose to picture - and they
+ * were also deciding what the search covered, so a destination without a card was unreachable
+ * from the button: Portugal's tab searched Algarve, Madeira and Lisbon and never the Azores
+ * (Levent, 14 Dec 2026). Searching the country instead asks the results page for every ACTIVE
+ * destination in it, card or no card, and leaves each one tickable in the Where filter, which is
+ * what the button promises.
+ *
+ * A tab whose cards do not name one country keeps the old search over the cards themselves.
+ */
+export function tabShowAllUrl(dests, label = '', entry = null) {
+  const country = tabCountryCode(dests);
+  return country
+    ? sectionSearchUrl({ dests: [{ code: country, type: 'country' }], label, entry })
+    : sectionSearchUrl({ dests, label, entry });
+}
+
+/**
  * The destinations section's tabs as the dashboard configured them, each card with the place it
- * links (or null), and each tab's "Show all": every linked card at once, under the tab's name.
+ * links (or null), and each tab's "Show all": the whole country its cards name, under the tab's
+ * name (tabShowAllUrl).
  * Null when the dashboard has no tabs (the section then shows its built-in demo tabs, unlinked).
  *
- * @returns {null | { label: string, cards: { card: object, dest: object|null }[], showAllUrl: string|null }[]}
+ * @returns {null | { label: string, countryCode: string|null, cards: { card: object, dest: object|null }[], showAllUrl: string|null }[]}
  */
 export function destinationTabs(cms) {
   const tabs = cms?.destinationTabs;
@@ -74,7 +111,8 @@ export function destinationTabs(cms) {
       const [dest] = normalizeDests(card.dest ? [card.dest] : []);
       return { card, dest: dest || null };
     });
-    return { label, cards, showAllUrl: sectionSearchUrl({ dests: cards.map((c) => c.dest), label }) };
+    const dests = cards.map((c) => c.dest);
+    return { label, cards, countryCode: tabCountryCode(dests), showAllUrl: tabShowAllUrl(dests, label) };
   });
 }
 
