@@ -93,6 +93,8 @@
     "guestScore": "Guest score",
     "saveToFavourites": "Save {{name}} to favourites",
     "from": "From",
+    "fromFlightHotel": "Flight + hotel from",
+    "fromHotelOnly": "Hotel only from",
     "perPerson": "p.p.",
     "viewDeal": "View Deal",
     "viewDealFor": "View deal for {{name}}",

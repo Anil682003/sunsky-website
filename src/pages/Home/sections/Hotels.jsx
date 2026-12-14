@@ -9,7 +9,8 @@ import styles from './Hotels.module.css';
 import SectionHead from './SectionHead';
 import { useTranslation } from 'react-i18next';
 import { moneyCompact } from '../../../utils/money';
-import { fullCountryInLocation } from '../../../utils/hotelLocation';
+import { readableLocation } from '../../../utils/hotelLocation';
+import { priceCovers } from './priceCovers';
 
 // The CMS-picked cards carry the hotel's real identity (hotelCode + destinationCode), so each
 // one links to that hotel's own live-priced detail page.
@@ -126,8 +127,9 @@ export default function Hotels({ cms }) {
         const rev = formatReview(h.review);
         const card = {
           name:  h.name,
-          // A country saved as a bare code ("ANTALYA, TR") shows its full name (Levent, 11 Dec 2026).
-          loc:   fullCountryInLocation(h.location || h.loc, i18n.language),
+          // A country saved as a bare code ("ANTALYA, TR") shows its full name (Levent, 11 Dec
+          // 2026); the flag and the database's shouting go (Levent, 13 Dec 2026).
+          loc:   readableLocation(h.location || h.loc, i18n.language, h.countryCode),
           score:      rev ? rev.score : h.score,
           scoreLabel: rev ? rev.label : t('hotels.guestScore', 'Guest score'),
           stars: h.stars || 5,
@@ -145,11 +147,18 @@ export default function Hotels({ cms }) {
         return {
           ...card,
           price: pkg ? euros(pkg.pricePerPerson) : null,
+          // What that price paid for, so the label over it matches the sum behind it.
+          covers: priceCovers(pkg),
           priceLoading: packages == null && !!(card.hotelCode && card.destinationCode),
           href,
         };
       })
-    : FALLBACK_HOTELS.map((h) => ({ ...h, href: null, scoreLabel: t('hotels.guestScore', 'Guest score') }));
+    : FALLBACK_HOTELS.map((h) => ({
+        ...h,
+        loc: readableLocation(h.loc, i18n.language),
+        href: null,
+        scoreLabel: t('hotels.guestScore', 'Guest score'),
+      }));
 
   const railRef = useRef(null);
   const { edges, step } = useRail(railRef);
@@ -220,7 +229,13 @@ export default function Hotels({ cms }) {
                   <div className={styles.foot}>
                     {h.price ? (
                       <div className={styles.priceBlock}>
-                        <div className={styles.from}>{t('hotels.from', 'From')}</div>
+                        <div className={styles.from}>
+                          {h.covers === 'flightHotel'
+                            ? t('hotels.fromFlightHotel', 'Flight + hotel from')
+                            : h.covers === 'hotelOnly'
+                              ? t('hotels.fromHotelOnly', 'Hotel only from')
+                              : t('hotels.from', 'From')}
+                        </div>
                         <div className={styles.price}>{h.price} <span className={styles.pp}>{t('hotels.perPerson', 'p.p.')}</span></div>
                       </div>
                     ) : h.priceLoading ? (
