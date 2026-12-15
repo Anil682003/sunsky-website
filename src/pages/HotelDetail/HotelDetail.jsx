@@ -6396,7 +6396,7 @@ export default function HotelDetail() {
                                 onClick={() => openLightbox(images, i + 1)}
                                 aria-label={t('info.photoNOf', { number: i + 2, hotelName, defaultValue: `Photo ${i + 2} of ${hotelName}` })}
                               >
-                                <HotelImg src={src} size="small" alt="" loading="lazy" onError={(e) => { e.currentTarget.closest('button').style.display = 'none'; }} />
+                                <HotelImg src={src} size="bigger" alt="" loading="lazy" onError={(e) => { e.currentTarget.closest('button').style.display = 'none'; }} />
                               </button>
                             ))}
                           </div>
@@ -6798,7 +6798,7 @@ export default function HotelDetail() {
                               </div>
                               <div className="hi-room-photo">
                                 {rm.img
-                                  ? <HotelImg src={rm.img} size="small" alt={rm.name || rm.code} loading="lazy" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
+                                  ? <HotelImg src={rm.img} size="bigger" alt={rm.name || rm.code} loading="lazy" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
                                   : <span className="hi-room-nophoto">{FAC_SVG.bed}</span>}
                               </div>
                             </div>
