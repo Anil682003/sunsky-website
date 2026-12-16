@@ -374,6 +374,13 @@ describe('seoBodyHtml', () => {
     expect(html).toContain('<p>Ontdek &lt;Turkije&gt;.</p>');
     expect(html).toContain('<article><h2>Waarom</h2><p>Omdat het kan.</p></article>');
   });
+  it('writes bullet lists and links as real HTML, escaped, an unsafe link as text', () => {
+    const html = seoBodyHtml({ authored: true, content: 'Zie [Bodrum](/all-inclusive/turkije/bodrum) & meer:\n- [Site](https://x.be/"a")\n- [Nee](javascript:alert(1))' }, esc);
+    expect(html).toContain('<p>Zie <a href="/all-inclusive/turkije/bodrum">Bodrum</a> &amp; meer:</p>');
+    expect(html).toContain('<li><a href="https://x.be/&quot;a&quot;" target="_blank" rel="noopener noreferrer">Site</a></li>');
+    expect(html).toContain('<li>[Nee](javascript:alert(1))</li>');
+    expect(html).not.toContain('href="javascript');
+  });
   it('writes nothing for a page without published text', () => {
     expect(seoBodyHtml({ authored: false, h1: 'Auto' }, esc)).toBe('');
     expect(seoBodyHtml(null, esc)).toBe('');
