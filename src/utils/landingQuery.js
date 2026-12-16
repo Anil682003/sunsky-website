@@ -58,7 +58,9 @@ export function landingBaseQuery(page, searchLinkFor = null) {
     : s.countryCode
       ? { type: 'country', code: s.countryCode, name: countryName }
       : null;
-  if (!dest) return null;
+  // The Cheap Holiday page without a country (/goedkope-vakanties, Levent 16 Dec 2026): Flight +
+  // Hotel for every destination, the existing search without a place.
+  if (!dest) return page?.pageType === 'CHEAP_HOLIDAY' ? 'transport=package' : null;
   const q = new URLSearchParams(queryOfResultsLink(searchLinkFor ? searchLinkFor(dest) : destUrl(dest)));
   if (zoned) {
     // The results page scopes a zone as `<destination>:<zone>` beside its destination.
@@ -82,5 +84,31 @@ export function campaignHotelQuery(page) {
       : null;
   const q = new URLSearchParams(dest ? queryOfResultsLink(destUrl(dest)) : '');
   q.set('transport', 'hotel_only');
+  return q.toString();
+}
+
+/** The "All Inclusive" Holiday Theme (CMS Holiday Types, category Theme): its rule keeps the
+ *  All Inclusive boards. The same id the homepage All Inclusive button links to (hthemes=13). */
+export const ALL_INCLUSIVE_THEME_ID = 13;
+
+/**
+ * PURE. The search of a Last Minute All Inclusive campaign page (Levent, 16 Dec 2026:
+ * /last-minute-all-inclusive): the Last Minute door, whose departure window (today + 42 days) the
+ * server applies only while the traveller has picked no dates of their own, plus the All Inclusive
+ * theme ticked as a filter the traveller can untick. Flight + Hotel for the page's destination or
+ * country when it names one, else every destination and every departure airport.
+ */
+export function campaignLastMinuteAiQuery(page) {
+  const s = page?.search || {};
+  const dest = s.destinationCode
+    ? { type: 'city', code: s.destinationCode, name: s.destinationName || s.destinationCode, countryName: s.countryName || '' }
+    : s.countryCode
+      ? { type: 'country', code: s.countryCode, name: s.countryName || s.countryCode }
+      : null;
+  const q = new URLSearchParams(dest ? queryOfResultsLink(destUrl(dest, null, 'last_minute')) : '');
+  q.set('entry', 'last_minute');
+  q.set('hthemes', String(ALL_INCLUSIVE_THEME_ID));
+  q.set('transport', 'package');
+  if (!dest) q.set('destinationLabel', 'Last Minute All Inclusive');
   return q.toString();
 }

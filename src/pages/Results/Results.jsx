@@ -688,6 +688,9 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
   const transportOptions = TRANSPORT_OPTIONS.map((o) => ({ ...o, label: t(`transport.${o.value}`, o.label) }));
   const [urlParams] = useSearchParams();
   const params = useMemo(() => withBaseQuery(baseQuery, urlParams), [baseQuery, urlParams]);
+  // The sort a landing page opens on: Lowest price on a Cheap Holiday page (/goedkope-vakanties,
+  // Levent 16 Dec 2026), the normal Recommended everywhere else.
+  const pageSort = seo?.pageType === 'CHEAP_HOLIDAY' ? 'price_asc' : null;
   // A theme's informational amenities (`?show=70:574,…`, doc §3 / §9): named on the cards of
   // hotels that have them. Deliberately NOT a filter: kept out of `filters`, so no search, count
   // or cache request ever reads it.
@@ -1014,6 +1017,12 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
   // compare by identity: a string "5" in `stars` still narrows the search but leaves the 5-star
   // box unticked — a half-applied filter the traveller can neither see nor undo.
   const seedFilters = () => {
+    // A Cheap Holiday landing page opens on "Lowest price" (Levent, 16 Dec 2026); the visitor can
+    // still change it. Every other page keeps Recommended.
+    if (pageSort) return { ...seedFilterValues(), sortBy: pageSort };
+    return seedFilterValues();
+  };
+  const seedFilterValues = () => {
     const nums = (name) => csv(params.get(name) || '').map((n) => Number(n)).filter((n) => Number.isFinite(n));
     // Distances are single-valued, and 0 metres is indistinguishable from "no bound".
     const metres = (name) => {
@@ -1345,6 +1354,19 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
   }, [scopeCityKey, scopeZoneKey]);
   const scopeCities = cityList.key === scopeCountryKey ? cityList.list : NO_GEO.list;
   const scopeZones  = zoneList.key === scopeCityKey    ? zoneList.list : NO_GEO.list;
+  // Destinations without package prices because their flight data is incomplete, that the
+  // traveller PICKED themselves, by name (Levent, 16 Dec 2026). One reached through a country, a
+  // holiday type or the default search is not named: the other results answer that search. Never
+  // a code: a destination picked alone is named by the search's own label, and one whose name is
+  // not loaded makes the message general ("your chosen destination").
+  const askedUnknown = useMemo(
+    () => pkgUnknown.filter((d) => pickedScope.destinations.includes(d)),
+    [pkgUnknown, pickedScope]
+  );
+  const askedUnknownNames = useMemo(() => askedUnknown
+    .map((d) => scopeCities.find((c) => c.code === d)?.name
+      || (pickedScope.destinations.length === 1 && !urlHolidayType ? urlLabel : ''))
+    .filter(Boolean), [askedUnknown, pickedScope, scopeCities, urlLabel, urlHolidayType]);
   // WHAT IS SEARCHED: a city picked inside a country NARROWS that country (Turkey + Istanbul =
   // Istanbul), as the heading already reads it (utils/scopeLeaves). The admin adds countries and
   // cities together, so sent as they are, "Istanbul" priced all of Turkey (Levent 23 Oct: Fethiye
@@ -2875,12 +2897,15 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
 
   // The transport and departure airports live in the search bar now, so the sidebar's "Clear
   // all" leaves them as they are: it clears what the sidebar shows.
-  const clearFilters = () => setFilters((f) => ({ ...EMPTY_FILTERS, transport: f.transport, origins: f.origins }));
+  const clearFilters = () => setFilters((f) => ({
+    ...EMPTY_FILTERS, ...(pageSort ? { sortBy: pageSort } : {}), transport: f.transport, origins: f.origins,
+  }));
 
   // ── "APPLIED FROM THIS CARD" ───────────────────────────────────────────────────
   // Which keys the entry URL seeded — every other key still holds its EMPTY_FILTERS value.
   const seededKeys = useMemo(
-    () => Object.keys(EMPTY_FILTERS).filter((k) => (
+    // The sort is the page's, not a card filter (a Cheap Holiday page's Lowest price).
+    () => Object.keys(EMPTY_FILTERS).filter((k) => k !== 'sortBy' && (
       Array.isArray(seeded[k]) ? seeded[k].length > 0 : seeded[k] !== EMPTY_FILTERS[k]
     )),
     [seeded]
@@ -4195,14 +4220,19 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
                 </button>
               </div>
             )}
-            {/* "Incl. flight": a destination the flight cache cannot calculate yet is named, not
-                silently left out and never called "no flights" (Levent, 6 Oct 2026). */}
-            {!loading && applied.transport === 'package' && pkgUnknown.length > 0 && (
+            {/* "Incl. flight": a destination the flight cache cannot calculate yet. Named only when
+                the traveller picked that destination themselves, in a short customer message, by
+                its name and never its code; a general search with other results says nothing
+                (Levent, 16 Dec 2026). The admin logs the codes (logUnknownDestinations). */}
+            {/* Without any other result the empty state below says it instead, not twice. */}
+            {!loading && applied.transport === 'package' && askedUnknown.length > 0 && allHotels.length > 0 && (
               <div className={styles.pkgNotice} role="status">
-                {t('pkg.unknownDestinations', {
-                  places: pkgUnknown.map((d) => scopeCities.find((c) => c.code === d)?.name || d).join(', '),
-                  defaultValue: 'Flight + hotel prices for {{places}} cannot be calculated yet: the flight data is still incomplete. These destinations are not left out because there are no flights.',
-                })}
+                {askedUnknownNames.length === askedUnknown.length
+                  ? t('pkg.unknownDestinations', {
+                    places: askedUnknownNames.join(', '),
+                    defaultValue: 'We cannot show flight + hotel prices for {{places}} right now. Try other dates, or choose Hotel only.',
+                  })
+                  : t('pkg.unknownChosen', 'We cannot show flight + hotel prices for your chosen destination right now. Try other dates, or choose Hotel only.')}
               </div>
             )}
             {/* No notice for destinations without flights on these dates (Levent 23 Oct: not wanted). */}
@@ -4299,14 +4329,14 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
                 <h3>{applied.transport === 'package' && pkgFailed.length > 0
                   ? t('pkg.failedTitle', 'We could not load all flight + hotel prices')
                   : applied.transport === 'package' && pkgUnknown.length > 0
-                  ? t('pkg.noneYetTitle', 'Flight + hotel prices cannot be calculated yet')
+                  ? t('pkg.noneYetTitle', 'No flight + hotel prices available right now')
                   : t('empty.noneTitle', 'No results found')}</h3>
                 <p>
                   {/* A failed request is never "no results": the packages may well exist. */}
                   {applied.transport === 'package' && pkgFailed.length > 0
                     ? t('pkg.failedText', 'Some destinations did not answer in time. Try again in a moment.')
                     : applied.transport === 'package' && pkgUnknown.length > 0
-                    ? t('pkg.noneYetText', 'The flight data for this search is still incomplete. Try other dates, or choose Hotel only.')
+                    ? t('pkg.noneYetText', 'We cannot show flight + hotel prices for this search right now. Try other dates, or choose Hotel only.')
                     : activeCount > 0
                     ? t('empty.noneFiltered', 'No stays match your filters. Try relaxing them or widening your price range.')
                     : t('empty.noneWiden', 'Try different dates or a wider area.')}

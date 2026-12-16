@@ -198,3 +198,27 @@ describe('an active price filter leaves out the "Check price" hotels (Ch1 §2)',
     await waitFor(() => expect(order()).toEqual(['101', '102', '103', 'ask']));
   });
 });
+
+describe('a Cheap Holiday landing page opens on Lowest price (Levent, 16 Dec 2026)', () => {
+  const renderWith = (seo) => render(
+    <MemoryRouter initialEntries={['/results?destination=AYT&destinationLabel=Antalya&checkIn=2026-12-15&checkOut=2026-12-18&adults=2&children=0&rooms=1']}>
+      <Results seo={seo} />
+    </MemoryRouter>
+  );
+
+  it('CHEAP_HOLIDAY: the first search is in price order, and the visitor can still change it', async () => {
+    const user = userEvent.setup();
+    renderWith({ pageType: 'CHEAP_HOLIDAY', breadcrumbs: [] });
+    await waitFor(() => expect(cacheCalls.length).toBeGreaterThan(0));
+    expect(cacheCalls[0].get('sortBy')).toBeNull();                 // price_asc: the cache's own order
+    await waitFor(() => expect(order()).toEqual(['101', '102', '103', 'ask']));
+    await sortBy(user, 'price_desc');
+    await waitFor(() => expect(cacheCalls.at(-1).get('sortBy')).toBe('price_desc'));
+  });
+
+  it('any other page keeps Recommended', async () => {
+    renderWith({ pageType: 'COUNTRY', breadcrumbs: [] });
+    await waitFor(() => expect(cacheCalls.length).toBeGreaterThan(0));
+    expect(cacheCalls[0].get('sortBy')).toBe('random');
+  });
+});

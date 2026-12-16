@@ -17,7 +17,7 @@ vi.mock('../Results/Results', () => ({
 }));
 
 const { default: CampaignPage } = await import('./CampaignPage');
-const { campaignHotelQuery } = await import('../../utils/landingQuery');
+const { campaignHotelQuery, campaignLastMinuteAiQuery } = await import('../../utils/landingQuery');
 
 const page = (themeCode) => ({
   status: 'OK', pageType: 'CUSTOM_LANDING_PAGE', h1: 'Goedkope vliegtickets',
@@ -52,6 +52,32 @@ describe('campaign page (03H.6 /vliegtickets)', () => {
     expect(q.get('transport')).toBe('hotel_only');
     expect(q.get('countries')).toBe('TR');
     expect(q.get('destinationLabel')).toBe('Turkije');
+  });
+});
+
+describe('Last Minute All Inclusive (Levent, 16 Dec 2026: /last-minute-all-inclusive)', () => {
+  const q = (search) => Object.fromEntries(new URLSearchParams(campaignLastMinuteAiQuery({ search })));
+
+  it('the results page with the Last Minute door and the All Inclusive filter, the page as its SEO text', async () => {
+    render(<CampaignPage page={{ ...page('LAST_MINUTE_AI'), h1: 'Last minute all inclusive', search: { themeCode: 'LAST_MINUTE_AI' } }} />);
+    const results = await screen.findByTestId('results');
+    expect(results.dataset.h1).toBe('Last minute all inclusive');
+    const p = new URLSearchParams(results.dataset.query);
+    expect(p.get('entry')).toBe('last_minute');
+    expect(p.get('hthemes')).toBe('13');
+    expect(p.get('transport')).toBe('package');
+  });
+
+  it('a door, not fixed dates: no dates, no window, no place, no airport, so all stay open', () => {
+    const all = q({ themeCode: 'LAST_MINUTE_AI' });
+    for (const k of ['checkIn', 'checkOut', 'startFrom', 'startTo', 'countries', 'destinations', 'origin', 'origins', 'boards']) {
+      expect(all[k]).toBeUndefined();
+    }
+  });
+
+  it('a country or destination the page names narrows it, as on a Hotel Only page', () => {
+    expect(q({ countryCode: 'TR', countryName: 'Turkije' })).toMatchObject({ countries: 'TR', destinationLabel: 'Turkije', entry: 'last_minute', hthemes: '13', transport: 'package' });
+    expect(q({ countryCode: 'TR', destinationCode: 'AYT', destinationName: 'Antalya' })).toMatchObject({ destinations: 'AYT', entry: 'last_minute' });
   });
 });
 
