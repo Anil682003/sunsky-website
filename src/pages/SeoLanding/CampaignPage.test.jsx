@@ -17,7 +17,7 @@ vi.mock('../Results/Results', () => ({
 }));
 
 const { default: CampaignPage } = await import('./CampaignPage');
-const { campaignHotelQuery, campaignLastMinuteAiQuery } = await import('../../utils/landingQuery');
+const { campaignHotelQuery, campaignLastMinuteAiQuery, campaignFlightHotelQuery } = await import('../../utils/landingQuery');
 
 const page = (themeCode) => ({
   status: 'OK', pageType: 'CUSTOM_LANDING_PAGE', h1: 'Goedkope vliegtickets',
@@ -89,5 +89,38 @@ describe('campaignHotelQuery', () => {
     expect(q({ countryCode: 'TR', countryName: 'Turkije', destinationCode: 'AYT', destinationName: 'Antalya' }).countries).toBeUndefined();
     expect(q({ countryCode: 'ES', countryName: 'Spanje' })).toMatchObject({ countries: 'ES', destinationLabel: 'Spanje', transport: 'hotel_only' });
     expect(q({ themeCode: 'HOTELS' })).toEqual({ transport: 'hotel_only' });
+  });
+});
+
+describe('Flight + Hotel with departure airports (06R.07, Levent 17 Dec 2026)', () => {
+  const q = (search) => Object.fromEntries(new URLSearchParams(campaignFlightHotelQuery({ search })));
+
+  it('the results page on Flight + Hotel, with the page itself as its SEO text', async () => {
+    render(<CampaignPage page={{ ...page('FLIGHT_HOTEL'), h1: 'Vakanties vanaf Duitsland', search: { themeCode: 'FLIGHT_HOTEL', departureAirports: ['DUS', 'CGN', 'FMO', 'NRN', 'PAD'] } }} />);
+    const results = await screen.findByTestId('results');
+    expect(screen.queryByTestId('hero')).toBeNull();
+    expect(results.dataset.h1).toBe('Vakanties vanaf Duitsland');
+    const p = new URLSearchParams(results.dataset.query);
+    expect(p.get('transport')).toBe('package');
+    expect(p.get('origin')).toBe('DUS');
+    expect(p.get('origins')).toBe('DUS,CGN,FMO,NRN,PAD');
+  });
+
+  it('one airport: origin only, as the home search bar sends it', () => {
+    expect(q({ departureAirports: ['dus'] })).toEqual({ transport: 'package', origin: 'DUS' });
+  });
+
+  it('no airports: every departure airport, nothing else fixed (no dates, no place)', () => {
+    expect(q({ themeCode: 'FLIGHT_HOTEL' })).toEqual({ transport: 'package' });
+    expect(q({ departureAirports: null })).toEqual({ transport: 'package' });
+  });
+
+  it('a comma list (Excel shape) works too; duplicates and junk are dropped', () => {
+    expect(q({ departureAirports: 'DUS, cgn,DUS,,x1' })).toEqual({ transport: 'package', origin: 'DUS', origins: 'DUS,CGN' });
+  });
+
+  it('a country or destination the page names narrows it, as on a Hotel Only page', () => {
+    expect(q({ countryCode: 'TR', countryName: 'Turkije', departureAirports: ['DUS'] })).toMatchObject({ countries: 'TR', destinationLabel: 'Turkije', transport: 'package', origin: 'DUS' });
+    expect(q({ countryCode: 'TR', destinationCode: 'AYT', destinationName: 'Antalya' })).toMatchObject({ destinations: 'AYT', transport: 'package' });
   });
 });

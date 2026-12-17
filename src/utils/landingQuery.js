@@ -112,3 +112,29 @@ export function campaignLastMinuteAiQuery(page) {
   if (!dest) q.set('destinationLabel', 'Last Minute All Inclusive');
   return q.toString();
 }
+
+/**
+ * PURE. The search of a Flight + Hotel campaign page (06R.07, Levent 17 Dec 2026: airport pages
+ * such as /vakanties-vanaf-dusseldorf): the existing Flight + Hotel results with the page's
+ * departure airports preselected, in the home search bar's shape (the first as `origin`, all of
+ * them as `origins`). The visitor can change, add or remove airports; the results page checks
+ * every code against the active departure list. Country or destination optional, as for HOTELS.
+ */
+export function campaignFlightHotelQuery(page) {
+  const s = page?.search || {};
+  const dest = s.destinationCode
+    ? { type: 'city', code: s.destinationCode, name: s.destinationName || s.destinationCode, countryName: s.countryName || '' }
+    : s.countryCode
+      ? { type: 'country', code: s.countryCode, name: s.countryName || s.countryCode }
+      : null;
+  const q = new URLSearchParams(dest ? queryOfResultsLink(destUrl(dest)) : '');
+  q.set('transport', 'package');
+  q.delete('origin');
+  q.delete('origins');
+  const airports = (Array.isArray(s.departureAirports) ? s.departureAirports : String(s.departureAirports || '').split(','))
+    .map((c) => String(c || '').trim().toUpperCase())
+    .filter((c, i, all) => /^[A-Z]{3}$/.test(c) && all.indexOf(c) === i);
+  if (airports.length) q.set('origin', airports[0]);
+  if (airports.length > 1) q.set('origins', airports.join(','));
+  return q.toString();
+}
