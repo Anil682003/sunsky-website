@@ -790,6 +790,8 @@
     "localCostsTitle": "Payable locally",
     "documentsTitle": "Passport, visa and health",
     "documentsText": "Check in good time which travel documents, visas and vaccinations you need for your destination. Every traveller needs a valid passport or identity card.",
+    "checkInTitle": "Check-in",
+    "checkInText": "Please note: your room is available from the hotel's official check-in time. Immediate room access is not guaranteed if you arrive early.",
     "travelAdvice": "Current travel advice",
     "standardInfoBefore": "For this trip:"
   },

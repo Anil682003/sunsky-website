@@ -55,7 +55,9 @@
     "checkInTime": "Inchecktijd",
     "checkOutTime": "Uitchecktijd",
     "earlyCheckIn": "Vroeg inchecken",
-    "lateCheckOut": "Laat uitchecken"
+    "lateCheckOut": "Laat uitchecken",
+    "checkIn": "Inchecken",
+    "checkInNote": "Let op: de kamer is beschikbaar vanaf de officiële inchecktijd van het hotel. Bij een vroege aankomst is onmiddellijke toegang tot de kamer niet gegarandeerd."
   },
   "important": {
     "title": "Belangrijke hotelinformatie"

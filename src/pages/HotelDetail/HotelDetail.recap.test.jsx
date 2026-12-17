@@ -135,11 +135,36 @@ describe('the availability card spells the trip out', () => {
     expect(roomsRow(container)).toHaveTextContent('Double Room Sea View');
     expect(roomsRow(container)).toHaveTextContent('All inclusive');
 
-    // Added on the checkout page, not here — and never implied to be in the price.
+    // No flight priced here, so no flight time to meet: no transfer is promised (Levent, 17 Dec
+    // 2026: never a guessed time; checkout offers no transfer without the flight times).
     const transfer = [...container.querySelectorAll('.overview-row')]
       .find((el) => /luchthaventransfer/i.test(el.textContent));
-    expect(transfer).toBeTruthy();
+    expect(transfer).toBeFalsy();
+    expect(post.mock.calls.some(([u]) => String(u).includes('transfer-availability'))).toBe(false);
+  });
+
+  it('with a priced flight, names the transfer as optional and times it to the landing', async () => {
+    const OUT = { from: 'BRU', to: 'AYT', airline: 'XQ', flightNumber: '115', departure: `${CHECK_IN}T06:00:00`, arrival: `${CHECK_IN}T10:30:00`, duration: 210 };
+    const BACK = { from: 'AYT', to: 'BRU', airline: 'XQ', flightNumber: '116', departure: `${RETURN_ON}T11:30:00`, arrival: `${RETURN_ON}T14:10:00`, duration: 220 };
+    const FARE = { totalPrice: 400, currency: 'EUR', outbound: { legs: [OUT] }, inbound: { legs: [BACK] }, flightKeys: ['k'], baggage: { checkedKg: 20, checkedPieces: 0, handKg: 8 } };
+    const base = post.getMockImplementation();
+    post.mockImplementation((url, body) => (String(url).includes('flight-availability/search')
+      ? Promise.resolve({ data: { results: { airtuerk: { flights: [FARE] } } } })
+      : base(url, body)));
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    await checkFirstDay(user);
+    await screen.findByText(/je vakantie is beschikbaar/i);
+
+    // Added on the checkout page, not here — and never implied to be in the price.
+    const transfer = await waitFor(() => {
+      const el = [...container.querySelectorAll('.overview-row')].find((r) => /luchthaventransfer/i.test(r.textContent));
+      expect(el).toBeTruthy();
+      return el;
+    });
     expect(transfer).toHaveTextContent(/optioneel bij te boeken/i);
+    const probe = post.mock.calls.find(([u]) => String(u).includes('transfer-availability'));
+    expect(probe[1].outbound).toBe(`${CHECK_IN}T10:30:00`);
   });
 
   it('on a stay alone names check-in and check-out, the length, and no airport', async () => {

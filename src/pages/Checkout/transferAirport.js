@@ -1,3 +1,5 @@
+import { flightDirections } from './flightDirections';
+
 /**
  * The airport an airport transfer starts from: where the outbound flight LANDS.
  *
@@ -9,8 +11,9 @@
  *
  * In order of trust:
  *   1. `outTo`, the arrival of the last outbound leg as the hotel page split the flight;
- *   2. the last outbound leg of the raw legs (round trips split down the middle, as the
- *      pickup time is), for a booking handed over before `outTo` existed;
+ *   2. the last outbound leg: `outLegs` as the checkout split them (flightDirections), or the
+ *      raw legs split by `outCount` / where they reach the destination, for a booking handed
+ *      over before `outTo` existed;
  *   3. the destination code, the old behaviour, when there is no flight to read.
  * Only a three-letter code counts as an airport; `outTo` can carry "SAW Istanbul".
  */
@@ -19,8 +22,7 @@ const iata = (v) => {
   return /^[A-Z]{3}$/.test(s) ? s : null;
 };
 
-export function transferAirport({ outTo, legs, tripType, destination } = {}) {
-  const all = Array.isArray(legs) ? legs : [];
-  const outLegs = tripType === 'roundtrip' ? all.slice(0, Math.ceil(all.length / 2)) : all;
-  return iata(outTo) || iata(outLegs[outLegs.length - 1]?.to) || destination || null;
+export function transferAirport({ outTo, outLegs, legs, tripType, outCount, to, destination } = {}) {
+  const out = Array.isArray(outLegs) ? outLegs : flightDirections({ legs, tripType, outCount, to }).out;
+  return iata(outTo) || iata(out[out.length - 1]?.to) || destination || null;
 }

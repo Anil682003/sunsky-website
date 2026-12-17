@@ -55,7 +55,9 @@
     "checkInTime": "Check-In Time",
     "checkOutTime": "Check-Out Time",
     "earlyCheckIn": "Early Check-In",
-    "lateCheckOut": "Late Check-Out"
+    "lateCheckOut": "Late Check-Out",
+    "checkIn": "Check-in",
+    "checkInNote": "Please note: your room is available from the hotel's official check-in time. Immediate room access is not guaranteed if you arrive early."
   },
   "important": {
     "title": "Important Hotel Information"
