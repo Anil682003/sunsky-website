@@ -34,7 +34,7 @@ import {
   robotsTxt, sitemapXml, isKnownRoute, STATIC_SITEMAP_PATHS, holidayLandingRedirect,
   resolveSeoPage, seoHeadTags, seoSitemapPaths, canonicalForHotel, organizationScript, siteVerificationTag,
   seoBodyHtml, withRootContent,
-  siteForHost, hreflangTags,
+  siteForHost, hreflangTags, staticPageHeadTags,
 } from './seo.js';
 import { countryOfIp, clientIp } from './geo.js';
 import { startPricingRounding, withRoundingMeta } from './pricingRounding.js';
@@ -533,6 +533,13 @@ const server = http.createServer(async (req, res) => {
       const home = withHomepageSeo(html).replace(CANONICAL_RE, '').replace(/[ \t]*<\/head>/i,
         `    <link rel="canonical" href="${esc(`${site.origin}/`)}" />\n${hreflangTags('/', esc)}\n  </head>`);
       await sendHtml(req, res, home, req.method, 200);
+      return;
+    }
+    // The other pages the sitemap lists (/about, /faq ...): the same canonical + hreflang pair.
+    const staticTags = staticPageHeadTags(pathname, site.origin, esc);
+    if (staticTags) {
+      const page = html.replace(CANONICAL_RE, '').replace(/[ \t]*<\/head>/i, `${staticTags}\n  </head>`);
+      await sendHtml(req, res, page, req.method, 200);
       return;
     }
     await sendHtml(req, res, html, req.method, 200);

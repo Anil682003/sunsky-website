@@ -315,6 +315,18 @@ export function hreflangTags(path, esc) {
   ].join('\n');
 }
 
+/**
+ * PURE. Canonical + hreflang for the app's own pages that the sitemap lists (/about, /faq ...).
+ * Without them the same Dutch page answers on www.sunsky.be and www.sunsky.nl with no signal,
+ * and Google picks one domain itself. Returns '' for any other path. The homepage keeps its
+ * own branch in server/index.js.
+ */
+export function staticPageHeadTags(pathname, origin, esc) {
+  const p = String(pathname || '').replace(/\/+$/, '') || '/';
+  if (p === '/' || !STATIC_SITEMAP_PATHS.includes(p)) return '';
+  return `    <link rel="canonical" href="${esc(origin + p)}" />\n${hreflangTags(p, esc)}`;
+}
+
 export function seoHeadTags(page, origin, esc) {
   const out = [];
   if (page.metaDescription) {

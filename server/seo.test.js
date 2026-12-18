@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import {
   APP_ROUTES, isKnownRoute, robotsTxt, sitemapXml, STATIC_SITEMAP_PATHS,
   organizationJsonLd, organizationScript, siteVerificationTag, holidayLandingRedirect,
-  seoBodyHtml, withRootContent,
+  seoBodyHtml, withRootContent, staticPageHeadTags,
 } from './seo.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -390,5 +390,30 @@ describe('seoBodyHtml', () => {
     expect(withRootContent(shell, '<h1>x</h1>')).toBe('<body><div id="root"><h1>x</h1></div><script></script></body>');
     expect(withRootContent(shell, '')).toBe(shell);
     expect(withRootContent(shell, '$& $1')).toContain('<div id="root">$& $1</div>');
+  });
+});
+
+describe('staticPageHeadTags: the sitemap pages name their own domain', () => {
+  const id = (s) => s;
+  it('gives /about on sunsky.nl a self canonical and the reciprocal hreflang trio', () => {
+    const tags = staticPageHeadTags('/about', 'https://www.sunsky.nl', id);
+    expect(tags).toContain('<link rel="canonical" href="https://www.sunsky.nl/about" />');
+    expect(tags).toContain('hreflang="nl-BE" href="https://www.sunsky.be/about"');
+    expect(tags).toContain('hreflang="nl-NL" href="https://www.sunsky.nl/about"');
+    expect(tags).toContain('hreflang="x-default" href="https://www.sunsky.be/about"');
+  });
+  it('gives the same page on sunsky.be its own canonical', () => {
+    expect(staticPageHeadTags('/faq', 'https://www.sunsky.be', id))
+      .toContain('<link rel="canonical" href="https://www.sunsky.be/faq" />');
+  });
+  it('covers every sitemap page except the homepage, which has its own branch', () => {
+    for (const p of STATIC_SITEMAP_PATHS.filter((x) => x !== '/')) {
+      expect(staticPageHeadTags(p, 'https://www.sunsky.nl', id)).toContain(`https://www.sunsky.nl${p}"`);
+    }
+    expect(staticPageHeadTags('/', 'https://www.sunsky.nl', id)).toBe('');
+  });
+  it('drops a trailing slash and leaves other app pages alone', () => {
+    expect(staticPageHeadTags('/contact/', 'https://www.sunsky.nl', id)).toContain('href="https://www.sunsky.nl/contact" />');
+    for (const p of ['/results', '/checkout', '/account', '/hotel/123', '/login']) expect(staticPageHeadTags(p, 'https://www.sunsky.nl', id)).toBe('');
   });
 });
