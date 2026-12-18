@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo } from 'react';
+import { breadcrumbJsonLd as buildBreadcrumbJsonLd } from './breadcrumbJsonLd';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import axiosInstance from '../../services/axiosInstance';
@@ -419,17 +420,5 @@ function articleJsonLd(page) {
   };
 }
 
-/** BreadcrumbList, which §15 lists as in scope for Phase 1. */
-function breadcrumbJsonLd(page) {
-  const origin = SITE_ORIGIN;
-  return {
-    '@context': 'https://schema.org',
-    '@type': 'BreadcrumbList',
-    itemListElement: page.breadcrumbs.map((c, i) => ({
-      '@type': 'ListItem',
-      position: i + 1,
-      name: c.label,
-      ...(c.path ? { item: `${origin}${c.path}` } : {}),
-    })),
-  };
-}
+/** BreadcrumbList (§15): ./breadcrumbJsonLd.js, at this site's own domain. */
+const breadcrumbJsonLd = (page) => buildBreadcrumbJsonLd(page, SITE_ORIGIN);
