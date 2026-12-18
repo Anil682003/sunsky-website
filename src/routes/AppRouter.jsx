@@ -29,7 +29,7 @@ function PageLoader() {
   );
 }
 
-function renderRoute({ path, component: Component, layout, footer, protected: isProtected }) {
+function renderRoute({ path, component: Component, layout, footer, commercial, protected: isProtected }) {
   // Each page in its own boundary: a crash is reported and the header and footer stay.
   // The loader sits inside the layout, so the header and footer stay while a page file loads.
   let element = <ErrorBoundary key={path}><Suspense fallback={<PageLoader />}><Component /></Suspense></ErrorBoundary>;
@@ -39,7 +39,7 @@ function renderRoute({ path, component: Component, layout, footer, protected: is
   }
 
   if (layout) {
-    element = <Layout footer={footer !== false}>{element}</Layout>;
+    element = <Layout footer={footer === undefined ? true : footer} commercial={commercial === true}>{element}</Layout>;
   }
 
   return <Route key={path} path={path} element={element} />;

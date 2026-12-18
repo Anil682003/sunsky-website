@@ -147,6 +147,12 @@
   },
   "footer": {
     "brandDescription": "Your trusted travel partner for unforgettable sun-soaked holidays around the world.",
+    "commercialTitle": "Your next holiday starts here",
+    "trustTitle": "Safe & trusted",
+    "helpTitle": "We are happy to help",
+    "helpLink": "Contact & frequently asked questions",
+    "shareTitle": "Share your experience",
+    "shareSub": "Review us on Trustpilot",
     "paymentMethod": "Payment method",
     "inviteTitle": "Travelled with us?",
     "inviteText": "Tell the next traveller how it went. It takes a minute, and it helps someone choose their holiday with a bit more confidence.",
