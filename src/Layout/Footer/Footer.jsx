@@ -282,7 +282,7 @@ export default function Footer({ commercial = false, legal = true }) {
       {legal && (
       <section className={styles.legal}>
         <div className={`${styles.wrap} ${styles.legalGrid}`}>
-          {legalGroups.map((s) => <FooterGroup key={s.key} {...groupProps(s)} variant="legal" />)}
+          {legalGroups.map((s) => <FooterGroup key={s.key} {...groupProps(s)} variant="legalCol" />)}
         </div>
       </section>
       )}

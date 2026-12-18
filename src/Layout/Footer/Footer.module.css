@@ -182,6 +182,8 @@
 .pay:hover { color:var(--blue-deep); }
 
 /* ── Company and legal block ───────────────────────────────────────────────── */
+/* The band. A legal column inside it is .legalCol, never .legal: the two would
+   share this padding and every column would be inset by the band's own gutter. */
 .legal { background:var(--footer-legal-bg, var(--blue-light)); padding:36px var(--gutter) 30px; }
 .legalGrid {
   display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr));
