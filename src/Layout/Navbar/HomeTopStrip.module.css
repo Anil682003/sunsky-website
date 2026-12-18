@@ -80,10 +80,18 @@
 .right { display: flex; align-items: center; flex-shrink: 0; }
 
 
-/* Phone: only the announcement, left-aligned, the strip at 36px (the component sets it). */
+/* Phone: only the announcement, left-aligned, the strip at 52px (the component sets it).
+   Two lines, not one cut short: 360px leaves about 180px beside the pill and a season's
+   sentence wants nearer 290px, so on one line it always ended mid-word (SUNSKY mobile
+   audit, P2). Clamped at two, so the height stays a constant every page can clear. */
 @media (max-width: 900px) {
   .inner { width: 100%; padding: 0 16px; gap: 8px; }
-  .center { justify-content: flex-start; gap: 8px; }
+  .center { justify-content: flex-start; gap: 8px; white-space: normal; }
+  .text {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    white-space: normal; text-overflow: clip;
+    line-height: 1.25;
+  }
   .pill { height: 24px; padding: 0 9px; }
   .close { margin-left: auto; width: 26px; height: 26px; }
 }

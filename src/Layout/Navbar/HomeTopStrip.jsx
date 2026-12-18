@@ -21,7 +21,10 @@ import { readDismissed, writeDismissed } from './dismissedAnnouncement';
 // rating has no room, the language switch is in the menu), so there closing removes the strip.
 const PHONE_QUERY = '(max-width: 900px)';
 const STRIP_H = 54;
-const PHONE_H = 36;
+// Two lines of announcement on a phone (HomeTopStrip.module.css clamps it there), so the band
+// is taller than the single line it used to hold. Still a constant: the height never depends on
+// how long the editor's sentence is, which is what --announce-h promises every page.
+const PHONE_H = 52;
 
 const isPhone = () => (typeof window.matchMedia === 'function' ? window.matchMedia(PHONE_QUERY).matches : false);
 

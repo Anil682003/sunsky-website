@@ -326,6 +326,12 @@
 .main {
   padding: 24px var(--results-gutter) 80px;
   display: flex; gap: 26px;
+  /* "Search holidays" scrolls this block to the top of the viewport (Results.jsx, searchFromBar).
+     The header is fixed, so without a margin of its own the scroll parks the first hotel behind
+     it: on a phone that is 140px of card, the photo and the name (SUNSKY mobile audit). The same
+     calc the FAQ and the static pages already use, so every scroll target clears the header by
+     the same amount. */
+  scroll-margin-top: calc(var(--nav-h) + 12px);
 }
 
 /* ════════ Sidebar ════════

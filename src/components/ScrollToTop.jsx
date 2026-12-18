@@ -1,5 +1,5 @@
 import { useLayoutEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigationType } from 'react-router-dom';
 
 /**
  * React Router keeps the window scroll position across navigations, so following
@@ -16,11 +16,19 @@ import { useLocation } from 'react-router-dom';
  *
  * Search-param changes are ignored on purpose — the results page rewrites its own
  * query string while filtering and paginating, and must not be yanked to the top.
+ *
+ * Back and forward are left alone (navigationType POP). The browser already restores the
+ * offset it recorded for that entry, and overriding it dumped travellers at the top of the
+ * results list every time they came back from a hotel — which is why hotel cards used to open
+ * a second tab on phones instead of navigating in place (SUNSKY mobile audit, FE-006).
  */
 export default function ScrollToTop() {
   const { pathname } = useLocation();
+  const navigationType = useNavigationType();
 
   useLayoutEffect(() => {
+    if (navigationType === 'POP') return;
+
     const html = document.documentElement;
     const previous = html.style.scrollBehavior;
 
@@ -29,7 +37,7 @@ export default function ScrollToTop() {
     html.scrollTop = 0;
     document.body.scrollTop = 0;   // Safari keeps the offset on <body>
     html.style.scrollBehavior = previous;
-  }, [pathname]);
+  }, [pathname, navigationType]);
 
   return null;
 }

@@ -272,6 +272,10 @@
 @media (max-width: 560px) {
   .grid { grid-template-columns: 1fr; gap: 16px; }
   .media { aspect-ratio: 16 / 9; }
+  /* One destination per row on a phone. Two columns left each name about 72px, which cut
+     "Costa Brava & Barcelona-kust" down to its first word (SUNSKY mobile audit, P2); the
+     full width fits every destination we sell. */
+  .destPanel { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {

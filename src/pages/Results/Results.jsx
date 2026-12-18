@@ -7,6 +7,7 @@ import { facetName } from '../../utils/facetName';
 import { useSelector } from 'react-redux';
 import { fetchFavouriteCodes, addFavourite, removeFavourite } from '../../api';
 import useApi from '../../hooks/useApi';
+import useIsPhone from '../../hooks/useIsPhone';
 import { ENDPOINTS } from '../../api/endpoints';
 // The admin through the site's own client (VITE_API_URL): utils/ip's BASE_URL is localhost in the
 // committed copy, so a fetch on it failed on the live site (23 Oct).
@@ -654,6 +655,9 @@ function AirportList({ rows, selected, onPick, multiple, name, language, unavail
  */
 export default function Results({ baseQuery = null, seo = null } = {}) {
   const { t, i18n: i18nInstance } = useTranslation('results');
+  // A hotel card opens a second tab on a desktop and navigates in place on a phone: see the
+  // card's CTA below for why.
+  const phone = useIsPhone();
   // Admin overrides for the results heading (Homepage Settings → Results page headings).
   // Same shared call as useHomepageConfig (api/index), made through useApi directly.
   const { data: cmsConfig } = useApi(ENDPOINTS.homepageConfig, {
@@ -4787,19 +4791,27 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
                       {!h.noFromPrice && !h.onRequest && priceKnown && (
                         <LocalCosts cost={h.localCost} payable={payableTotal} className={styles.rcLocalCosts} />
                       )}
-                      {/* Opens in a NEW TAB, so the search results survive: comparing hotels is
-                          the whole job of this page, and going back used to mean re-running the
-                          search and losing scroll position and any loaded pages.
-                          `rel="noopener"` is not optional — without it the opened tab gets a
-                          window.opener handle back to this one (reverse tabnabbing). "noreferrer"
-                          rides along for older browsers that ignore noopener.
+                      {/* Opens in a NEW TAB on a DESKTOP, so the search results survive:
+                          comparing hotels is the whole job of this page, and going back used to
+                          mean re-running the search and losing scroll position and any loaded
+                          pages.
+                          On a PHONE it navigates in place. A second tab there is not a second
+                          window the traveller can glance at; it is a tab they have to find in
+                          the tab switcher to get back to their results, which breaks the journey
+                          rather than protecting it (SUNSKY mobile audit, FE-006). Back works
+                          instead: ScrollToTop leaves browser-restored positions alone, so it
+                          returns them to the card they left.
+                          `rel="noopener"` is not optional on the desktop path — without it the
+                          opened tab gets a window.opener handle back to this one (reverse
+                          tabnabbing). "noreferrer" rides along for older browsers that ignore
+                          noopener.
                           It stays a real <Link>, so cmd/ctrl/middle-click and "copy link address"
                           all still behave; target only changes the default click. */}
                       <Link
                         className={h.onRequest ? `${styles.rcCta} ${styles.rcCtaLive}` : styles.rcCta}
                         to={detailHref(h, dispName, dispStars, hotelDest, curImg, flightFare?.origin)}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        target={phone ? undefined : '_blank'}
+                        rel={phone ? undefined : 'noopener noreferrer'}
                       >
                         {h.onRequest
                           ? t('card.viewLivePrices', 'Click to view live prices')
