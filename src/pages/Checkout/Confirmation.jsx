@@ -225,7 +225,7 @@ export default function Confirmation({
             // Only data we actually have — no placeholder hotel phone/fax/email.
             address: [booking.loc],
           },
-          stay: { earlyCheckIn: 'Subject to availability', lateCheckOut: 'Subject to availability' },
+          stay: {},
           important: [
             'Deposit on arrival.',
             'Please note: if cancelled, modified or in case of no-show, the hotel price of the reservation will be charged.',

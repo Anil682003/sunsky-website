@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react';
 import Hero from '../Home/sections/Hero';
 import SeoContent from '../../components/SeoContent/SeoContent';
-import { campaignHotelQuery } from '../../utils/landingQuery';
+import { campaignHotelQuery, campaignLastMinuteAiQuery, campaignFlightHotelQuery } from '../../utils/landingQuery';
 import styles from './SeoLanding.module.css';
 
 const Results = lazy(() => import('../Results/Results'));
@@ -21,6 +21,18 @@ const CAMPAIGN_FLIGHTS = 'FLIGHTS';
  * holiday-type landing pages (/zonvakanties/turkije).
  */
 const CAMPAIGN_HOTELS = 'HOTELS';
+/**
+ * Last Minute All Inclusive (Levent, 16 Dec 2026: /last-minute-all-inclusive): the results page with
+ * the Last Minute window as its default (not a restriction: the traveller's own dates win) and the
+ * All Inclusive filter ticked, with the page's H1, intro and text in it.
+ */
+const CAMPAIGN_LAST_MINUTE_AI = 'LAST_MINUTE_AI';
+/**
+ * Flight + Hotel (06R.07, Levent 17 Dec 2026: /vakanties-vanaf-dusseldorf): the existing Flight +
+ * Hotel results with the page's departure airports preselected (the visitor can change them), for
+ * the page's destination or country when it names one, with the page's H1, intro and text in it.
+ */
+const CAMPAIGN_FLIGHT_HOTEL = 'FLIGHT_HOTEL';
 
 const campaignForm = (page) => String(page?.search?.themeCode || '').trim().toUpperCase();
 
@@ -33,6 +45,22 @@ export default function CampaignPage({ page }) {
     return (
       <Suspense fallback={<div className={styles.page} />}>
         <Results baseQuery={campaignHotelQuery(page)} seo={page} />
+      </Suspense>
+    );
+  }
+
+  if (campaignForm(page) === CAMPAIGN_LAST_MINUTE_AI) {
+    return (
+      <Suspense fallback={<div className={styles.page} />}>
+        <Results baseQuery={campaignLastMinuteAiQuery(page)} seo={page} />
+      </Suspense>
+    );
+  }
+
+  if (campaignForm(page) === CAMPAIGN_FLIGHT_HOTEL) {
+    return (
+      <Suspense fallback={<div className={styles.page} />}>
+        <Results baseQuery={campaignFlightHotelQuery(page)} seo={page} />
       </Suspense>
     );
   }

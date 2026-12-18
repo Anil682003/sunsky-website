@@ -3653,12 +3653,15 @@ export default function HotelDetail() {
     if (transport !== 'package' || !liveChecked || !destination || !hotelCode) return;
     const day = pd?.iso || baseCheckIn;
     if (!day) return;
-    const key = `${destination}|${hotelCode}|${day}`;
-    if (transferAskedRef.current === key) return;
-    transferAskedRef.current = key;
+    // Timed to the flight's landing, never a guessed hour (Levent, 17 Dec 2026): checkout offers
+    // no transfer without the flight times, so this row is not promised without them either.
     const arr = liveFlight?.outLegs?.[liveFlight.outLegs.length - 1]?.arrival;
     const arrOk = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(arr || ''));
-    const outbound = arrOk ? `${String(arr).slice(0, 16)}:00` : `${day}T12:00:00`;
+    if (!arrOk) { setTransferOffered(false); return; }
+    const outbound = `${String(arr).slice(0, 16)}:00`;
+    const key = `${destination}|${hotelCode}|${day}|${outbound}`;
+    if (transferAskedRef.current === key) return;
+    transferAskedRef.current = key;
     axiosInstance.post('/transfer-availability/search', {
       fromType: 'IATA', fromCode: destination,
       toType: 'ATLAS', toCode: String(hotelCode),
