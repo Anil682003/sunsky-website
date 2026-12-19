@@ -86,6 +86,8 @@ import {
 import { usePackageMatrix, sevenColumns } from './usePackageMatrix';
 import { usePackageAirports } from '../../hooks/usePackageAirports';
 import { usePackageDepartureDates, makeIsUnavailable, makeDurationUnavailable, departureSummary } from '../../hooks/usePackageDepartureDates';
+import { hotelGallery } from './hotelGallery';
+import { takeHotelRecord } from './hotelRecord';
 import './HotelDetail.css';
 // SUNSKY Design 3.0 colour master: colour only, loaded after the page styles so it wins.
 import './HotelDetail.colours.css';
@@ -1820,13 +1822,10 @@ export default function HotelDetail() {
   useEffect(() => {
     if (state?.info || !hotelCode) return;
     let cancelled = false;
-    fetch(`${CONTRACTS_API}/hotels/bulk`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ hotelCodes: [String(hotelCode)] }),
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { const rec = d?.data?.[0]; if (cancelled) return; if (rec) setFetchedInfo(rec); setInfoSettled(true); })
+    // The request may already be on its way: started at boot from the code in the page head
+    // (hotelRecord.js), so the name, location and photos no longer wait for the SEO resolve.
+    takeHotelRecord(hotelCode)
+      .then((rec) => { if (cancelled) return; if (rec) setFetchedInfo(rec); setInfoSettled(true); })
       .catch(() => { if (!cancelled) setInfoSettled(true); /* keep whatever the URL gave us */ });
     return () => { cancelled = true; };
   }, [hotelCode, state?.info]);
@@ -1865,7 +1864,9 @@ export default function HotelDetail() {
   // Prefer the clean geo city (info.cityName) over the raw supplier text (info.city) and over
   // hotel.loc — the latter is the SEARCH SCOPE label (e.g. "Costa del Sol" for a multi-city
   // search), not necessarily this hotel's own city.
-  const locLabel = info?.cityName || info?.city || hotel?.loc || 'Greece, Zakynthos, Agios Sostis';
+  // Empty until the record arrives: a placeholder place name ("Greece, Zakynthos") showed on
+  // every hotel while it loaded.
+  const locLabel = info?.cityName || info?.city || hotel?.loc || '';
   // The hotel's district ("Gumbet", "Taksim"), shown next to the city — skipped when it just
   // repeats the city name.
   const zoneLabel = info?.zoneName && info.zoneName.toLowerCase() !== String(locLabel).toLowerCase()
@@ -1916,16 +1917,15 @@ export default function HotelDetail() {
   //
   // MASTER-FIRST: sorted by the admin's visualOrder (the promoted master image has the lowest
   // value), so the hero and the first gallery tile are always the master image.
-  const imgOrder = (im) => im?.visualOrder ?? im?.order ?? 999;
-  const realImages = Array.isArray(info?.images) && info.images.length
-    ? [...info.images].sort((a, b) => imgOrder(a) - imgOrder(b)).map((im) => im.url).filter(Boolean)
-    : null;
+  // At most 40 general photos, main image first, room photos apart and kept (hotelGallery.js).
+  const gallery = hotelGallery(info?.images);
+  const realImages = gallery.general.length ? gallery.general.map((im) => im.url) : null;
   //
   // When the record has none, the only honest candidate left is the thumbnail the results
   // card carried in; with neither, `images` is EMPTY and the hero paints the illustrated
   // fallback rather than someone else's hotel.
   const cardImg = typeof hotel?.img === 'string' && hotel.img.trim() ? hotel.img.trim() : null;
-  const images = realImages && realImages.length ? realImages.slice(0, 30) : (cardImg ? [cardImg] : []);
+  const images = realImages && realImages.length ? realImages : (cardImg ? [cardImg] : []);
 
   // Sources the CDN refused, collected from the tiles. A record can list photos that do not
   // exist at any size (18684: 31 rows, none served), and five separate "this one failed"
@@ -1936,7 +1936,8 @@ export default function HotelDetail() {
   const mosaic = images.slice(0, 5);
   const mosaicDead = mosaic.length > 0 && mosaic.every((src) => deadImages.has(src));
 
-  const photoCount = realImages?.length || images.length;
+  // What the gallery shows: the capped general photos plus every room photo.
+  const photoCount = (realImages?.length || images.length) + (realImages ? gallery.rooms.length : 0);
   const hasPhotos = images.length > 0 && !mosaicDead;
   // Still waiting on /hotels/bulk and nothing to show meanwhile — skeleton, not fallback.
   const photosLoading = !hasPhotos && !mosaicDead && !infoSettled;
@@ -1950,9 +1951,9 @@ export default function HotelDetail() {
   // Rooms, Pool, Beach, Bar…). Demo/fallback images carry no type, so `photoCats` stays
   // null there and the categorized explorer simply isn't offered.
   const photoCats = (() => {
-    if (!Array.isArray(info?.images) || !info.images.length) return null;
+    if (!gallery.general.length && !gallery.rooms.length) return null;
     const by = new Map();
-    const sorted = [...info.images].sort((a, b) => (a.order ?? a.visualOrder ?? 999) - (b.order ?? b.visualOrder ?? 999));
+    const sorted = [...gallery.general, ...gallery.rooms].sort((a, b) => (a.order ?? a.visualOrder ?? 999) - (b.order ?? b.visualOrder ?? 999));
     for (const im of sorted) {
       if (!im?.url) continue;
       const raw = PHOTO_TYPE_ALIAS[im.imageTypeCode] || im.imageTypeCode;
@@ -2452,9 +2453,11 @@ export default function HotelDetail() {
 
   // animate rating bars once Reviews tab is opened
 
-  // preload gallery images so the lightbox and tiles paint instantly
+  // Preload only the mosaic's photos (hero + 4 tiles). The rest load when the gallery or the
+  // lightbox shows them (lazy), not all at once when the page opens: on a phone that was up to
+  // 30 full-size photos competing with the page itself.
   useEffect(() => {
-    images.forEach((src) => { const im = new window.Image(); im.src = src; });
+    images.slice(0, 5).forEach((src) => { const im = new window.Image(); im.src = src; });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -4755,11 +4758,13 @@ export default function HotelDetail() {
                 : hotelName}</h1>
               <div className="hhm">
                 <span className="hhs"><RatingMarks rating={dispRating} keySize={16} /></span>
-                <span className="hhl">
-                  {ICON.pin}
-                  {zoneLabel && <><span className="hhl-zone">{zoneLabel}</span><span className="hhl-dot">·</span></>}
-                  {locLabel}
-                </span>
+                {(locLabel || zoneLabel) && (
+                  <span className="hhl">
+                    {ICON.pin}
+                    {zoneLabel && <><span className="hhl-zone">{zoneLabel}</span><span className="hhl-dot">·</span></>}
+                    {locLabel}
+                  </span>
+                )}
                 {/* TripAdvisor rating, /10. From the harvested store (info.review) — no live
                     call — with the live one as a fallback for a not-yet-harvested hotel.
                     Renders nothing at all for an unrated hotel. */}

@@ -352,6 +352,10 @@ export function seoHeadTags(page, origin, esc) {
   if (page.robots && page.robots !== 'index,follow') {
     out.push(`    <meta name="robots" content="${esc(page.robots)}">`);
   }
+  // A hotel page's Hotelbeds code, so the app can ask for the hotel's record as it boots instead
+  // of after the SEO resolve (src/pages/HotelDetail/hotelRecord.js).
+  const hotelCode = page.pageType === 'HOTEL' ? String(page.search?.hotelCode ?? '') : '';
+  if (/^\d+$/.test(hotelCode)) out.push(`    <meta name="sunsky-hotel-code" content="${hotelCode}">`);
   return out.join('\n');
 }
 
