@@ -36,6 +36,8 @@ import { nightsToDays, stayDays, packageTravelDays } from '../../utils/durations
 import { trackViewItem } from '../../analytics';
 import { countryName } from '../../utils/countryName';
 import { useSeoHotelCode } from '../SeoLanding/seoHotelCode';
+import useHotelSeoContent from './useHotelSeoContent';
+import HotelSeoBlock from './HotelSeoBlock';
 import { rateDetails, boardInfo, decodeEntities } from '../../utils/rateDetails';
 import {
   splitRoundTrip, flightFacets, applyFlightFilters, sortFlights, SORTS, dedupeFares,
@@ -1771,6 +1773,12 @@ export default function HotelDetail() {
   const { hotelCode: paramHotelCode } = useParams();
   const seoHotelCode = useSeoHotelCode();
   const hotelCode = paramHotelCode || seoHotelCode;
+
+  /**
+   * The Intro and Main Content an author wrote for this hotel in CMS -> SEO Pages
+   * (08.21.09 V1.0). Null when nothing is written, and then no block is rendered.
+   */
+  const seoBlock = useHotelSeoContent(hotelCode);
   const { state } = useLocation();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -6408,6 +6416,12 @@ export default function HotelDetail() {
                     )}
                   </section>
                 )}
+
+                {/* ── The authored SEO text ───────────────────────────────────
+                    Immediately under the Hotelbeds description and photos, above "Hotel in
+                    het kort", exactly where the approved mock-up puts it (08.21.09 V1.0).
+                    Renders nothing at all when the CMS has no text for this hotel. */}
+                <HotelSeoBlock block={seoBlock} hotelName={hotelName} icon={ICON.info} />
 
                 {/* ── Hotel at a glance ───────────────────────────────────────
                     Board is deliberately absent until a stay has actually been priced.

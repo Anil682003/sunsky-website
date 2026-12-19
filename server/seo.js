@@ -245,8 +245,12 @@ export async function seoSitemapPaths(apiBase, timeoutMs = 5000) {
  * canonical at the readable URL consolidates the two without moving anybody.
  *
  * Shares the SEO cache, keyed distinctly so a code can never collide with a path.
+ *
+ * Since 08.21.09 V1.0 the resolver answers the code form with the WHOLE page, so this one
+ * request also carries the authored Intro and Main Content. That is what lets the code URL
+ * put the same words in its server-rendered HTML as the readable URL, without asking twice.
  */
-export async function canonicalForHotel(apiBase, hotelCode, timeoutMs = 2000) {
+export async function seoPageForHotel(apiBase, hotelCode, timeoutMs = 2000) {
   if (!/^\d+$/.test(String(hotelCode))) return null;
   const key = `#hotel:${hotelCode}`;
 
@@ -265,7 +269,7 @@ export async function canonicalForHotel(apiBase, hotelCode, timeoutMs = 2000) {
       if (res.status === 404) return cacheSeo(key, null);
       if (!res.ok) return null;
       const body = await res.json();
-      return cacheSeo(key, body?.data?.canonicalPath || null);
+      return cacheSeo(key, body?.data || null);
     } catch {
       // No opinion. The caller keeps the self-canonical it would have used anyway.
       return null;
@@ -277,6 +281,12 @@ export async function canonicalForHotel(apiBase, hotelCode, timeoutMs = 2000) {
 
   seoInflight.set(key, run);
   return run;
+}
+
+/** Just the readable URL for a hotel code, or null. */
+export async function canonicalForHotel(apiBase, hotelCode, timeoutMs = 2000) {
+  const page = await seoPageForHotel(apiBase, hotelCode, timeoutMs);
+  return page?.canonicalPath || null;
 }
 
 /**

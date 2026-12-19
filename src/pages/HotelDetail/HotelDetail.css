@@ -3692,6 +3692,36 @@
 }
 .sd .hi-link:hover { gap: 9px; }
 
+/* ── The authored SEO text (08.21.09 V1.0) ──
+   One card under the About block: the Intro on screen, the Main Content behind "Meer lezen".
+   It borrows the About card's type and spacing rather than introducing a second look, and
+   the body is in the page whether it is open or not, so a crawler reads all of it. */
+.sd .hi-seo-intro {
+  margin: 0;
+  font-size: var(--fs-body); line-height: 1.85; color: var(--text-sec);
+}
+.sd .hi-seo-body { margin-top: 14px; }
+.sd .hi-seo-article > *:first-child { margin-top: 0; }
+.sd .hi-seo-article p {
+  margin: 0 0 12px;
+  font-size: var(--fs-body); line-height: 1.85; color: var(--text-sec);
+}
+.sd .hi-seo-article h2, .sd .hi-seo-article h3 {
+  font-family: 'Sora', sans-serif; color: var(--dark); letter-spacing: -.2px;
+  margin: 20px 0 8px;
+}
+.sd .hi-seo-article h2 { font-size: var(--fs-small); font-weight: 700; }
+.sd .hi-seo-article h3 { font-size: var(--fs-small); font-weight: 600; }
+.sd .hi-seo-article ul { margin: 0 0 12px; padding-left: 20px; }
+.sd .hi-seo-article li {
+  margin-bottom: 6px;
+  font-size: var(--fs-body); line-height: 1.7; color: var(--text-sec);
+}
+.sd .hi-seo-article a { color: var(--blue); font-weight: 600; text-decoration: underline; }
+/* The chevron points down once the text is open, so the control says which way it goes. */
+.sd .hi-seo-chev { transition: transform .25s var(--ease); }
+.sd .hi-seo-chev-open { transform: rotate(90deg); }
+
 .sd .hi-gallery { display: flex; flex-direction: column; gap: 8px; }
 .sd .hi-gallery-hero {
   position: relative; display: block; width: 100%; aspect-ratio: 16/10;

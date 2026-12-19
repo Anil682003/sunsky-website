@@ -32,7 +32,7 @@ import { hotelImage } from '../src/utils/hotelImage.js';
 import { localizedDescription } from '../src/utils/hotelContentLanguage.js';
 import {
   robotsTxt, sitemapXml, isKnownRoute, STATIC_SITEMAP_PATHS, holidayLandingRedirect,
-  resolveSeoPage, seoHeadTags, seoSitemapPaths, canonicalForHotel, organizationScript, siteVerificationTag,
+  resolveSeoPage, seoHeadTags, seoSitemapPaths, seoPageForHotel, organizationScript, siteVerificationTag,
   seoBodyHtml, withRootContent,
   siteForHost, hreflangTags, staticPageHeadTags,
 } from './seo.js';
@@ -471,10 +471,16 @@ const server = http.createServer(async (req, res) => {
            tells Google which of the two to keep without redirecting the code URLs already
            sitting in shares, favourites and emails. Falls back to self-canonical whenever
            the readable URL cannot be built or the admin API has no answer. */
-        const readable = await canonicalForHotel(ADMIN_API, code);
+        const seoPage = await seoPageForHotel(ADMIN_API, code);
+        const readable = seoPage?.canonicalPath || null;
         const canonical = `${site.origin}${readable || pathname}`;
         const preview = hotelPreview(code, usable, url.searchParams);
-        await sendHtml(req, res, stamp(html, preview, shared, canonical, { locale: site.locale, canonicalPath: readable || pathname }), req.method);
+        /* The authored Intro and Main Content in the HTML, as on the readable URL
+           (08.21.09 V1.0: the complete content in the initial page HTML). The same answer
+           that gave the canonical above carries them, so this costs no second request, and
+           React replaces the block with the same words when the page starts. */
+        const shell = withRootContent(html, seoBodyHtml(seoPage, esc));
+        await sendHtml(req, res, stamp(shell, preview, shared, canonical, { locale: site.locale, canonicalPath: readable || pathname }), req.method);
         return;
       }
     }

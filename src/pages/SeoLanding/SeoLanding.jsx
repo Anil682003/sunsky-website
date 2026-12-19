@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import axiosInstance from '../../services/axiosInstance';
 import { ENDPOINTS } from '../../api/endpoints';
 import styles from './SeoLanding.module.css';
-import { SeoHotelCodeContext } from './seoHotelCode';
+import { SeoHotelCodeContext, SeoHotelPageContext } from './seoHotelCode';
 import HotelDetail from '../HotelDetail/HotelDetail';
 import SeoOffers from './SeoOffers';
 import HolidayType from '../HolidayType/HolidayType';
@@ -200,7 +200,12 @@ export default function SeoLanding() {
   if (page?.status === 'OK' && page.pageType === 'HOTEL' && page.search?.hotelCode) {
     return (
       <SeoHotelCodeContext.Provider value={page.search.hotelCode}>
-        <HotelDetail />
+        {/* The authored Intro and Main Content travel down with the code: this component
+            has already resolved them, and the hotel page shows them in a block of their own
+            (08.21.09 V1.0). Handing them over costs no second request. */}
+        <SeoHotelPageContext.Provider value={page}>
+          <HotelDetail />
+        </SeoHotelPageContext.Provider>
       </SeoHotelCodeContext.Provider>
     );
   }

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import {
   APP_ROUTES, isKnownRoute, robotsTxt, sitemapXml, STATIC_SITEMAP_PATHS,
   organizationJsonLd, organizationScript, siteVerificationTag, holidayLandingRedirect,
-  seoBodyHtml, withRootContent, staticPageHeadTags,
+  seoBodyHtml, withRootContent, staticPageHeadTags, seoPageForHotel, canonicalForHotel,
 } from './seo.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -390,6 +390,49 @@ describe('seoBodyHtml', () => {
     expect(withRootContent(shell, '<h1>x</h1>')).toBe('<body><div id="root"><h1>x</h1></div><script></script></body>');
     expect(withRootContent(shell, '')).toBe(shell);
     expect(withRootContent(shell, '$& $1')).toContain('<div id="root">$& $1</div>');
+  });
+});
+
+/**
+ * 08.21.09 V1.0: /hotel/:hotelCode must carry the same authored text as the readable URL, and
+ * one request has to answer both what the canonical is and what the words are.
+ */
+describe('seoPageForHotel (the code form of a hotel URL)', () => {
+  const page = {
+    status: 'OK',
+    canonicalPath: '/hotel/turkije/antalya/senza-the-inn-resort-spa',
+    authored: true,
+    intro: 'Ontdek Senza.',
+    content: '## Op vakantie naar Senza\n\nVergelijk de vakanties.',
+  };
+
+  it('returns the whole page, and canonicalForHotel the path out of the same answer', async () => {
+    let calls = 0;
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async () => { calls += 1; return { ok: true, status: 200, json: async () => ({ data: page }) }; };
+    try {
+      // A code of its own per test: the lookup caches by code for the life of the process.
+      const got = await seoPageForHotel('http://admin.test/api', '770001');
+      expect(got.canonicalPath).toBe(page.canonicalPath);
+      expect(got.intro).toBe('Ontdek Senza.');
+      // The second call is served from that cache, so a crawl does not ask twice.
+      expect(await canonicalForHotel('http://admin.test/api', '770001')).toBe(page.canonicalPath);
+      expect(calls).toBe(1);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  it('answers null for a hotel the resolver does not know, and for a code that is not one', async () => {
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) });
+    try {
+      expect(await seoPageForHotel('http://admin.test/api', '770002')).toBe(null);
+      expect(await canonicalForHotel('http://admin.test/api', '770002')).toBe(null);
+      expect(await seoPageForHotel('http://admin.test/api', 'senza')).toBe(null);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 });
 

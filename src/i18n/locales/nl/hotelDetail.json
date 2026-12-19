@@ -4,6 +4,7 @@
     "checkAvailability": "Beschikbaarheid controleren",
     "checkPriceAvailability": "Prijs & beschikbaarheid controleren",
     "close": "Sluiten",
+    "readLess": "Minder lezen",
     "readMore": "Meer lezen",
     "showLess": "Minder tonen",
     "tryAgain": "Opnieuw proberen",
@@ -250,6 +251,7 @@
   },
   "info": {
     "about": "Over {{hotelName}}",
+    "seoBlockTitle": "Op vakantie naar {{hotelName}}",
     "forSelectedRoom": "Voor je gekozen kamer: {{room}}",
     "contact": {
       "booking": "Boekingen",

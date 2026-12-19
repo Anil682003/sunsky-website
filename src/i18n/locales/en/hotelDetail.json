@@ -4,6 +4,7 @@
     "checkAvailability": "Check availability",
     "checkPriceAvailability": "Check price & availability",
     "close": "Close",
+    "readLess": "Read less",
     "readMore": "Read more",
     "showLess": "Show less",
     "tryAgain": "Try again",
@@ -250,6 +251,7 @@
   },
   "info": {
     "about": "About {{hotelName}}",
+    "seoBlockTitle": "On holiday to {{hotelName}}",
     "forSelectedRoom": "For your selected room: {{room}}",
     "contact": {
       "booking": "Booking",

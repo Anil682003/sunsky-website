@@ -78,4 +78,12 @@ export const ENDPOINTS = {
    * and what a visitor sees the same thing.
    */
   seoResolve: (path) => `/website/seo/resolve?path=${encodeURIComponent(path)}`,
+
+  /**
+   * The same page, asked for by Hotelbeds code instead of by path: what /hotel/:hotelCode
+   * uses to show the authored Intro and Main Content (08.21.09 V1.0). The resolver answers
+   * with the identical payload, canonical URL included, so neither URL form of a hotel page
+   * shows anything the other does not.
+   */
+  seoResolveHotel: (hotelCode) => `/website/seo/resolve?hotelCode=${encodeURIComponent(hotelCode)}`,
 };
