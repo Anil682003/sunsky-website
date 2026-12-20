@@ -2713,7 +2713,32 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
 
   // What the list actually renders: priced hotels first, then the on-request ones. They stay at
   // the end under every sort — they have no price to sort by and are a different offer.
-  const displayHotels = useMemo(() => (onRequest.length ? [...hotels, ...onRequest] : hotels), [hotels, onRequest]);
+  //
+  // A hotel searched BY NAME that nothing could price still gets its card, with "Price on
+  // request" and the live check behind it. The price protection (20 Dec 2026) leaves a hotel
+  // out of the cache's answer when its only price is far beyond its category (Mirage Park:
+  // EUR 19,559 cached, EUR 532 live); Levent: no unrealistic price, the live check instead,
+  // never "no results" for a hotel we sell. Destination searches are unchanged.
+  const namedOnRequest = useMemo(() => {
+    if (!urlHotelCode || loading || hasMore || onRequestBusy) return null;
+    if (hotels.length || onRequest.length) return null;
+    if (applied.minPrice !== '' || applied.maxPrice !== ''
+      || applied.boards.length || applied.promos.length || applied.roomFeatures?.length) return null;
+    const code = String(urlHotelCode);
+    return {
+      id: code, hotelCode: code, name: `Hotel ${code}`, stars: null,
+      boardCode: '', board: '', boardTags: [], roomLabel: '', nightlyBreakdown: [],
+      loc: scopeLabel, onRequest: true,
+      // A package keeps its date strip on the hotel page: there "Check price" stands in for
+      // each day, and the live check prices the flight with the hotel.
+      keepStrip: applied.transport === 'package',
+    };
+  }, [urlHotelCode, loading, hasMore, onRequestBusy, hotels.length, onRequest.length, applied.minPrice,
+    applied.maxPrice, applied.boards, applied.promos, applied.roomFeatures, applied.transport, scopeLabel]);
+  const displayHotels = useMemo(() => {
+    const extra = namedOnRequest ? [namedOnRequest] : onRequest;
+    return extra.length ? [...hotels, ...extra] : hotels;
+  }, [hotels, onRequest, namedOnRequest]);
 
   // Lazily load real hotel info (name/images/stars) for all visible hotels. A failed request is
   // tried once more; hotels still without a record after that are marked, so their card shows a
@@ -2794,7 +2819,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
     if (Number.isFinite(Number(h.totalAmount))) qs.set('total', String(h.totalAmount));
     // No cached price behind this card: the hotel page must skip the price strip (every day of
     // which would be a guess) and go straight to the live check.
-    if (h.onRequest) qs.set('live', '1');
+    if (h.onRequest && !h.keepStrip) qs.set('live', '1');
     // The COMMITTED search wins over the URL the page was opened with: a traveller who edited
     // a child's date of birth here and pressed Update Search must open the hotel with that
     // date, not the one the link arrived carrying.
