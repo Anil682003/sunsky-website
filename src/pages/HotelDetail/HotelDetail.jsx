@@ -922,7 +922,18 @@ function FilterHint({ text }) {
  * Both inputs sit on top of each other (`.mf-range`, pointer-events on the thumbs only) so
  * neither handle can block the other, and each clamps against its twin so they cannot cross.
  */
-function TimeRangeFilter({ title, hint, span, value, onChange }) {
+/** A direction whose options all leave at the same minute: no range to drag, so its one time. */
+function FixedTimeNote({ title, fromLabel, text }) {
+  return (
+    <div className="modal-filter-group">
+      <div className="modal-filter-title">{title}</div>
+      {fromLabel && <div className="mf-range-from">{fromLabel}</div>}
+      <div className="mf-range-value">{text}</div>
+    </div>
+  );
+}
+
+function TimeRangeFilter({ title, fromLabel, hint, span, value, onChange }) {
   const [from, to] = value;
   const pct = (v) => ((v - span.min) / Math.max(1, span.max - span.min)) * 100;
   const setFrom = (v) => onChange([Math.min(Number(v), to), to]);
@@ -938,6 +949,7 @@ function TimeRangeFilter({ title, hint, span, value, onChange }) {
           <button type="button" className="mf-link" onClick={() => onChange(null)}>{i18n.t('hotelDetail:flightModal.reset', 'Reset')}</button>
         )}
       </div>
+      {fromLabel && <div className="mf-range-from">{fromLabel}</div>}
       <div className="mf-range-ends">
         <span>{fmtClock(span.min)}</span>
         <span>{fmtClock(span.max)}</span>
@@ -1917,9 +1929,10 @@ export default function HotelDetail() {
   //
   // MASTER-FIRST: sorted by the admin's visualOrder (the promoted master image has the lowest
   // value), so the hero and the first gallery tile are always the master image.
-  // At most 40 general photos, main image first, room photos apart and kept (hotelGallery.js).
+  // At most 40 photos, main image first, spread over the categories, 1 per room type
+  // (hotelGallery.js). The room cards read the full record, so they keep every room photo.
   const gallery = hotelGallery(info?.images);
-  const realImages = gallery.general.length ? gallery.general.map((im) => im.url) : null;
+  const realImages = gallery.photos.length ? gallery.photos.map((im) => im.url) : null;
   //
   // When the record has none, the only honest candidate left is the thumbnail the results
   // card carried in; with neither, `images` is EMPTY and the hero paints the illustrated
@@ -1936,8 +1949,8 @@ export default function HotelDetail() {
   const mosaic = images.slice(0, 5);
   const mosaicDead = mosaic.length > 0 && mosaic.every((src) => deadImages.has(src));
 
-  // What the gallery shows: the capped general photos plus every room photo.
-  const photoCount = (realImages?.length || images.length) + (realImages ? gallery.rooms.length : 0);
+  // What the gallery shows: the 40 (at most) chosen photos.
+  const photoCount = realImages?.length || images.length;
   const hasPhotos = images.length > 0 && !mosaicDead;
   // Still waiting on /hotels/bulk and nothing to show meanwhile — skeleton, not fallback.
   const photosLoading = !hasPhotos && !mosaicDead && !infoSettled;
@@ -1951,9 +1964,9 @@ export default function HotelDetail() {
   // Rooms, Pool, Beach, Bar…). Demo/fallback images carry no type, so `photoCats` stays
   // null there and the categorized explorer simply isn't offered.
   const photoCats = (() => {
-    if (!gallery.general.length && !gallery.rooms.length) return null;
+    if (!gallery.photos.length) return null;
     const by = new Map();
-    const sorted = [...gallery.general, ...gallery.rooms].sort((a, b) => (a.order ?? a.visualOrder ?? 999) - (b.order ?? b.visualOrder ?? 999));
+    const sorted = [...gallery.photos].sort((a, b) => (a.order ?? a.visualOrder ?? 999) - (b.order ?? b.visualOrder ?? 999));
     for (const im of sorted) {
       if (!im?.url) continue;
       const raw = PHOTO_TYPE_ALIAS[im.imageTypeCode] || im.imageTypeCode;
@@ -7275,9 +7288,21 @@ export default function HotelDetail() {
                 </div>
               )}
 
+              {/* Each direction names the airport it leaves from, and a direction where every option
+                  leaves at the same minute says so instead of dropping out: with only the return
+                  slider on screen, a 07:30-09:30 window looked broken next to the 19:30 outbound
+                  time printed first on each card (Deepak, 20 Dec 2026). */}
+              {!outSpan && facets.outboundFixed != null && (
+                <FixedTimeNote
+                  title={t('flightModal.departureTimeOutbound', 'Departure time - Outbound')}
+                  fromLabel={facets.outboundFrom ? t('flightModal.fromCity', { city: airportName(facets.outboundFrom), defaultValue: `from ${airportName(facets.outboundFrom)}` }) : null}
+                  text={t('flightModal.allLeaveAt', { time: fmtClock(facets.outboundFixed), defaultValue: `All flights leave at ${fmtClock(facets.outboundFixed)}` })}
+                />
+              )}
               {outSpan && (
                 <TimeRangeFilter
                   title={t('flightModal.departureTimeOutbound', 'Departure time - Outbound')}
+                  fromLabel={facets.outboundFrom ? t('flightModal.fromCity', { city: airportName(facets.outboundFrom), defaultValue: `from ${airportName(facets.outboundFrom)}` }) : null}
                   hint={t('flightModal.outboundTimeHint', 'The time your outbound flight leaves, local to the departure airport.')}
                   span={outSpan}
                   value={outRange}
@@ -7285,9 +7310,17 @@ export default function HotelDetail() {
                 />
               )}
 
+              {!retSpan && facets.returnFixed != null && (
+                <FixedTimeNote
+                  title={t('flightModal.departureTimeReturn', 'Departure time - Return')}
+                  fromLabel={facets.returnFrom ? t('flightModal.fromCity', { city: airportName(facets.returnFrom), defaultValue: `from ${airportName(facets.returnFrom)}` }) : null}
+                  text={t('flightModal.allLeaveAt', { time: fmtClock(facets.returnFixed), defaultValue: `All flights leave at ${fmtClock(facets.returnFixed)}` })}
+                />
+              )}
               {retSpan && (
                 <TimeRangeFilter
                   title={t('flightModal.departureTimeReturn', 'Departure time - Return')}
+                  fromLabel={facets.returnFrom ? t('flightModal.fromCity', { city: airportName(facets.returnFrom), defaultValue: `from ${airportName(facets.returnFrom)}` }) : null}
                   hint={t('flightModal.returnTimeHint', 'The time your return flight leaves the destination.')}
                   span={retSpan}
                   value={retRange}

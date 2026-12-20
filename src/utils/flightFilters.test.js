@@ -277,6 +277,13 @@ describe('departure-time range', () => {
     expect(flightFacets([flight(), flight()]).outboundSpan).toBeNull();
   });
 
+  it('names the one time when every option leaves at the same minute, and the airport', () => {
+    const f = flightFacets([flight(), flight()]);
+    expect(f.outboundFixed).not.toBeNull();
+    expect(f.outboundFrom).toBe(flight().outLegs[0].from.toUpperCase());
+    expect(flightFacets(flights).outboundFixed).toBeNull();
+  });
+
   it('offers no return slider on a one-way', () => {
     expect(flightFacets([flight({ retLegs: [] })]).returnSpan).toBeNull();
   });

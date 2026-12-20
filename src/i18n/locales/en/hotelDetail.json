@@ -164,6 +164,8 @@
     "clearAllFilters": "Clear all filters",
     "departureTimeOutbound": "Departure time - Outbound",
     "departureTimeReturn": "Departure time - Return",
+    "fromCity": "from {{city}}",
+    "allLeaveAt": "All flights leave at {{time}}",
     "directFlightsHint": "Non-stop flights have no stop in either direction. Where the destination allows it, a flight may have one connection; never more.",
     "excludeBaggage": "Exclude baggage",
     "filters": "Filters",

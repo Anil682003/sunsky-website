@@ -164,6 +164,8 @@
     "clearAllFilters": "Alle filters wissen",
     "departureTimeOutbound": "Vertrektijd - Heenreis",
     "departureTimeReturn": "Vertrektijd - Terugreis",
+    "fromCity": "vanuit {{city}}",
+    "allLeaveAt": "Alle vluchten vertrekken om {{time}}",
     "directFlightsHint": "Non-stop vluchten hebben geen tussenstop, heen noch terug. Waar de bestemming het toelaat, kan een vlucht één overstap hebben; nooit meer.",
     "excludeBaggage": "Zonder ruimbagage",
     "filters": "Filters",

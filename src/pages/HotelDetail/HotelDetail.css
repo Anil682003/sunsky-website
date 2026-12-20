@@ -2435,6 +2435,9 @@
   font-variant-numeric:tabular-nums lining-nums;
 }
 .sd .mf-range-value.on { color:var(--blue); }
+/* Which airport the time is local to: the outbound and return times sit side by side on
+   every card, so a slider must say which one it filters. */
+.sd .mf-range-from { margin:-4px 0 6px; font-size:var(--fs-small); color:var(--text-light); }
 
 /* Foot of the rail: what the current filters leave, and (on a phone) the way out of
    the filter sheet. The list filters as you tick, so this confirms — it does not apply. */
