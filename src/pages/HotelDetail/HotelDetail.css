@@ -4288,3 +4288,17 @@
 }
 .sd .modal-sort-field .modal-sort-btn:hover { border-color:var(--blue-soft); }
 .sd .modal-sort-field .modal-sort-btn:focus-visible, .sd .modal-sort-field .modal-sort-btn[aria-expanded="true"] { border-color:var(--blue); box-shadow:0 0 0 3px rgba(31,79,216,.16); }
+
+/* Room card photo (Levent, 20 Dec 2026): one compact photo of the room type, the rest in the
+   lightbox on click. Fixed size, so the card does not jump when the image arrives. */
+.sd .room-photos {
+  position:relative; display:block; width:132px; height:88px; margin:12px 0 0 18px; padding:0;
+  border:0; border-radius:10px; overflow:hidden; cursor:pointer; background:var(--border);
+}
+.sd .room-photos img { width:100%; height:100%; object-fit:cover; display:block; }
+.sd .room-photos-label {
+  position:absolute; right:6px; bottom:6px; padding:2px 8px; border-radius:999px;
+  background:rgba(0,0,0,.62); color:#fff; font-size:var(--fs-small); font-weight:600; line-height:1.5;
+}
+.sd .room-photos:focus-visible { outline:3px solid var(--ss-cloud, #C7E3F8); outline-offset:2px; }
+.sd .room-photos + .room-option, .sd .room-photos + .room-best-note { margin-top:10px; }

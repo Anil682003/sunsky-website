@@ -581,6 +581,10 @@
     "otherDatesMayBeAvailable": "Other departure dates or travel periods may be available. Check the calendar and try another date or trip length."
   },
   "rooms": {
+    "roomPhotos_one": "Photo",
+    "roomPhotos_other": "{{count}} photos",
+    "viewRoomPhotos_one": "View photo of {{room}}",
+    "viewRoomPhotos_other": "View {{count}} photos of {{room}}",
     "allTaxesIncluded": "All prices include taxes, fees and charges.",
     "availableRooms": "Available rooms",
     "standardRate": "Standard rate",

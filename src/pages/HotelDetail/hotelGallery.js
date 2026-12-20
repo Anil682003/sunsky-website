@@ -83,3 +83,43 @@ export function hotelGallery(images, max = GALLERY_MAX) {
   }
   return { photos, total: list.length };
 }
+
+/**
+ * Photos for the room cards in the price section (Levent, 20 Dec 2026): one photo shown on the
+ * card, up to five more of the same room type behind a click, loaded only when opened.
+ *
+ * A live rate names its room by the supplier's code ("DBL.KG-1"), the photo by the code it was
+ * filed under ("DBL.KG"). The numeric suffix only says which occupancy variant it is, so it is
+ * dropped when the exact code has no photos. Anything looser (same room type, other view)
+ * would show a room the traveller is not booking, so there it stops: no photo.
+ */
+export const ROOM_PHOTOS_MAX = 6;
+
+const baseCode = (code) => String(code || '').trim().toUpperCase().replace(/-\d+$/, '');
+
+/** A lookup: room code → photo URLs (main photo first, at most `max`); [] when none. */
+export function roomPhotoIndex(images, max = ROOM_PHOTOS_MAX) {
+  const exact = new Map();
+  const byBase = new Map();
+  const seen = new Set();
+  const sorted = (Array.isArray(images) ? images : [])
+    .filter((im) => im && im.url && im.roomCode)
+    .sort((a, b) => imageOrder(a) - imageOrder(b));
+  for (const im of sorted) {
+    const code = String(im.roomCode).trim().toUpperCase();
+    const k = `${code}|${photoKey(im)}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    if (!exact.has(code)) exact.set(code, []);
+    exact.get(code).push(im.url);
+    const base = baseCode(code);
+    if (!byBase.has(base)) byBase.set(base, []);
+    if (!byBase.get(base).includes(im.url)) byBase.get(base).push(im.url);
+  }
+  return (roomCode) => {
+    const code = String(roomCode || '').trim().toUpperCase();
+    if (!code) return [];
+    const urls = exact.get(code) || byBase.get(baseCode(code)) || [];
+    return urls.slice(0, max);
+  };
+}

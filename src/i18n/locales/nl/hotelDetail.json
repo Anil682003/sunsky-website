@@ -581,6 +581,10 @@
     "otherDatesMayBeAvailable": "Andere vertrekdatums of reisperiodes kunnen wel beschikbaar zijn. Bekijk de kalender en probeer een andere datum of reisduur."
   },
   "rooms": {
+    "roomPhotos_one": "Foto",
+    "roomPhotos_other": "{{count}} foto’s",
+    "viewRoomPhotos_one": "Foto van {{room}} bekijken",
+    "viewRoomPhotos_other": "{{count}} foto’s van {{room}} bekijken",
     "allTaxesIncluded": "Alle prijzen zijn inclusief belastingen en kosten.",
     "availableRooms": "Beschikbare kamers",
     "standardRate": "Standaardtarief",

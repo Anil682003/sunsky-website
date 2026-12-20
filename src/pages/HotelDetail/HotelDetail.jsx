@@ -86,7 +86,7 @@ import {
 import { usePackageMatrix, sevenColumns } from './usePackageMatrix';
 import { usePackageAirports } from '../../hooks/usePackageAirports';
 import { usePackageDepartureDates, makeIsUnavailable, makeDurationUnavailable, departureSummary } from '../../hooks/usePackageDepartureDates';
-import { hotelGallery } from './hotelGallery';
+import { hotelGallery, roomPhotoIndex } from './hotelGallery';
 import { takeHotelRecord } from './hotelRecord';
 import './HotelDetail.css';
 // SUNSKY Design 3.0 colour master: colour only, loaded after the page styles so it wins.
@@ -1932,6 +1932,8 @@ export default function HotelDetail() {
   // At most 40 photos, main image first, spread over the categories, 1 per room type
   // (hotelGallery.js). The room cards read the full record, so they keep every room photo.
   const gallery = hotelGallery(info?.images);
+  // The room cards' own photos: one on the card, up to five more on click (Levent, 20 Dec 2026).
+  const roomPhotosOf = roomPhotoIndex(info?.images);
   const realImages = gallery.photos.length ? gallery.photos.map((im) => im.url) : null;
   //
   // When the record has none, the only honest candidate left is the thumbnail the results
@@ -5902,6 +5904,27 @@ export default function HotelDetail() {
                             </span>
                           </button>
                           <div className="room-group-body" hidden={!open}>
+
+                          {/* One photo of this room type on the card; the rest open in the
+                              lightbox, so they load only when asked for. A closed card is
+                              hidden, and a lazy image in it is not fetched at all. */}
+                          {(() => {
+                            const ph = roomPhotosOf(g.boards[0]?.roomCode);
+                            if (!ph.length) return null;
+                            return (
+                              <button
+                                type="button"
+                                className="room-photos"
+                                onClick={() => openLightbox(ph, 0, g.name)}
+                                aria-label={t('rooms.viewRoomPhotos', { count: ph.length, room: g.name, defaultValue: `View ${ph.length} photos of ${g.name}` })}
+                              >
+                                <HotelImg src={ph[0]} size="default" alt="" loading="lazy" decoding="async" onError={(e) => { e.currentTarget.closest('.room-photos')?.setAttribute('hidden', ''); }} />
+                                <span className="room-photos-label">
+                                  {t('rooms.roomPhotos', { count: ph.length, defaultValue: ph.length > 1 ? `${ph.length} photos` : 'Photo' })}
+                                </span>
+                              </button>
+                            );
+                          })()}
 
                           {/* Said once, on the room that actually holds the cheapest rate, rather
                               than as a badge repeated down every list. The rows below are already

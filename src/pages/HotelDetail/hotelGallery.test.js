@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { hotelGallery, GALLERY_MAX, photoCategory } from './hotelGallery';
+import { hotelGallery, GALLERY_MAX, photoCategory, roomPhotoIndex, ROOM_PHOTOS_MAX } from './hotelGallery';
 
 let n = 0;
 const photo = (type, extra = {}) => { n += 1; return { url: `https://img/${n}.jpg`, visualOrder: n, imageTypeCode: type, roomCode: null, ...extra }; };
@@ -50,5 +50,37 @@ describe('hotelGallery: 40 photos spread over the hotel (Levent, 20 Dec 2026)', 
   it('a small hotel keeps every photo; no photos gives an empty gallery', () => {
     expect(hotelGallery([photo('GEN'), photo('PIS'), photo('HAB', { roomCode: 'DBL' })]).photos).toHaveLength(3);
     expect(hotelGallery(null)).toEqual({ photos: [], total: 0 });
+  });
+});
+
+describe('room card photos (Levent, 20 Dec 2026)', () => {
+  const ph = (roomCode, n, order = n) => ({ url: `https://x/${roomCode}-${n}.jpg`, roomCode, imageTypeCode: 'HAB', order });
+  const images = [
+    ph('DBL.KG-1', 2), ph('DBL.KG-1', 1), ph('DBL.KG-1', 3),
+    ph('TWN.ST', 1), ...Array.from({ length: 9 }, (_, i) => ph('SUI.VM', i + 1)),
+    { url: 'https://x/pool.jpg', imageTypeCode: 'PIS', order: 0 },
+  ];
+  const photosOf = roomPhotoIndex(images);
+
+  it('the room type\'s own photos, in supplier order', () => {
+    expect(photosOf('TWN.ST')).toEqual(['https://x/TWN.ST-1.jpg']);
+    expect(photosOf('DBL.KG-1')).toEqual(['https://x/DBL.KG-1-1.jpg', 'https://x/DBL.KG-1-2.jpg', 'https://x/DBL.KG-1-3.jpg']);
+  });
+
+  it('an occupancy variant (-1, -2) finds the photos of its room type', () => {
+    expect(photosOf('TWN.ST-1')).toEqual(['https://x/TWN.ST-1.jpg']);
+    expect(photosOf('DBL.KG')).toHaveLength(3);
+  });
+
+  it('at most one photo plus five more', () => {
+    expect(photosOf('SUI.VM')).toHaveLength(ROOM_PHOTOS_MAX);
+    expect(ROOM_PHOTOS_MAX).toBe(6);
+  });
+
+  it('no photo rather than another room\'s', () => {
+    expect(photosOf('DBL.KG-VM')).toEqual([]);
+    expect(photosOf('SUI.ST')).toEqual([]);
+    expect(photosOf(null)).toEqual([]);
+    expect(roomPhotoIndex(undefined)('DBL.KG')).toEqual([]);
   });
 });
