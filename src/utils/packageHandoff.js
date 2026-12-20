@@ -18,6 +18,27 @@ const up = (s) => String(s ?? '').trim().toUpperCase();
 const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v ?? ''));
 const isIata = (v) => /^[A-Z]{3}$/.test(up(v));
 /** Nights between two dates, read off the dates themselves (never a separately stated count). */
+/**
+ * Whether the package's fare carries checked baggage both ways: true, false (both directions
+ * state an allowance and one has none), or null (not stated). The results card prints its
+ * "Ruimbagage inbegrepen" from the same facts, so the hotel page can keep what the card said
+ * (Levent, 20 Dec 2026: the card said included, the live check defaulted to a cheaper fare
+ * without it).
+ */
+export function packageCheckedBag(flight) {
+  const dirs = [flight?.outbound, flight?.inbound];
+  const of = (d) => {
+    const b = d?.baggage;
+    if (!b) return null;
+    if (Number(b.checkedKg) > 0 || Number(b.checkedPieces) > 0) return true;
+    return b.checkedKg != null || b.checkedPieces != null ? false : null;
+  };
+  const v = dirs.map(of);
+  if (v.every((x) => x === true)) return true;
+  if (v.some((x) => x === false)) return false;
+  return null;
+}
+
 const nightsOf = (ci, co) => (isDate(ci) && isDate(co) ? Math.round((Date.parse(co) - Date.parse(ci)) / 86_400_000) : null);
 /** A leg's local departure to the minute ("2026-12-11T18:35"), or '' when it has none. */
 const minuteOf = (v) => {
@@ -96,6 +117,7 @@ export function packageFromOffer(offer) {
     outLegs: decodeLegs(encodeLegs(outLegs)),
     backLegs: decodeLegs(encodeLegs(backLegs)),
     flightPrice: Number(offer?.components?.flight ?? f?.price),
+    checkedBag: packageCheckedBag(f),
   };
   if (!Number.isFinite(pkg.flightPrice) || pkg.flightPrice <= 0) pkg.flightPrice = null;
   return validPackage(pkg) ? pkg : null;
@@ -114,6 +136,7 @@ export function packageParams(offer) {
   };
   if (p.flightPrice != null) out.pkgFlight = String(p.flightPrice);
   if (p.travelDays) out.pkgDays = String(p.travelDays);
+  if (p.checkedBag != null) out.pkgBag = p.checkedBag ? '1' : '0';
   return out;
 }
 
@@ -131,6 +154,7 @@ export function packageFromParams(get) {
     travelDays: Number(g('pkgDays')) || null,
     outLegs: decodeLegs(g('pkgOut')), backLegs: decodeLegs(g('pkgBack')),
     flightPrice: Number(g('pkgFlight')) > 0 ? Number(g('pkgFlight')) : null,
+    checkedBag: g('pkgBag') === '1' ? true : g('pkgBag') === '0' ? false : null,
   };
   return validPackage(pkg) ? pkg : null;
 }

@@ -41,7 +41,7 @@ import HotelSeoBlock from './HotelSeoBlock';
 import { rateDetails, boardInfo, decodeEntities } from '../../utils/rateDetails';
 import {
   splitRoundTrip, flightFacets, applyFlightFilters, sortFlights, SORTS, dedupeFares,
-  fmtClock, FULL_DAY, stopsOf,
+  fmtClock, FULL_DAY, stopsOf, baggageOf,
 } from '../../utils/flightFilters';
 import { formatReview, scoreWord, scoreBand } from '../../utils/reviewBadge';
 import { airportName, airlineName, flightNumber } from '../../utils/flightNames';
@@ -3533,13 +3533,22 @@ export default function HotelDetail() {
     () => (transport === 'package' ? stayFitIndexes(allFlights, liveFlights?.checkin, liveFlights?.checkout) : null),
     [allFlights, liveFlights?.checkin, liveFlights?.checkout, transport],
   );
+  // Whether the card's fare had checked baggage (see `autoIdx`).
+  const pkgCheckedBag = pkgOffer?.checkedBag === true;
   const autoIdx = useMemo(() => {
     if (!allFlights.length) return -1;
     const inStay = (idx) => !stayFit || stayFit.has(idx);
     // The cheapest of the flights at these indexes, or -1 when there are none.
     const cheapestOf = (idxs) => (idxs.length ? idxs[pickPriorityIndex(idxs.map((i) => allFlights[i]))] : -1);
     const every = allFlights.map((_, i) => i);
-    const fitting = every.filter(inStay);
+    // The card said "Ruimbagage inbegrepen": the automatic choice keeps a fare that carries it
+    // whenever one fits the stay. A cheaper fare without checked baggage changed what the card
+    // had promised (Ma Biche Kemer, 17 Jul 2027: EUR 1,116 with baggage on the card, EUR 1,027
+    // without it after the live check; Levent, 20 Dec 2026). The traveller can still choose a
+    // fare without baggage, or filter for one.
+    const fitStay = every.filter(inStay);
+    const withBag = pkgCheckedBag ? fitStay.filter((i) => baggageOf(allFlights[i]) === 'included') : [];
+    const fitting = withBag.length ? withBag : fitStay;
     if (pkgSig) {
       const at = allFlights.findIndex((f) => flightSig(f) === pkgSig);
       // Only while it is still the cheapest (Levent, 24 Nov 2026): the card's flight was the
@@ -3560,7 +3569,7 @@ export default function HotelDetail() {
       if (passing.length) return cheapestOf(passing);
     }
     return cheapestOf(fitting);
-  }, [allFlights, filtersOn, passingIdx, pkgSig, stayFit]);
+  }, [allFlights, filtersOn, passingIdx, pkgSig, stayFit, pkgCheckedBag]);
   // Index into `allFlights` of the flight on the card, or -1 when the explicit pick is gone.
   const selectedFlight = pick ? pickIdx : autoIdx;
   // The flight held does not pass the filters that are set: an explicit pick they now exclude,
