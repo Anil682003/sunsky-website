@@ -82,6 +82,9 @@ describe('a hotel searched by name that nothing could price (price protection, 2
     expect(card.textContent).not.toMatch(/Geen resultaten/);
     const href = card.querySelector('a[href*="/hotel/"]')?.getAttribute('href') || '';
     expect(href).toMatch(/live=1/);
+    // The count above the list counts it: never "0 holidays" over a card.
+    const counts = screen.getAllByText((_, el) => el?.tagName === 'SPAN' && /^\d+\+? vakanties? in /.test(el.textContent || ''));
+    expect(counts[0].textContent).toMatch(/^1 vakantie in Mirage Park Resort/);
   });
 
   it('a destination search is unchanged: no card for a hotel nobody asked for', async () => {

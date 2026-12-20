@@ -2601,29 +2601,6 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
     loading, filtering, transport: applied.transport, pkgLoadingGroups,
     shownTotal, loadedCount: hotels.length, hasMore,
   });
-  const countPending = count.kind === CALCULATING;
-  const countValue = count.value ?? 0;
-  const countApprox = count.approx;
-  const countPhrase = useMemo(() => {
-    const phrase = scopeOnePlace
-      ? t('common:listing.countIn', { count: countValue, place: scopeOnePlace, defaultValue_one: '{{count}} holiday in {{place}}', defaultValue_other: '{{count}} holidays in {{place}}' })
-      : t('common:listing.count', { count: countValue, defaultValue_one: '{{count}} holiday found', defaultValue_other: '{{count}} holidays found' });
-    // The number sits INSIDE the sentence so the plural agrees with it in languages that
-    // inflect, which rules out rendering it separately and prepending it. It is split back out
-    // to be emphasised — and found by index rather than assumed to come first, since word order
-    // is exactly the thing a translation is free to change. Not found: the sentence still reads,
-    // just without the emphasis.
-    const token = String(countValue);
-    const at = phrase.indexOf(token);
-    if (at < 0) return phrase;
-    return (
-      <>
-        {phrase.slice(0, at)}
-        <strong>{token}{countApprox ? '+' : ''}</strong>
-        {phrase.slice(at + token.length)}
-      </>
-    );
-  }, [scopeOnePlace, countValue, countApprox, t]);
 
   // ── Hotels with no cached price, still sellable at World2Meet ──────────────
   // Asked for ONCE per search, when the priced list has ended: the traveller has seen everything
@@ -2739,6 +2716,32 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
     const extra = namedOnRequest ? [namedOnRequest] : onRequest;
     return extra.length ? [...hotels, ...extra] : hotels;
   }, [hotels, onRequest, namedOnRequest]);
+
+  const countPending = count.kind === CALCULATING;
+  // The "Price on request" cards are holidays on the list too: a search for one hotel by name
+  // that shows its card must not say "0 holidays" above it.
+  const countValue = (count.value ?? 0) + (displayHotels.length - hotels.length);
+  const countApprox = count.approx;
+  const countPhrase = useMemo(() => {
+    const phrase = scopeOnePlace
+      ? t('common:listing.countIn', { count: countValue, place: scopeOnePlace, defaultValue_one: '{{count}} holiday in {{place}}', defaultValue_other: '{{count}} holidays in {{place}}' })
+      : t('common:listing.count', { count: countValue, defaultValue_one: '{{count}} holiday found', defaultValue_other: '{{count}} holidays found' });
+    // The number sits INSIDE the sentence so the plural agrees with it in languages that
+    // inflect, which rules out rendering it separately and prepending it. It is split back out
+    // to be emphasised — and found by index rather than assumed to come first, since word order
+    // is exactly the thing a translation is free to change. Not found: the sentence still reads,
+    // just without the emphasis.
+    const token = String(countValue);
+    const at = phrase.indexOf(token);
+    if (at < 0) return phrase;
+    return (
+      <>
+        {phrase.slice(0, at)}
+        <strong>{token}{countApprox ? '+' : ''}</strong>
+        {phrase.slice(at + token.length)}
+      </>
+    );
+  }, [scopeOnePlace, countValue, countApprox, t]);
 
   // Lazily load real hotel info (name/images/stars) for all visible hotels. A failed request is
   // tried once more; hotels still without a record after that are marked, so their card shows a
