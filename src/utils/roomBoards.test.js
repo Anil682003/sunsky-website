@@ -102,6 +102,41 @@ describe('groupRoomsByBoard', () => {
     expect(hidden.boards.map((b) => b.cancelClass)).toEqual(['NR']);
   });
 
+  /* All three classes on ONE board. This is what the hotel page crashed on (Crystal Sunset
+     Pearl Collection, Antalya, 21 Dec 2026: "Something went wrong on this page" the moment the
+     live check returned its rates). Dropping the non-refundable rate left its key behind, and
+     reading the price back off the map it had just been removed from threw
+     "Cannot read properties of undefined (reading 'price')". Two classes never reproduce it,
+     so both orders of the three are here. */
+  it('survives a board offered as NR, RF and UNKNOWN at once', () => {
+    const g = groupRoomsByBoard([
+      rate({ name: 'D', price: 120, refundable: false }),   // NR
+      rate({ name: 'D', price: 110, refundable: true }),    // RF — cheaper, so the NR goes
+      rate({ name: 'D', price: 130 }),                      // UNKNOWN — dearer, so it goes too
+    ])[0];
+    expect(g.boards.map((b) => [b.cancelClass, b.price])).toEqual([['RF', 110]]);
+  });
+
+  it('keeps an unknown rate that undercuts all three, whatever order they arrive in', () => {
+    const g = groupRoomsByBoard([
+      rate({ name: 'D', price: 90 }),                       // UNKNOWN — cheapest of the three
+      rate({ name: 'D', price: 110, refundable: true }),
+      rate({ name: 'D', price: 120, refundable: false }),
+    ])[0];
+    expect(g.boards.map((b) => [b.cancelClass, b.price])).toEqual([['UNKNOWN', 90], ['RF', 110]]);
+  });
+
+  /* The decision is made on the rates as they arrived, not on what is left mid-way: dropping
+     the dearer non-refundable rate must not change whether the unknown one is kept. */
+  it('judges the unknown rate against the prices the board came back with', () => {
+    const g = groupRoomsByBoard([
+      rate({ name: 'D', price: 200, refundable: false }),   // NR, the dearest
+      rate({ name: 'D', price: 100, refundable: true }),    // RF, cheaper: the NR goes
+      rate({ name: 'D', price: 150 }),                      // UNKNOWN, dearer than the RF
+    ])[0];
+    expect(g.boards.map((b) => b.cancelClass)).toEqual(['RF']);
+  });
+
   it('groups by name when no room code is supplied (Diana has none)', () => {
     const groups = groupRoomsByBoard([
       { name: 'Double', board: 'Half Board', price: 200, supplier: 'diana' },

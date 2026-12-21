@@ -87,9 +87,21 @@ export function groupRoomsByBoard(rooms) {
       byBoard.get(board)[b.cancelClass] = k;
     }
     for (const cls of byBoard.values()) {
-      const p = (c) => (cls[c] ? g.boards.get(cls[c]).price : Infinity);
-      if (cls.NR && cls.RF && p('RF') < p('NR')) g.boards.delete(cls.NR);
-      if (cls.UNKNOWN && Math.min(p('NR'), p('RF')) <= p('UNKNOWN')) g.boards.delete(cls.UNKNOWN);
+      // EVERY PRICE IS READ BEFORE ANYTHING IS DELETED. Both rules are about the rates this
+      // board actually came back with, so they are decided on those prices. Reading them as
+      // the deletes went along crashed the page: the first delete drops the NR rate from the
+      // map while `cls.NR` still holds its key, so the second line's `p('NR')` got `undefined`
+      // and read `.price` off it (Crystal Sunset Pearl Collection, 21 Dec 2026 — one board
+      // offered as NR, RF and UNKNOWN at once, with the refundable rate the cheaper of the
+      // first two). It needs all three classes on one board, which is why no two-class test
+      // caught it. The outcome is unchanged: where NR is dropped, RF was the cheaper of the
+      // two, so it is `Math.min` either way.
+      const priceOf = (c) => g.boards.get(cls[c])?.price ?? Infinity;
+      const nr = priceOf('NR');
+      const rf = priceOf('RF');
+      const unknown = priceOf('UNKNOWN');
+      if (cls.NR && cls.RF && rf < nr) g.boards.delete(cls.NR);
+      if (cls.UNKNOWN && Math.min(nr, rf) <= unknown) g.boards.delete(cls.UNKNOWN);
     }
   }
 
