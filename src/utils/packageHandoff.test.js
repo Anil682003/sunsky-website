@@ -166,6 +166,26 @@ describe('the package flight in the live list', () => {
     expect(mergePackageFlight([fl(300, '7')], [], pkg, sig, null).status).toBe(PACKAGE_FLIGHT.UNKNOWN);
     expect(mergePackageFlight([], [], pkg, sig, 'NOT_AVAILABLE').flights).toEqual([]);
   });
+
+  it('the card had checked baggage: the package flight is its fare WITH it, not a cheaper one without (Levent, 22 Dec 2026)', () => {
+    const bagSig = (f) => `${sig(f)}|${f.baggage?.checkedKg}`;
+    const bag = (f, kg) => ({ ...f, baggage: { checkedKg: kg, checkedPieces: 0, handKg: 0 } });
+    const basic = bag(fl(204), 0);
+    const low = bag(fl(307), 23);
+    const withBag = mergePackageFlight([basic, low], [], { ...pkg, checkedBag: true }, bagSig, 'PRICE_CHANGED');
+    expect(withBag.flights.map((f) => f.totalPrice)).toEqual([204, 307]);
+    expect(withBag.pkgSig).toBe(bagSig(low));
+    // Not promised: the cheapest, as before. Nothing with baggage: the cheapest too.
+    expect(mergePackageFlight([basic, low], [], pkg, bagSig, null).pkgSig).toBe(bagSig(basic));
+    expect(mergePackageFlight([basic], [], { ...pkg, checkedBag: true }, bagSig, null).pkgSig).toBe(bagSig(basic));
+  });
+
+  it('the confirm is told when the card had checked baggage', () => {
+    const party = { adults: 2, children: 0, infants: 0 };
+    expect(confirmBody({ ...pkg, checkedBag: true }, party).checkedBag).toBe(true);
+    expect(confirmBody({ ...pkg, checkedBag: false }, party).checkedBag).toBeUndefined();
+    expect(confirmBody(pkg, party).checkedBag).toBeUndefined();
+  });
 });
 
 describe('the package matrix as the price strip', () => {

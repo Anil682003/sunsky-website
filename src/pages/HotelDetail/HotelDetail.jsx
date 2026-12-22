@@ -3560,7 +3560,12 @@ export default function HotelDetail() {
       const pkgFare = Number(allFlights[at]?.totalPrice);
       const lowest = Number(allFlights[cheapest]?.totalPrice);
       const stillCheapest = at >= 0 && !(Number.isFinite(pkgFare) && Number.isFinite(lowest) && lowest < pkgFare);
-      if (stillCheapest && inStay(at) && (!filtersOn || passingIdx.has(at))) return at;
+      // And only with checked baggage when the card promised it and a fare with it fits the stay:
+      // the confirm can match the card's flights as a cheaper fare without it (DUS-LIS EW
+      // 9602/9603, 8 Feb 2027: 23 kg on the card, a 0 kg BASIC after the live check; Levent
+      // 22 Dec 2026). The bag rule above used to be skipped whenever the card's flight matched.
+      const keepsBag = !pkgCheckedBag || !withBag.length || withBag.includes(at);
+      if (stillCheapest && keepsBag && inStay(at) && (!filtersOn || passingIdx.has(at))) return at;
     }
     if (filtersOn) {
       const passing = every.filter((i) => passingIdx.has(i));
@@ -3602,6 +3607,10 @@ export default function HotelDetail() {
   // made, leaves no bookable total: never the room alone, quietly booked as a hotel-only stay.
   const flightBlocked = transport === 'package' && (flightsFailed || flightsPriceUnknown || flightNeedsChoice);
   const liveFlight = !flightBlocked && selectedFlight >= 0 ? (allFlights[selectedFlight] || null) : null;
+  // The card said "Ruimbagage inbegrepen" and the page's own choice has none: no fare with checked
+  // baggage was sold live for this trip. Said next to the price, never a silent swap (Levent,
+  // 22 Dec 2026). Not for a flight the traveller picked: that one is their choice.
+  const checkedBagDropped = transport === 'package' && pkgCheckedBag && !pick && !!liveFlight && baggageOf(liveFlight) !== 'included';
   // The rooms' package margin follows the flight actually selected (see `liveRooms`).
   const liveFlightPrice = Number(liveFlight?.totalPrice) || null;
   useEffect(() => { setMarginFlight(liveFlightPrice); }, [liveFlightPrice]);
@@ -5400,6 +5409,12 @@ export default function HotelDetail() {
                                 <div className={`avail-move${boxPPMovedShown < 0 ? ' down' : ' up'}`}>
                                   {boxPPMovedShown < 0 ? ICON.arrowDown : ICON.arrowUp}
                                   <span><b>{pc(Math.abs(boxPPMovedShown))} p.p.</b> {boxPPMovedShown < 0 ? t('prices.lowerAfterCheck', 'lower after live check') : t('prices.higherAfterCheck', 'higher after live check')}</span>
+                                </div>
+                              )}
+                              {!liveBusy && checkedBagDropped && (
+                                <div className="avail-move up avail-bag-dropped" role="status">
+                                  {ICON.checkedBag}
+                                  <span>{t('prices.checkedBagNotSoldLive', 'Checked baggage is no longer included: no fare with checked baggage is sold live for this trip anymore. You can choose another flight below.')}</span>
                                 </div>
                               )}
                               {!liveBusy && (liveRoom || pdEstimate) && (() => {

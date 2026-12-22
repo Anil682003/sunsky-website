@@ -519,6 +519,7 @@
     "liveRoomPrice": "Live kamerprijs · {{nights}}",
     "lower": "lager",
     "lowerAfterCheck": "lager na live controle",
+    "checkedBagNotSoldLive": "Ruimbagage is niet meer inbegrepen: voor deze reis wordt live geen vliegtarief met ruimbagage meer verkocht. Je kunt hieronder een andere vlucht kiezen.",
     "lowestEstimatedPrice": "Laagste geschatte prijs",
     "lowestPrice": "Laagste prijs",
     "noCachedEstimate": "Geen schatting in cache",

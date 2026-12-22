@@ -519,6 +519,7 @@
     "liveRoomPrice": "Live room price · {{nights}}",
     "lower": "lower",
     "lowerAfterCheck": "lower after live check",
+    "checkedBagNotSoldLive": "Checked baggage is no longer included: no fare with checked baggage is sold live for this trip anymore. You can choose another flight below.",
     "lowestEstimatedPrice": "Lowest estimated price",
     "lowestPrice": "Lowest price",
     "noCachedEstimate": "No cached estimate",
