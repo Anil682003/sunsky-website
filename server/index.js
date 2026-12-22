@@ -33,7 +33,8 @@ import { localizedDescription } from '../src/utils/hotelContentLanguage.js';
 import { hotelDescription, hotelPlace, hotelTitle } from '../src/utils/hotelHead.js';
 import { movedTo } from '../src/utils/movedTo.js';
 import {
-  robotsTxt, sitemapXml, isKnownRoute, STATIC_SITEMAP_PATHS, holidayLandingRedirect,
+  robotsTxt, sitemapXml, isKnownRoute, holidayLandingRedirect,
+  seoHotelSitemapPaths, sitemapIndexXml, sitemapFiles, pagesSitemapPaths, PAGES_SITEMAP, hotelSitemapNumber, hotelSitemapChunk,
   resolveSeoPage, seoHeadTags, seoSitemapPaths, seoPageForHotel, organizationScript, siteVerificationTag,
   seoBodyHtml, withRootContent,
   siteForHost, hreflangTags, staticPageHeadTags,
@@ -426,14 +427,31 @@ const server = http.createServer(async (req, res) => {
         'text/plain; charset=utf-8', 3600);
       return;
     }
+    /* The sitemap index and the files it names (08.21 §1). Every file is this domain's
+       own: www.sunsky.be lists sunsky.be URLs, www.sunsky.nl its own. */
     if (pathname === '/sitemap.xml') {
-      // The eight hand-written routes plus every permanent SEO page the resolver will
-      // actually serve. §12: only PUBLISHED + INDEX + HTTP 200 canonical pages, which is
-      // what /seo/urls already filters for, so nothing here can list a 404.
-      const seoPaths = await seoSitemapPaths(ADMIN_API);
-      sendText(res, sitemapXml(site.origin, [...STATIC_SITEMAP_PATHS, ...seoPaths]),
+      const hotelPaths = await seoHotelSitemapPaths(ADMIN_API);
+      sendText(res, sitemapIndexXml(site.origin, sitemapFiles(hotelPaths.length)),
         req.method, 'application/xml; charset=utf-8', 3600);
       return;
+    }
+    if (pathname === PAGES_SITEMAP) {
+      // The eight hand-written routes plus every permanent SEO page the resolver will
+      // actually serve. §12: only PUBLISHED + INDEX + HTTP 200 canonical pages, which is
+      // what /seo/urls already filters for, so nothing here can list a 404. Hotels are in
+      // the hotel sitemaps, so not here as well.
+      const [seoPaths, hotelPaths] = await Promise.all([seoSitemapPaths(ADMIN_API), seoHotelSitemapPaths(ADMIN_API)]);
+      sendText(res, sitemapXml(site.origin, pagesSitemapPaths(seoPaths, hotelPaths)),
+        req.method, 'application/xml; charset=utf-8', 3600);
+      return;
+    }
+    const hotelSitemap = hotelSitemapNumber(pathname);
+    if (hotelSitemap) {
+      const chunk = hotelSitemapChunk(await seoHotelSitemapPaths(ADMIN_API), hotelSitemap);
+      if (chunk) {
+        sendText(res, sitemapXml(site.origin, chunk), req.method, 'application/xml; charset=utf-8', 3600);
+        return;
+      }
     }
 
     /* A holiday type has ONE landing page, /<slug> (Levent, 9 Dec 2026): the destination

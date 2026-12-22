@@ -202,6 +202,47 @@ export function __resetSeoCache() {
   seoCache.clear();
   seoInflight.clear();
   urlsCache = null;
+  hotelUrlsCache = null;
+  hotelUrlsInflight = null;
+}
+
+/**
+ * Every indexable HOTEL URL, for the hotel sitemaps (08.21 §1): every active hotel with a
+ * page Google may index, no CMS record needed (admin: hotelSitemapPaths).
+ *
+ * Cached for an hour, one request at a time, and served stale on failure, like the list
+ * below. An admin that does not have the endpoint yet answers 404: the list is then empty,
+ * and the pages sitemap goes on listing the hotels it always did, so either side can be
+ * deployed first.
+ */
+const HOTEL_URLS_TTL_MS = 60 * 60 * 1000;
+let hotelUrlsCache = null;      // { at, paths }
+let hotelUrlsInflight = null;
+
+export async function seoHotelSitemapPaths(apiBase, timeoutMs = 20000) {
+  if (hotelUrlsCache && Date.now() - hotelUrlsCache.at < HOTEL_URLS_TTL_MS) return hotelUrlsCache.paths;
+  if (hotelUrlsInflight) return hotelUrlsInflight;
+
+  hotelUrlsInflight = (async () => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetch(`${apiBase}/website/seo/hotel-urls`, { signal: ctrl.signal });
+      if (!res.ok) throw new Error(`API ${res.status}`);
+      const body = await res.json();
+      const paths = Array.isArray(body?.data)
+        ? body.data.filter((p) => typeof p === 'string' && p.startsWith('/hotel/') && !p.startsWith('//'))
+        : [];
+      hotelUrlsCache = { at: Date.now(), paths };
+      return paths;
+    } catch {
+      return hotelUrlsCache?.paths || [];
+    } finally {
+      clearTimeout(timer);
+      hotelUrlsInflight = null;
+    }
+  })();
+  return hotelUrlsInflight;
 }
 
 /**
@@ -572,6 +613,60 @@ export function sitemapXml(origin, entries) {
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
     ...urls,
     '</urlset>',
+    '',
+  ].join('\n');
+}
+
+/* ── the sitemap index (08.21 §1) ──
+   /sitemap.xml is the index the site has always advertised (robots.txt, Search Console), so
+   nothing has to be resubmitted. It names the pages sitemap, which holds what /sitemap.xml
+   held before, and one sitemap per HOTELS_PER_SITEMAP hotels. Google allows 50,000 URLs a
+   file; 10,000 keeps each answer small and quick to build. */
+
+/** How many hotel URLs one hotel sitemap holds. */
+export const HOTELS_PER_SITEMAP = 10000;
+
+/** The pages sitemap's path. */
+export const PAGES_SITEMAP = '/sitemap-pages.xml';
+
+/** The hotel sitemap number a path names (/sitemap-hotels-3.xml -> 3), or null. */
+export function hotelSitemapNumber(pathname) {
+  const m = /^\/sitemap-hotels-([1-9]\d{0,4})\.xml$/.exec(String(pathname || ''));
+  return m ? Number(m[1]) : null;
+}
+
+/** The hotel URLs sitemap number `n` (from 1) lists, or null when there is no such file. */
+export function hotelSitemapChunk(paths, n) {
+  const list = paths || [];
+  const count = Math.ceil(list.length / HOTELS_PER_SITEMAP);
+  if (!Number.isInteger(n) || n < 1 || n > count) return null;
+  return list.slice((n - 1) * HOTELS_PER_SITEMAP, n * HOTELS_PER_SITEMAP);
+}
+
+/** The files the index names: the pages sitemap, then one per HOTELS_PER_SITEMAP hotels. */
+export function sitemapFiles(hotelCount) {
+  const n = Math.ceil(Math.max(0, Number(hotelCount) || 0) / HOTELS_PER_SITEMAP);
+  return [PAGES_SITEMAP, ...Array.from({ length: n }, (_, i) => `/sitemap-hotels-${i + 1}.xml`)];
+}
+
+/**
+ * The pages sitemap's entries: the hand-written routes and every SEO page, less the hotels the
+ * hotel sitemaps already list (one URL in one sitemap, §12).
+ */
+export function pagesSitemapPaths(seoPaths, hotelPaths) {
+  const hotels = new Set(hotelPaths || []);
+  return [...STATIC_SITEMAP_PATHS, ...(seoPaths || []).filter((p) => !hotels.has(p))];
+}
+
+/** A <sitemapindex> naming these files on this origin. */
+export function sitemapIndexXml(origin, files) {
+  const base = String(origin).replace(/\/+$/, '');
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...(files || []).filter((f) => typeof f === 'string' && f.startsWith('/') && !f.startsWith('//'))
+      .map((f) => `  <sitemap><loc>${xmlEscape(`${base}${f}`)}</loc></sitemap>`),
+    '</sitemapindex>',
     '',
   ].join('\n');
 }
