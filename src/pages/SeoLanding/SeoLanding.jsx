@@ -117,6 +117,8 @@ export default function SeoLanding() {
       description: page.metaDescription || null,
       canonical: page.canonicalPath ? `${SITE_ORIGIN}${page.canonicalPath}` : null,
       robots: page.robots,
+      // Both domains' twin of an indexable page, as the server writes it on a first load.
+      alternates: page.canonicalPath && !/noindex/i.test(page.robots || '') ? page.canonicalPath : null,
     });
     // Leaving: the site-wide title and description, never this page's (08.21 §3). Putting back
     // 'whatever was there before' restored the server's tags for this very page on a first

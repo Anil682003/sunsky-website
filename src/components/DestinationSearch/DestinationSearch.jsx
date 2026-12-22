@@ -4,6 +4,7 @@ import { preferenceStorage } from '../../utils/deviceStorage';
 import styles from './DestinationSearch.module.css';
 import { useTranslation } from 'react-i18next';
 import { geoCountryName } from '../../utils/countryName';
+import { fetchHotelPaths } from '../../utils/hotelPaths';
 
 // The header search, styled as a slim die-cut travel ticket: a warm magnifier "stub" separated
 // from the input by a perforation, a manifest-style dropdown (hotels first, then destinations),
@@ -247,6 +248,18 @@ export default function DestinationSearch({ onSelect, onGo, onBrowseAll, suggest
   );
   const typed = useTypewriter(typeNames, !focused && query === '');
   const showTyped = typed !== null && !focused && query === '';
+
+  // The permanent URL of every hotel offered, asked for while the list is on screen (08.21 §2,
+  // retest 22 Dec 2026). Choosing one opens that URL (Navbar), which waits only a moment for
+  // it; a cold answer from the admin can take seconds, so asking at click time opened the code
+  // URL instead. Remembered for the visit, so the click finds it already known.
+  // The recent searches the empty box lists count too: a hotel opened before is the likeliest
+  // one to be opened again.
+  const hotelCodesKey = [...results.hotels, ...recents.filter((r) => r.kind === 'hotel')]
+    .map((h) => h.hotelCode).filter((c) => c != null && String(c) !== '').join(',');
+  useEffect(() => {
+    if (hotelCodesKey) fetchHotelPaths(hotelCodesKey.split(',')).catch(() => {});
+  }, [hotelCodesKey]);
 
   // Flat list in render order (destinations → AREAS → hotels) so keyboard nav maps to what's shown.
   const flat = [

@@ -1893,12 +1893,15 @@ export default function HotelDetail() {
   // (08.21 §3: the tab kept the first hotel's name after opening a second). The place and the
   // Dutch description are the ones the server writes into the HTML, so a crawler and the tab read
   // the same words.
+  // Its hreflang and share card too, the hotel's first photo making the card (the hero's, as
+  // `images` below picks it).
   useHotelHead({
     hotelCode,
     name: realName,
     place: hotelPlace({ zoneName: info?.zoneName, city: info?.cityName || info?.city || hotel?.loc }),
     stars: Number(hotel?.stars) || Number(info?.stars) || 0,
     blurb: localizedDescription(info, 'nl'),
+    image: hotelGallery(info?.images).photos[0]?.url || (typeof hotel?.img === 'string' ? hotel.img : null),
     seoPage,
   });
   // Holiday overview (Levent, batch 3): "Turkse Riviera · Turkije", the country in the page's

@@ -25,6 +25,11 @@ vi.mock('../../api/filters', () => ({
   searchDestinationsAndHotels: (...args) => searchSpy(...args),
 }));
 
+const pathsSpy = vi.fn(() => Promise.resolve(new Map()));
+vi.mock('../../utils/hotelPaths', () => ({
+  fetchHotelPaths: (...args) => pathsSpy(...args),
+}));
+
 const IMG = 'https://photos.hotelbeds.com/giata/small/00/032243/032243a_hb_a_001.jpg';
 const HOTEL = {
   hotelCode: '32243', name: 'Rixos Premium Belek', destinationCode: 'AYT',
@@ -669,5 +674,32 @@ describe('country names in the matching list', () => {
     } finally {
       await act(async () => { await i18n.changeLanguage('nl'); });
     }
+  });
+});
+
+// ── PERMANENT URLS ASKED IN ADVANCE ──────────────────────────────────────────
+
+// Retest 22 Dec 2026: the header search opened /hotel/157274 because the permanent URL was
+// asked for only at the click, and a cold admin took seconds to answer.
+describe('permanent hotel URLs asked for while the list is on screen', () => {
+  beforeEach(() => { pathsSpy.mockClear(); });
+
+  it('asks for every hotel the matching list offers', async () => {
+    answer({ destinations: [DEST], hotels: [HOTEL, HOTEL_2] });
+    await type('rixos');
+    await waitFor(() => expect(pathsSpy).toHaveBeenCalledWith(['32243', '55555']));
+  });
+
+  it('asks for the hotels among the recent searches before anything is typed', async () => {
+    seedRecents([{ kind: 'destination', code: 'AYT', name: 'Antalya', country: 'Turkey' }, { kind: 'hotel', hotelCode: '32243', name: 'Rixos Premium Belek', destinationName: 'Antalya', country: 'Turkey', image: IMG }]);
+    setup();
+    await waitFor(() => expect(pathsSpy).toHaveBeenCalledWith(['32243']));
+  });
+
+  it('asks for nothing when no hotel is offered', async () => {
+    answer({ destinations: [DEST], hotels: [] });
+    await type('antalya');
+    await settle();
+    expect(pathsSpy).not.toHaveBeenCalled();
   });
 });
