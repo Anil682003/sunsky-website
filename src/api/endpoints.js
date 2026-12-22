@@ -86,4 +86,6 @@ export const ENDPOINTS = {
    * shows anything the other does not.
    */
   seoResolveHotel: (hotelCode) => `/website/seo/resolve?hotelCode=${encodeURIComponent(hotelCode)}`,
+  /** The permanent URL of up to 24 hotels at once, by Hotelbeds code (08.21 §2: every hotel link). */
+  seoHotelPaths: (codes) => `/website/seo/hotel-paths?codes=${codes.map(encodeURIComponent).join(',')}`,
 };

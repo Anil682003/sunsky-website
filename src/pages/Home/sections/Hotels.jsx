@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { hotelDetailHref, defaultSearchContext } from '../../../utils/searchDefaults';
+import { permanentHotelHref, useHotelPaths } from '../../../utils/hotelPaths';
 import { fetchPackages } from '../../../api/filters';
 import { packageParams } from '../../../utils/packageHandoff';
 import { formatReview } from '../../../utils/reviewBadge';
@@ -117,6 +118,8 @@ export default function Hotels({ cms }) {
 
   const picked = cms?.popularHotels?.length > 0 ? cms.popularHotels : [];
   const packages = usePackageFromPrices(picked);
+  // Each card links to the hotel's permanent URL, with the package's stay and flights (08.21 §2).
+  const paths = useHotelPaths(picked.map((h) => h.hotelCode));
   // Card price: the compact SUNSKY notation (utils/money.js), € 647; same amount as before.
   const euros = (n) => moneyCompact(Math.round(Number(n)));
   const hotels = picked.length > 0
@@ -150,7 +153,7 @@ export default function Hotels({ cms }) {
           // What that price paid for, so the label over it matches the sum behind it.
           covers: priceCovers(pkg),
           priceLoading: packages == null && !!(card.hotelCode && card.destinationCode),
-          href,
+          href: permanentHotelHref(href, paths),
         };
       })
     : FALLBACK_HOTELS.map((h) => ({

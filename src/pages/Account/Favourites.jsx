@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useFavourites, removeFavourite } from '../../api';
 import { recallDestCode } from '../../utils/favDest';
+import { permanentHotelHref, useHotelPaths } from '../../utils/hotelPaths';
 import { useToast } from '../../context/ToastContext';
 import HotelPhotoFallback from '../../components/HotelPhotoFallback/HotelPhotoFallback';
 import styles from './Favourites.module.css';
@@ -84,6 +85,8 @@ export default function Favourites() {
   // Track optimistically-removed codes instead of copying the list into state.
   const [removed, setRemoved] = useState(() => new Set());
   const items = (data ?? []).filter((f) => !removed.has(String(f.hotelCode)));
+  // Each saved hotel links to its permanent URL (08.21 §2).
+  const paths = useHotelPaths((data ?? []).map((f) => f.hotelCode));
 
   const handleRemove = async (e, hotelCode) => {
     e.preventDefault();
@@ -130,7 +133,7 @@ export default function Favourites() {
           {items.map((f, i) => (
             <Link
               key={f.id ?? f.hotelCode}
-              to={`/hotel/${f.hotelCode}`}
+              to={permanentHotelHref(`/hotel/${f.hotelCode}`, paths)}
               state={{
                 hotel: { hotelCode: f.hotelCode, name: f.hotelName, stars: f.stars, img: f.imageUrl, loc: f.destination },
                 destination: f.destinationCode || recallDestCode(f.hotelCode),

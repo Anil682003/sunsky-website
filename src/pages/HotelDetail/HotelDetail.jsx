@@ -3116,7 +3116,10 @@ export default function HotelDetail() {
     // and shadowing it here put the airport param above into a temporal dead zone.
     const siteOrigin = typeof window !== 'undefined' ? window.location.origin : '';
     const q = qs.toString();
-    return `${siteOrigin}/hotel/${hotelCode}${q ? `?${q}` : ''}`;
+    // The hotel's permanent URL where it has one, so a shared link is the address Google
+    // indexes (08.21 §2); the code URL otherwise, which shows the same page.
+    const permanent = typeof seoPage?.canonicalPath === 'string' && seoPage.canonicalPath.startsWith('/hotel/') ? seoPage.canonicalPath : null;
+    return `${siteOrigin}${permanent || `/hotel/${hotelCode}`}${q ? `?${q}` : ''}`;
   })();
 
   // Editing the bar changed only component state, so the address bar disagreed with the screen:

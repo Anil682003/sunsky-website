@@ -75,6 +75,7 @@ import { withBaseQuery } from '../../utils/landingQuery';
 import SeoText from '../../components/SeoText/SeoText';
 import { resultSeed } from '../../utils/resultSeed';
 import { priceScale, priceFloorOf } from './priceScale';
+import { permanentHotelHref, useHotelPaths } from '../../utils/hotelPaths';
 
 const CONTRACTS_API = import.meta.env.VITE_CACHE_API_URL || 'https://cache.holidaybooking.be';
 const PAGE_SIZE = 20;
@@ -2797,6 +2798,10 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
   // tab can't receive react-router's in-memory `state` — so the whole search context rides
   // in the URL instead. HotelDetail reads these as its fallback and refetches the hotel
   // content itself, which also makes the detail page shareable/bookmarkable.
+  // The permanent URL of each hotel on screen, so a card links to it rather than to
+  // /hotel/<code> (08.21 §2). The query string below travels unchanged either way.
+  const hotelPaths = useHotelPaths(useMemo(() => displayHotels.map((h) => h.hotelCode), [displayHotels]));
+
   const detailHref = (h, name, starsVal, dest, img, fareOrigin) => {
     // A package opens on ITS stay (the flights decide it), not the searched dates.
     const stay = h.pkg?.stay;
@@ -2865,7 +2870,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
     if (filters.transport === 'package' && h.pkg) {
       for (const [k, v] of Object.entries(packageParams(h.pkg))) qs.set(k, v);
     }
-    return `/hotel/${h.hotelCode}?${qs.toString()}`;
+    return permanentHotelHref(`/hotel/${h.hotelCode}?${qs.toString()}`, hotelPaths);
   };
 
   const toggleLike = (hotelCode, snapshot) => {
