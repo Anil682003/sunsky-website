@@ -35,7 +35,7 @@ import { movedTo } from '../src/utils/movedTo.js';
 import {
   robotsTxt, sitemapXml, isKnownRoute, holidayLandingRedirect,
   seoHotelSitemapPaths, sitemapIndexXml, sitemapFiles, pagesSitemapPaths, PAGES_SITEMAP, hotelSitemapNumber, hotelSitemapChunk,
-  resolveSeoPage, seoHeadTags, seoSitemapPaths, seoPageForHotel, organizationScript, siteVerificationTag,
+  resolveSeoPage, seoHeadTags, seoSitemapPaths, seoPageForHotel, organizationScript, siteVerificationTag, withHotelPageValues,
   seoBodyHtml, withRootContent,
   siteForHost, hreflangTags, staticPageHeadTags,
 } from './seo.js';
@@ -476,7 +476,6 @@ const server = http.createServer(async (req, res) => {
       // the same record on mount anyway, so nothing is lost but the tab title.
       const usable = rec || (cached && Date.now() - cached.at < TTL_MS ? cached.rec : null);
       if (usable || isCrawler) {
-        const shared = `${site.origin}${pathname}${url.search}`;
         /* The canonical points at the READABLE URL when the hotel has one.
            §8 allows one canonical page per Hotelbeds code, and
            /hotel/turkije/antalya/monart-city now serves the same page as /hotel/1672. This
@@ -486,10 +485,11 @@ const server = http.createServer(async (req, res) => {
         const seoPage = await seoPageForHotel(ADMIN_API, code);
         const readable = seoPage?.canonicalPath || null;
         const canonical = `${site.origin}${readable || pathname}`;
-        const preview = hotelPreview(code, usable, url.searchParams);
-        // The permanent page's title where it has one, as the tab shows once the page starts
-        // (useHotelHead): the code URL and its canonical are one page under one name (08.21 §3).
-        if (seoPage?.title) preview.title = seoPage.title;
+        // The permanent page's title, description and image where its author set them, as the
+        // tab shows once the page starts (useHotelHead): one page under one name (08.21 §3, §6).
+        const preview = withHotelPageValues(hotelPreview(code, usable, url.searchParams), seoPage);
+        // A share card links to the PERMANENT URL (08.21 §7), still with the shared dates.
+        const shared = `${site.origin}${readable || pathname}${url.search}`;
         /* The authored Intro and Main Content in the HTML, as on the readable URL
            (08.21.09 V1.0: the complete content in the initial page HTML). The same answer
            that gave the canonical above carries them, so this costs no second request, and
@@ -514,6 +514,34 @@ const server = http.createServer(async (req, res) => {
         // keeps the visitor's travel selection (08.21 §2: dates, passengers, airports...).
         res.writeHead(301, { Location: moved, 'Cache-Control': 'no-cache' });
         res.end();
+        return;
+      }
+
+      /* A HOTEL's permanent URL (08.21 §6, §7): the automatic description and the hotel's own
+         share card (name, description, permanent URL, master photo), built from the hotel's
+         record exactly as the code URL builds them, with the CMS's values on top. It used
+         to carry the site's generic card: "Sunsky — Waar ga jij de zon achterna?", the
+         homepage URL and the logo. A crawler waits for the record; a visitor with none
+         cached yet gets the card from what the resolver knows, and the page fills in. */
+      const hotelCode = page?.status === 'OK' && page.pageType === 'HOTEL' ? String(page.search?.hotelCode ?? '') : '';
+      if (/^\d+$/.test(hotelCode) && page.canonicalPath) {
+        const isCrawler = CRAWLER_RE.test(req.headers['user-agent'] || '');
+        const rec = await hotelRecord(hotelCode, { wait: isCrawler });
+        const cached = records.get(hotelCode);
+        const usable = rec || (cached && Date.now() - cached.at < TTL_MS ? cached.rec : null)
+          || { name: page.search?.hotelName || page.h1 || '' };
+        const preview = withHotelPageValues(hotelPreview(hotelCode, usable, url.searchParams), page);
+        const canonical = `${site.origin}${page.canonicalPath}`;
+        const indexable = !/noindex/i.test(String(page.robots || ''));
+        const shell = withRootContent(html, seoBodyHtml(page, esc));
+        const head = stamp(shell, preview, `${canonical}${url.search}`, canonical, {
+          locale: site.locale,
+          // hreflang only for an indexable page, as seoHeadTags does.
+          canonicalPath: indexable ? page.canonicalPath : null,
+        });
+        // The robots tag and the hotel-code hint, without a second description or canonical.
+        const rest = seoHeadTags({ ...page, metaDescription: null, canonicalPath: null }, site.origin, esc);
+        await sendHtml(req, res, rest ? head.replace(/[ \t]*<\/head>/i, `${rest}\n  </head>`) : head, req.method, 200);
         return;
       }
 

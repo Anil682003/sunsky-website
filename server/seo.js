@@ -671,6 +671,27 @@ export function sitemapIndexXml(origin, files) {
   ].join('\n');
 }
 
+/**
+ * PURE. A hotel's share card and description with the CMS's own values on top (08.21 §6, §7).
+ *
+ * `preview` is the automatic version the server builds from the hotel's record (name, stars,
+ * place, its Dutch description, its master photo: hotelPreview). Where an author wrote a
+ * title, meta description or hero image for the hotel's page, that wins, on the permanent URL
+ * and the code URL alike, so the two forms of one page never describe it differently.
+ *
+ * @param {{title?: string, description?: string, image?: string, imageSize?: object|null}} preview
+ * @param {object|null} page the resolver's answer for the hotel's page
+ */
+export function withHotelPageValues(preview, page) {
+  const out = { ...preview };
+  const text = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  if (text(page?.title)) out.title = text(page.title);
+  if (text(page?.metaDescription)) out.description = text(page.metaDescription);
+  const hero = text(page?.heroImageUrl);
+  if (hero && /^https:\/\//i.test(hero)) { out.image = hero; out.imageSize = null; }
+  return out;
+}
+
 /** YYYY-MM-DD from whatever a CMS record carried, or null. Local parts, never toISOString. */
 function isoDay(value) {
   if (!value) return null;
