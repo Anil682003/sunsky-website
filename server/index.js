@@ -30,6 +30,8 @@ import zlib from 'node:zlib';
 import { promisify } from 'node:util';
 import { hotelImage } from '../src/utils/hotelImage.js';
 import { localizedDescription } from '../src/utils/hotelContentLanguage.js';
+import { hotelDescription, hotelPlace, hotelTitle } from '../src/utils/hotelHead.js';
+import { movedTo } from '../src/utils/movedTo.js';
 import {
   robotsTxt, sitemapXml, isKnownRoute, STATIC_SITEMAP_PATHS, holidayLandingRedirect,
   resolveSeoPage, seoHeadTags, seoSitemapPaths, seoPageForHotel, organizationScript, siteVerificationTag,
@@ -202,9 +204,8 @@ const dayMonth = (iso) => {
 
 function hotelPreview(code, rec, qs) {
   const name = rec?.name?.trim() || qs.get('name')?.trim() || `Hotel ${code}`;
-  const city = rec?.cityName || rec?.city || qs.get('loc') || '';
-  const zone = rec?.zoneName && rec.zoneName.toLowerCase() !== String(city).toLowerCase() ? rec.zoneName : '';
-  const place = [zone, city].filter(Boolean).join(', ');
+  // The same place, title and description the hotel page writes in the tab (src/utils/hotelHead.js).
+  const place = hotelPlace({ zoneName: rec?.zoneName, city: rec?.cityName || rec?.city || qs.get('loc') || '' });
   const stars = Number(rec?.stars) || Number(qs.get('stars')) || 0;
 
   // Master image first — the admin's visualOrder is what the gallery honours, so the
@@ -233,22 +234,15 @@ function hotelPreview(code, rec, qs) {
   ].filter(Boolean).join(' · ');
 
   // The Dutch description row when the backfill has one for this hotel, English otherwise.
-  const blurb = localizedDescription(rec, 'nl').replace(/\s+/g, ' ').trim();
-  const lead = [
-    stars ? `${stars}-sterren` : '',
-    place ? `in ${place}` : '',
-  ].filter(Boolean).join(' ');
-
-  let description = [lead ? `${lead[0].toUpperCase()}${lead.slice(1)}.` : '', stay ? `${stay}.` : '', blurb]
-    .filter(Boolean).join(' ');
-  if (description.length > 200) description = `${description.slice(0, 197).trimEnd()}…`;
+  const blurb = localizedDescription(rec, 'nl');
+  const description = hotelDescription({ name, stars, place, stay, blurb });
   // No price in the card on purpose: a preview is cached by the platform for a long time
   // and the fare in the link is a search-time figure — a stale price on a permanent card
   // is a promise the booking flow can't keep.
 
   return {
-    title: place ? `${name} — ${place} | Sunsky` : `${name} | Sunsky`,
-    description: description || `Boek ${name} bij Sunsky. Veilig betalen, geen boekingskosten, directe bevestiging.`,
+    title: hotelTitle(name, place),
+    description,
     image,
     imageSize: sized ? { w: 800, h: 533 } : null,
   };
@@ -475,6 +469,9 @@ const server = http.createServer(async (req, res) => {
         const readable = seoPage?.canonicalPath || null;
         const canonical = `${site.origin}${readable || pathname}`;
         const preview = hotelPreview(code, usable, url.searchParams);
+        // The permanent page's title where it has one, as the tab shows once the page starts
+        // (useHotelHead): the code URL and its canonical are one page under one name (08.21 §3).
+        if (seoPage?.title) preview.title = seoPage.title;
         /* The authored Intro and Main Content in the HTML, as on the readable URL
            (08.21.09 V1.0: the complete content in the initial page HTML). The same answer
            that gave the canonical above carries them, so this costs no second request, and
@@ -493,9 +490,11 @@ const server = http.createServer(async (req, res) => {
     if (!isKnownRoute(pathname)) {
       const page = await resolveSeoPage(ADMIN_API, pathname);
 
-      if (page?.status === 'MOVED' && page.redirectTo) {
-        // §8, §12: an old slug 301s to the current URL rather than serving two of them.
-        res.writeHead(301, { Location: page.redirectTo, 'Cache-Control': 'no-cache' });
+      const moved = page?.status === 'MOVED' ? movedTo(page.redirectTo, url.search) : null;
+      if (moved) {
+        // §8, §12: an old slug 301s to the current URL rather than serving two of them, and
+        // keeps the visitor's travel selection (08.21 §2: dates, passengers, airports...).
+        res.writeHead(301, { Location: moved, 'Cache-Control': 'no-cache' });
         res.end();
         return;
       }

@@ -36,7 +36,9 @@ import { nightsToDays, stayDays, packageTravelDays } from '../../utils/durations
 import { trackViewItem } from '../../analytics';
 import { countryName } from '../../utils/countryName';
 import { useSeoHotelCode } from '../SeoLanding/seoHotelCode';
-import useHotelSeoContent from './useHotelSeoContent';
+import useHotelSeoContent, { useHotelSeoPage } from './useHotelSeoContent';
+import useHotelHead from './useHotelHead';
+import { hotelPlace } from '../../utils/hotelHead';
 import HotelSeoBlock from './HotelSeoBlock';
 import { rateDetails, boardInfo, decodeEntities } from '../../utils/rateDetails';
 import {
@@ -1793,6 +1795,9 @@ export default function HotelDetail() {
    * (08.21.09 V1.0). Null when nothing is written, and then no block is rendered.
    */
   const seoBlock = useHotelSeoContent(hotelCode);
+  // The resolver's whole answer (permanent URL, title, description): the tab title and the
+  // canonical follow it (08.21 §3).
+  const seoPage = useHotelSeoPage(hotelCode);
   const { state } = useLocation();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -1884,6 +1889,18 @@ export default function HotelDetail() {
   const zoneLabel = info?.zoneName && info.zoneName.toLowerCase() !== String(locLabel).toLowerCase()
     ? info.zoneName
     : '';
+  // The tab title, description and canonical of THIS hotel, rewritten whenever the hotel changes
+  // (08.21 §3: the tab kept the first hotel's name after opening a second). The place and the
+  // Dutch description are the ones the server writes into the HTML, so a crawler and the tab read
+  // the same words.
+  useHotelHead({
+    hotelCode,
+    name: realName,
+    place: hotelPlace({ zoneName: info?.zoneName, city: info?.cityName || info?.city || hotel?.loc }),
+    stars: Number(hotel?.stars) || Number(info?.stars) || 0,
+    blurb: localizedDescription(info, 'nl'),
+    seoPage,
+  });
   // Holiday overview (Levent, batch 3): "Turkse Riviera · Turkije", the country in the page's
   // language from its ISO code; left off when unknown or when it would repeat the destination.
   // The hotel record names the country as `countryCode` (Hotelbeds' ISO-2, "TR"); `countryIso`

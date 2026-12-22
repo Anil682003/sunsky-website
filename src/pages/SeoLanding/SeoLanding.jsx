@@ -14,6 +14,8 @@ import SeoResultsPage from './SeoResultsPage';
 import CampaignPage from './CampaignPage';
 import { RESULTS_PAGE_TYPES } from '../../utils/landingQuery';
 import { SITE_DOMAINS, siteForHost } from '../../utils/siteDomain';
+import { resetDocumentHead, setDocumentHead } from '../../utils/documentHead';
+import { movedTo } from '../../utils/movedTo';
 
 /**
  * A permanent SEO page: /zonvakanties/turkije/antalya and the rest of the §5 architecture.
@@ -74,8 +76,10 @@ export default function SeoLanding() {
 
         // §8 and §12: an old slug 301s to the current URL rather than serving a second one.
         // `replace` so Back does not bounce the visitor straight into the redirect again.
-        if (page?.status === 'MOVED' && page.redirectTo) {
-          navigate(page.redirectTo, { replace: true });
+        // The travel selection in the query string goes along (08.21 §2).
+        const moved = page?.status === 'MOVED' ? movedTo(page.redirectTo, window.location.search, window.location.hash) : null;
+        if (moved) {
+          navigate(moved, { replace: true });
           return;
         }
         setState({ status: 'ok', page, path: pathname });
@@ -104,43 +108,20 @@ export default function SeoLanding() {
    * this the tab title and the canonical would still describe the previous page.
    */
   useEffect(() => {
-    if (!page || page.status !== 'OK') return;
-    const prevTitle = document.title;
-    if (page.title) document.title = page.title;
-
-    const tags = [];
-    const upsert = (selector, make) => {
-      let el = document.head.querySelector(selector);
-      if (!el) { el = make(); document.head.appendChild(el); tags.push(el); }
-      return el;
-    };
-
-    if (page.metaDescription) {
-      const m = upsert('meta[name="description"]', () => {
-        const e = document.createElement('meta'); e.setAttribute('name', 'description'); return e;
-      });
-      m.setAttribute('content', page.metaDescription);
-    }
-    if (page.canonicalPath) {
-      const l = upsert('link[rel="canonical"]', () => {
-        const e = document.createElement('link'); e.setAttribute('rel', 'canonical'); return e;
-      });
-      l.setAttribute('href', `${SITE_ORIGIN}${page.canonicalPath}`);
-    }
-    if (page.robots && page.robots !== 'index,follow') {
-      const r = upsert('meta[name="robots"]', () => {
-        const e = document.createElement('meta'); e.setAttribute('name', 'robots'); return e;
-      });
-      r.setAttribute('content', page.robots);
-    }
-
-    return () => {
-      document.title = prevTitle;
-      // Only the tags this page added are removed. One it merely updated was put there by
-      // the server for this same URL, so tearing it out would leave the page worse than it
-      // was found.
-      for (const el of tags) el.remove();
-    };
+    if (!page || page.status !== 'OK') return undefined;
+    // A hotel page writes its own head, from the same answer (useHotelHead): it also has to
+    // rewrite it when the visitor moves on to another hotel, which this effect never sees.
+    if (page.pageType === 'HOTEL') return undefined;
+    setDocumentHead({
+      title: page.title,
+      description: page.metaDescription || null,
+      canonical: page.canonicalPath ? `${SITE_ORIGIN}${page.canonicalPath}` : null,
+      robots: page.robots,
+    });
+    // Leaving: the site-wide title and description, never this page's (08.21 §3). Putting back
+    // 'whatever was there before' restored the server's tags for this very page on a first
+    // load, which then named the wrong page on the next one.
+    return () => resetDocumentHead();
   }, [page]);
 
   /**

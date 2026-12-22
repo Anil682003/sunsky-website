@@ -24,7 +24,7 @@ import { hotelSeoBlock } from './hotelSeoContent';
  * no SEO page leaves the block out rather than putting an error on a bookable page.
  */
 
-/** code → the resolved block (or null when there is nothing authored). One per tab. */
+/** code → the resolved page (or null when the resolver has none for it). One per tab. */
 const cache = new Map();
 /** code → the request in flight, so two mounts of the same hotel make one call. */
 const inflight = new Map();
@@ -38,14 +38,14 @@ function load(hotelCode) {
     .get(ENDPOINTS.seoResolveHotel(key))
     .then((res) => {
       const page = res?.data?.data || res?.data || null;
-      // Only text an author published. `authored` is false for a hotel the resolver answered
-      // for out of its automatic template, which has no words of its own to show.
-      const block = page?.authored ? hotelSeoBlock(page) : null;
-      cache.set(key, block);
-      return block;
+      const kept = page?.status === 'OK' ? page : null;
+      cache.set(key, kept);
+      return kept;
     })
-    .catch(() => {
-      // Not cached: an outage now should not silence the block for the rest of the session.
+    .catch((err) => {
+      // A 404 is an answer (no permanent URL for this hotel) and is kept. Anything else is an
+      // outage, not cached, so it does not silence the page for the rest of the session.
+      if (err?.response?.status === 404) cache.set(key, null);
       return null;
     })
     .finally(() => inflight.delete(key));
@@ -55,25 +55,42 @@ function load(hotelCode) {
 }
 
 /**
+ * The resolver's whole answer for the hotel on screen: its permanent URL, title, description,
+ * robots and authored text. Null until it is known, or when there is none.
+ *
+ * Under a readable URL it is the page `SeoLanding` already resolved. On /hotel/:hotelCode it is
+ * asked for by code. Keyed by the code it answers for, so moving to another hotel never shows
+ * the previous hotel's answer while the next one loads (08.21 §3).
+ *
+ * @param {string|number|null|undefined} hotelCode
+ */
+export function useHotelSeoPage(hotelCode) {
+  const fromContext = useSeoHotelPage();
+  const key = hotelCode ? String(hotelCode) : '';
+  const [fetched, setFetched] = useState(() => (key && cache.has(key) ? { key, page: cache.get(key) } : null));
+
+  useEffect(() => {
+    // Nothing to ask for: no hotel yet, or the page above already handed the answer down.
+    if (!key || fromContext) return undefined;
+    let active = true;
+    load(key).then((page) => { if (active) setFetched({ key, page }); });
+    return () => { active = false; };
+  }, [key, fromContext]);
+
+  if (fromContext) return fromContext;
+  return fetched?.key === key ? fetched.page : null;
+}
+
+/**
+ * The authored SEO text for the hotel on screen, whichever URL the visitor used.
+ * Only text an author published: `authored` is false for a hotel the resolver answered out of
+ * its automatic template, which has no words of its own to show.
+ *
  * @param {string|number|null|undefined} hotelCode
  * @returns {{ heading: string|null, intro: string, body: string }|null}
  */
 export default function useHotelSeoContent(hotelCode) {
-  const fromContext = useSeoHotelPage();
-  // Memoised: a fresh object every render would re-run the effect below forever.
-  const contextBlock = useMemo(
-    () => (fromContext?.authored ? hotelSeoBlock(fromContext) : null),
-    [fromContext],
-  );
-  const [fetched, setFetched] = useState(() => (hotelCode ? cache.get(String(hotelCode)) ?? null : null));
-
-  useEffect(() => {
-    // Nothing to ask for: no hotel yet, or the page above already handed the text down.
-    if (!hotelCode || contextBlock) return undefined;
-    let active = true;
-    load(hotelCode).then((block) => { if (active) setFetched(block); });
-    return () => { active = false; };
-  }, [hotelCode, contextBlock]);
-
-  return contextBlock || fetched;
+  const page = useHotelSeoPage(hotelCode);
+  // Memoised: a fresh object every render would re-render the block for nothing.
+  return useMemo(() => (page?.authored ? hotelSeoBlock(page) : null), [page]);
 }
