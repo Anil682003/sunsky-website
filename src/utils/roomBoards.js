@@ -114,6 +114,17 @@ export function groupRoomsByBoard(rooms) {
     .sort((a, b) => a.cheapest.price - b.cheapest.price);
 }
 
+/**
+ * The same offer in another live answer (its rateKey is new every time): the same room name and
+ * board, of the same cancellation class when it is still sold, else the cheapest of that board.
+ * Returns the group's board (with its `index`), or null when that room and board are gone.
+ */
+export function findRateAgain(groups, rate) {
+  const boards = ((groups ?? []).find((g) => g.key === roomKeyOf(rate))?.boards || [])
+    .filter((b) => boardKeyOf(b) === boardKeyOf(rate));
+  return boards.find((b) => b.cancelClass === classOf(rate)) || boards[0] || null;
+}
+
 /** How many distinct boards are on offer across the whole hotel — drives the summary line. */
 export function boardCount(groups) {
   const seen = new Set();

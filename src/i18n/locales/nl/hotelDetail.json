@@ -153,6 +153,28 @@
     "viewFlightDetails": "Vluchtdetails bekijken"
   },
   "flightModal": {
+    "check": {
+      "accept": "Ga akkoord met de wijziging om deze vlucht te kiezen, of houd je huidige vlucht.",
+      "acceptButton": "Akkoord en opslaan",
+      "asBooked": "zoals vermeld bij de kamer",
+      "baggage": "Ruimbagage",
+      "busy": "Controleren…",
+      "cancellation": "Hotel annuleren",
+      "checking": "We controleren de vlucht, het hotel en de prijs live. Een ogenblik.",
+      "failed": "We konden deze vlucht nu niet controleren. Je huidige vlucht blijft staan. Probeer het opnieuw.",
+      "flightGone": "Deze vlucht is niet meer beschikbaar. Je huidige vlucht blijft staan. Kies gerust een andere vlucht.",
+      "freeUntil": "gratis tot en met {{date}}",
+      "keep": "Huidige vlucht houden",
+      "nonRefundable": "niet terugbetaalbaar",
+      "notIncluded": "niet inbegrepen",
+      "notStated": "niet vermeld",
+      "pieces_one": "{{count}} stuk",
+      "pieces_other": "{{count}} stuks",
+      "price": "Totale pakketprijs voor alle reizigers",
+      "priceTitle": "De prijs is gewijzigd",
+      "roomGone": "Je kamer is niet meer beschikbaar voor deze data. Je huidige vlucht blijft staan. Controleer de prijs en beschikbaarheid opnieuw.",
+      "termsTitle": "De voorwaarden zijn gewijzigd"
+    },
     "arrivalAirport": "Luchthaven van aankomst",
     "arrivalAirportHint": "De luchthaven waar je heenvlucht landt.",
     "airlines": "Maatschappijen",

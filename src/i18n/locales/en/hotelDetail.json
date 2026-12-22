@@ -153,6 +153,28 @@
     "viewFlightDetails": "View flight details"
   },
   "flightModal": {
+    "check": {
+      "accept": "Accept the change to choose this flight, or keep the flight you have now.",
+      "acceptButton": "Accept and save",
+      "asBooked": "as stated with the room",
+      "baggage": "Checked baggage",
+      "busy": "Checking…",
+      "cancellation": "Cancelling the hotel",
+      "checking": "We are checking the flight, the hotel and the price live. One moment.",
+      "failed": "We could not check this flight just now. The flight you had is kept. Please try again.",
+      "flightGone": "This flight is no longer available. The flight you had is kept. Choose another one if you like.",
+      "freeUntil": "free until {{date}}",
+      "keep": "Keep my current flight",
+      "nonRefundable": "non-refundable",
+      "notIncluded": "not included",
+      "notStated": "not stated",
+      "pieces_one": "{{count}} piece",
+      "pieces_other": "{{count}} pieces",
+      "price": "Package total for all travellers",
+      "priceTitle": "The price has changed",
+      "roomGone": "Your room is no longer available for these dates. The flight you had is kept. Check the price and availability again.",
+      "termsTitle": "The conditions have changed"
+    },
     "arrivalAirport": "Arrival airport",
     "arrivalAirportHint": "The airport your outbound flight lands at.",
     "airlines": "Airlines",

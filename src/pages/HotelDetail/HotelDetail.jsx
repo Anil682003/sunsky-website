@@ -31,7 +31,7 @@ import { checkTimeOf, checkTimeText, withoutCheckTimeSentences } from '../../uti
 import { remarksOfRate } from '../../utils/supplierRemarks';
 import HotelImg from '../../components/HotelImg/HotelImg';
 import HotelPhotoFallback from '../../components/HotelPhotoFallback/HotelPhotoFallback';
-import { groupRoomsByBoard, boardCount, NO_BOARD_LABEL } from '../../utils/roomBoards';
+import { groupRoomsByBoard, boardCount, findRateAgain, NO_BOARD_LABEL } from '../../utils/roomBoards';
 import { nightsToDays, stayDays, packageTravelDays } from '../../utils/durations';
 import { trackViewItem } from '../../analytics';
 import { countryName } from '../../utils/countryName';
@@ -83,8 +83,9 @@ import { roomNamesOf } from '../../utils/roomLabel';
 import { readRestore, makeRestore, saveRestore, consumeRestore } from './selectionRestore';
 import {
   packageFromParams, packageApplies, flightQuestion, confirmBody, mergePackageFlight, PACKAGE_FLIGHT,
-  stayFitIndexes, matchStayFlights,
+  stayFitIndexes, matchStayFlights, flightIsPackage,
 } from '../../utils/packageHandoff';
+import { flightAsPackage, saveChanges, withLiveFare } from './flightSave';
 import { usePackageMatrix, sevenColumns } from './usePackageMatrix';
 import { usePackageAirports } from '../../hooks/usePackageAirports';
 import { usePackageDepartureDates, makeIsUnavailable, makeDurationUnavailable, departureSummary } from '../../hooks/usePackageDepartureDates';
@@ -266,6 +267,93 @@ function unpricedFares(data) {
   const raw = data?.results?.airtuerk?.flights;
   if (!Array.isArray(raw)) return 0;
   return raw.filter((f) => !(Number(f?.totalPrice) > 0)).length;
+}
+
+/**
+ * PURE. The live room answer (POST /hotel-availability/search) as this page holds it: every rate
+ * of every supplier cheapest first, the rates that came without a price, and one verdict.
+ */
+function readRoomsAnswer(data, checkin, checkout) {
+  const hb = data?.results?.hotelbeds, dn = data?.results?.diana, wm = data?.results?.w2m;
+  const dianaHotelId = dn?.dianaHotelId ?? dn?.hotelId ?? null;
+  const w2mHotelCode = wm?.w2mHotelCode ?? null;
+  const allRates = [
+    ...((hb?.rooms) || []).map((r) => ({ ...r, supplier: 'hotelbeds' })),
+    ...((dn?.rooms) || []).map((r) => ({ ...r, supplier: 'diana', dianaHotelId })),
+    ...((wm?.rooms) || []).map((r) => ({ ...r, supplier: 'w2m', w2mHotelCode })),
+  ].map((r) => ({
+    // Supplier text is HTML-encoded at source, so "DOUBLE ROOM &amp; TERRACE" arrives with
+    // the entity intact and React — correctly — prints it literally. Decode on the way in,
+    // so every consumer downstream (card, grouping, checkout hand-off) gets real characters.
+    name: decodeEntities(r.roomName) || 'Room',
+    // A multi-room offer: one name per room, listed room by room in the trip summary and at
+    // the checkout (Levent, 5 Dec 2026). The room card keeps the offer's own name.
+    roomNames: roomNamesOf((r.roomNames || []).map(decodeEntities)),
+    board: decodeEntities(r.boardName) || r.boardCode || '',
+    price: r.sellingRate ?? r.net ?? r.price ?? null, currency: r.currency || 'EUR', supplier: r.supplier,
+    // Prefer the supplier's explicit refundable flag (W2M sets it); else derive from policies.
+    // Hotelbeds states it in its rate class (NRF = non-refundable). Its cancellation
+    // policies cannot decide it: a refundable HB rate carries them too (charges from a
+    // date), which marked almost every HB rate non-refundable.
+    refundable: r.refundable !== undefined ? r.refundable
+      : r.rateClass ? String(r.rateClass).toUpperCase() !== 'NRF'
+      : (Array.isArray(r.cancellationPolicies) ? r.cancellationPolicies.length === 0 : undefined),
+    rateClass: r.rateClass || null,
+    cancellation: Array.isArray(r.cancellationPolicies) ? r.cancellationPolicies : [],
+    rateKey: r.rateKey || null, roomCode: r.roomCode || null, boardCode: r.boardCode || null,
+    // Hotelbeds, rooms of different shapes: one rate per room shape (utils/hotelOffer).
+    rateKeys: Array.isArray(r.rateKeys) ? r.rateKeys : null, parts: Array.isArray(r.parts) ? r.parts : null,
+    net: r.net ?? null, dianaHotelId: r.dianaHotelId || null,
+    // World2Meet bookable identity — carried into the checkout hand-off.
+    bookingCode: r.bookingCode || null, w2mHotelCode: r.w2mHotelCode || null,
+    // The stay this rate was priced for: W2M's remarks check (below) must ask about this one.
+    ...(r.supplier === 'w2m' ? { stayCheckin: checkin, stayCheckout: checkout } : {}),
+    // Taxes payable at the hotel, from the supplier's own `taxes` on THIS rate (UI-09): only
+    // Hotelbeds sends them, and only those not included are local. Never added to `price`.
+    localCost: localCostOfRate(r),
+  }));
+  /* THE BUG THIS REPLACES. This list used to end `.filter((r) => r.price != null)`, which
+     silently threw away every room the supplier returned without a rate. A hotel that HAS
+     rooms on these dates but quoted no price for them therefore arrived here as a hotel
+     with NO rooms at all, and the page drew that as the red "This trip is not available"
+     card, a dead "Not Available" button and a greyed-out bar in the strip. The customer was
+     told their holiday was sold out because our side had no number to print.
+     That is PRICE_UNKNOWN ("Check price"), never UNAVAILABLE, so the unpriced rooms are
+     kept and counted instead of dropped.
+     `bookable` is deliberately the same rule as bookablePrice() in utils/roomBoards.js:
+     null, '' and 0 are all unpriced, because Number('') is 0 and 0 is finite, so a missing
+     price would otherwise sort to the top of a cheapest-first list and be offered free. */
+  const bookable = (v) => (v == null || v === '' || !(Number(v) > 0) ? null : Number(v));
+  const rooms = allRates.filter((r) => bookable(r.price) != null).sort((a, b) => a.price - b.price);
+  const unpriced = allRates.filter((r) => bookable(r.price) == null);
+  const cheapest = data?.results?.cheapest || null;
+  // ONE VERDICT PER SUPPLIER, then combined. The hotel is bookable if ANY supplier can
+  // book it, so anyOf() is the right combinator, and its ordering is the whole safeguard:
+  // UNAVAILABLE ranks last, so "Hotelbeds has nothing" plus "Diana timed out" comes back
+  // SOURCE_ERROR rather than "sold out". The one supplier that might have said yes never
+  // answered, and the customer is owed that distinction.
+  const av = anyOf(['hotelbeds', 'diana', 'w2m'].map((key) => {
+    const block = data?.results?.[key];
+    // Never asked: no mapping, no credentials, out of scope for this hotel. A supplier
+    // that was not consulted is not a voice for or against. The suppliers say so in three
+    // different words (see supplierRace.js, diana.service.js, w2m.service.js).
+    if (!block || block.notApplicable || block.notInInventory || block.notConfigured) return null;
+    if (block.error) return blockFailure(block, key);
+    const mine = rooms.filter((r) => r.supplier === key);
+    if (mine.length) {
+      return available({
+        price: mine[0].price, currency: mine[0].currency,
+        validation: VALIDATION.LIVE_CONFIRMED, sources: [key],
+      });
+    }
+    // It holds the hotel but gave us nothing we can price: rooms with no rate, or an
+    // "available" block whose rooms never arrived. Both are "check price", not "sold out".
+    if (unpriced.some((r) => r.supplier === key) || block.available === true) {
+      return priceUnknown({ sources: [key], detail: 'rooms-without-rate' });
+    }
+    return unavailable({ confirmedBy: [key], detail: 'no-rooms' });
+  }).filter(Boolean));
+  return { av, rooms, unpriced, cheapest };
 }
 
 /* What a flight answer with NOTHING bookable in it actually says. Three different things:
@@ -2258,7 +2346,16 @@ export default function HotelDetail() {
   // Every way into the dialog goes through here, so the draft always starts from "nothing
   // picked yet" rather than from whatever the last visit left behind. Not an effect on
   // modalOpen: that is a setState during commit, which cascades a second render.
-  const openFlightModal = () => { setDraftIdx(null); setModalOpen(true); };
+  const openFlightModal = () => { setDraftIdx(null); setSaveCheck(null); setModalOpen(true); };
+  // The live check Save runs before it applies the choice: null, or { status: 'checking' |
+  // 'changed' (with `changes`, waiting for the traveller's yes) | 'flight-gone' | 'room-gone' |
+  // 'failed' }. Until it passes, the flight they had stays. The ref numbers the checks, so an
+  // answer for a dialog that was closed, or for another flight, is dropped.
+  const [saveCheck, setSaveCheck] = useState(null);
+  const saveSeqRef = useRef(0);
+  const keepFiltersRef = useRef(false);
+  const armFlight = (idx) => { if (saveCheck?.status === 'checking') return; setSaveCheck(null); setDraftIdx(idx); };
+  useEffect(() => { if (!modalOpen) saveSeqRef.current += 1; }, [modalOpen]);
   // Lightbox now carries its OWN photo list, so it can show either the full set
   // (mosaic tiles) or one category from the explorer: { imgs, i, label|null }.
   const [lightbox, setLightbox] = useState(null);
@@ -3513,6 +3610,7 @@ export default function HotelDetail() {
   // starts unfiltered, so no box the traveller cannot see is left ticked.
   const wantsNonstop = qp('routing').toLowerCase() === 'nonstop';
   useEffect(() => {
+    if (keepFiltersRef.current) { keepFiltersRef.current = false; return; }
     clearFlightFilters();
     if (wantsNonstop && allFlights.some((f) => stopsOf(f) === 0) && allFlights.some((f) => stopsOf(f) > 0)) setFType('direct');
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3700,9 +3798,17 @@ export default function HotelDetail() {
   // the flight (withRoomMargins), so a difference in fares is not the difference in price. The
   // other-airport chips compare THIS with the confirmed total (Levent, 26 Nov 2026: the saving
   // against the confirmed price for the same dates, travellers and hotel option).
-  const packageTotalWith = (flightTotal) => {
-    if (!liveRoom || !(Number(flightTotal) > 0)) return null;
-    const net = Number(liveRoom.supplierPrice ?? liveRoom.price) || 0;
+  const bagText = (b) => (!b ? t('flightModal.check.notStated', 'not stated')
+    : b.kg ? `${b.kg} kg` : b.pieces ? t('flightModal.check.pieces', { count: b.pieces, defaultValue: `${b.pieces} pieces` })
+      : t('flightModal.check.notIncluded', 'not included'));
+  const cancelText = (c) => (c.refundable === false ? t('flightModal.check.nonRefundable', 'non-refundable')
+    : c.from ? t('flightModal.check.freeUntil', { date: niceDate(addDaysISO(c.from, -1)), defaultValue: `free until ${niceDate(addDaysISO(c.from, -1))}` })
+      : t('flightModal.check.asBooked', 'as stated with the room'));
+  const saveFailed = ['flight-gone', 'room-gone', 'failed'].includes(saveCheck?.status);
+  // `room`: another rate for the same stay (the live check on Save flight); the page's own by default.
+  const packageTotalWith = (flightTotal, room = liveRoom) => {
+    if (!room || !(Number(flightTotal) > 0)) return null;
+    const net = Number(room.supplierPrice ?? room.price) || 0;
     const margin = margins?.apply ? packageMarginOf(margins, { flightNet: Number(flightTotal), hotelNet: net }) : 0;
     return roundStayTotal(margin > 0 ? round2(net + margin) : net, Number(flightTotal), roomsCount);
   };
@@ -4221,6 +4327,101 @@ export default function HotelDetail() {
     // until the traveller asks for it.
   };
 
+  const searchRooms = (checkin, checkout) => axiosInstance.post('/hotel-availability/search', {
+    hotelCode: String(hotelCode), checkin, checkout,
+    adults: Number(sAdults) || 2, children: Number(sChildren) || 0,
+    // HB requires an age per child; rooms lets groups get multi-room rates
+    childAges: sChildAges ? sChildAges.split(',').map(Number) : [],
+    rooms: Number(sRooms) || 1,
+    // API Settings: the product this price is for, so a supplier not allowed to sell it is left
+    // out of the answer (the booking is checked again before it is made).
+    productType: transport === 'hotel_only' ? 'HOTEL_ONLY' : 'FLIGHT_HOTEL',
+  }, { timeout: SUPPLIER_TIMEOUT });
+
+  // ── Save flight: checked live before it is applied (Levent, 17 Dec 2026 §3; flightSave.js) ──
+  /** The chosen flight, live: { flight } · { gone } the suppliers no longer sell it · { failed }. */
+  const findFlightAgain = async (chosen, checkin, checkout) => {
+    const from = liveFlights?.from || normaliseOrigin(origin);
+    const q = flightAsPackage(chosen, { from, fallback: flightQuestion(pkgOffer, checkin, checkout, destination) });
+    const wanted = flightSig(chosen);
+    // The very same fare, else the same flights sold with other baggage (shown as a change).
+    const among = (data) => {
+      const list = matchStayFlights(transformFlights(data, from), checkin, checkout);
+      return list.find((f) => flightSig(f) === wanted) || list.find((f) => flightIsPackage(f, q)) || null;
+    };
+    try {
+      // Straight to the supplier: the five-minute answer the list came from is what is in doubt.
+      const { data } = await axiosInstance.post('/flight-availability/search', {
+        from: q.from, to: q.to, depdate: q.depdate, retdate: q.retdate,
+        adults: flightParty.adults, children: flightParty.children, infants: flightParty.infants,
+        package: true,
+      }, { timeout: SUPPLIER_TIMEOUT });
+      const hit = flightAnswerFailed(data) ? null : among(data);
+      if (hit) return { flight: hit };
+    } catch { /* the confirm below may still answer */ }
+    // The search returns a capped list; the confirm looks for exactly these flights.
+    try {
+      const { data } = await axiosInstance.post('/flight-availability/cached-search/confirm', confirmBody(q, flightParty), { timeout: SUPPLIER_TIMEOUT });
+      const hit = data?.flight ? among({ results: { airtuerk: { flights: [data.flight] } } }) : null;
+      if (hit) return { flight: hit };
+      if (data?.status === 'NOT_AVAILABLE') return { gone: true };
+    } catch (e) {
+      if (e?.response?.data?.status === 'NOT_AVAILABLE') return { gone: true };
+    }
+    return { failed: true };
+  };
+  /** The room the page quotes, live again for the same stay: { live, rate } · { gone } · { failed }. */
+  const findRoomAgain = async (checkin, checkout) => {
+    try {
+      const { data } = await searchRooms(checkin, checkout);
+      const live = readRoomsAnswer(data, checkin, checkout);
+      const rate = findRateAgain(groupRoomsByBoard(live.rooms), liveRoom);
+      if (rate) return { live, rate };
+      // Gone only when the room's own supplier answered without it, never when it did not answer.
+      const own = data?.results?.[String(liveRoom.supplier || 'hotelbeds').toLowerCase()];
+      return own && !own.error ? { gone: true } : { failed: true };
+    } catch {
+      return { failed: true };
+    }
+  };
+  const applySavedFlight = ({ chosen, flight, room }) => {
+    const sigWas = flightSig(chosen);
+    keepFiltersRef.current = true;   // the same list with one fare renewed, not a new search
+    setLiveFlights((p) => (p ? { ...p, flights: withLiveFare(p.flights, sigWas, flight, flightSig) } : p));
+    if (room) {
+      invalidateRooms();
+      setLiveRooms(room.live);
+      // The room they had, wherever it now sits; still the page's own default when it is that.
+      const first = groupRoomsByBoard(room.live.rooms)[0]?.boards?.[0]?.index;
+      setSelectedRoom((p) => ({ ...p, live: p.live == null && room.rate.index === first ? null : room.rate.index }));
+    }
+    setFlightPick({ sig: flightSig(flight), flight, trip: liveTrip });
+    setModalOpen(false);
+  };
+  const saveFlight = async () => {
+    const chosen = draftIdx == null ? null : allFlights[draftIdx];
+    if (!chosen || saveCheck?.status === 'checking') return;
+    if (saveCheck?.status === 'changed') { applySavedFlight(saveCheck.result); return; }   // their yes
+    const seq = ++saveSeqRef.current;
+    const checkin = liveFlights?.checkin;
+    const checkout = liveFlights?.checkout;
+    setSaveCheck({ status: 'checking' });
+    const [f, room] = await Promise.all([
+      findFlightAgain(chosen, checkin, checkout),
+      liveRoom ? findRoomAgain(checkin, checkout) : null,   // no room priced yet: the flight alone
+    ]);
+    if (seq !== saveSeqRef.current) return;   // closed, or another flight chosen meanwhile
+    if (f.gone || room?.gone) { setSaveCheck({ status: f.gone ? 'flight-gone' : 'room-gone' }); return; }
+    if (f.failed || room?.failed) { setSaveCheck({ status: 'failed' }); return; }
+    const result = { chosen, flight: f.flight, room };
+    const changes = saveChanges(
+      { total: packageTotalWith(chosen.totalPrice), flight: chosen, room: liveRoom },
+      { total: packageTotalWith(f.flight.totalPrice, room?.rate), flight: f.flight, room: room?.rate || null },
+    );
+    if (changes.any) setSaveCheck({ status: 'changed', changes, result });
+    else applySavedFlight(result);
+  };
+
   const checkAvailabilityForDay = (dayISO) => {
     const checkin = dayISO || pickedISO || baseCheckIn;
     if (!checkin || hotelOff) return;
@@ -4243,103 +4444,16 @@ export default function HotelDetail() {
     // selection as though it had been quoted for it. CHECKING carries no price here by
     // construction, so there is nothing to leak.
     setLiveRooms({ av: checking({ sources: ['hotel-availability'] }) });
-    axiosInstance.post('/hotel-availability/search', {
-      hotelCode: String(hotelCode), checkin, checkout,
-      adults: Number(sAdults) || 2, children: Number(sChildren) || 0,
-      // HB requires an age per child; rooms lets groups get multi-room rates
-      childAges: sChildAges ? sChildAges.split(',').map(Number) : [],
-      rooms: Number(sRooms) || 1,
-      // API Settings: the product this price is for, so a supplier not allowed to sell it is left
-      // out of the answer (the booking is checked again before it is made).
-      productType: transport === 'hotel_only' ? 'HOTEL_ONLY' : 'FLIGHT_HOTEL',
-    }, { timeout: SUPPLIER_TIMEOUT }).then(({ data }) => {
+    searchRooms(checkin, checkout).then(({ data }) => {
       // An answer for a selection the traveller has since moved off is dropped, not painted.
       if (roomsSeq !== roomsSeqRef.current) return;
       console.log('[Detail] hotel-availability response', data?.results);
-      const hb = data?.results?.hotelbeds, dn = data?.results?.diana, wm = data?.results?.w2m;
-      const dianaHotelId = dn?.dianaHotelId ?? dn?.hotelId ?? null;
-      const w2mHotelCode = wm?.w2mHotelCode ?? null;
-      const allRates = [
-        ...((hb?.rooms) || []).map((r) => ({ ...r, supplier: 'hotelbeds' })),
-        ...((dn?.rooms) || []).map((r) => ({ ...r, supplier: 'diana', dianaHotelId })),
-        ...((wm?.rooms) || []).map((r) => ({ ...r, supplier: 'w2m', w2mHotelCode })),
-      ].map((r) => ({
-        // Supplier text is HTML-encoded at source, so "DOUBLE ROOM &amp; TERRACE" arrives with
-        // the entity intact and React — correctly — prints it literally. Decode on the way in,
-        // so every consumer downstream (card, grouping, checkout hand-off) gets real characters.
-        name: decodeEntities(r.roomName) || 'Room',
-        // A multi-room offer: one name per room, listed room by room in the trip summary and at
-        // the checkout (Levent, 5 Dec 2026). The room card keeps the offer's own name.
-        roomNames: roomNamesOf((r.roomNames || []).map(decodeEntities)),
-        board: decodeEntities(r.boardName) || r.boardCode || '',
-        price: r.sellingRate ?? r.net ?? r.price ?? null, currency: r.currency || 'EUR', supplier: r.supplier,
-        // Prefer the supplier's explicit refundable flag (W2M sets it); else derive from policies.
-        // Hotelbeds states it in its rate class (NRF = non-refundable). Its cancellation
-        // policies cannot decide it: a refundable HB rate carries them too (charges from a
-        // date), which marked almost every HB rate non-refundable.
-        refundable: r.refundable !== undefined ? r.refundable
-          : r.rateClass ? String(r.rateClass).toUpperCase() !== 'NRF'
-          : (Array.isArray(r.cancellationPolicies) ? r.cancellationPolicies.length === 0 : undefined),
-        rateClass: r.rateClass || null,
-        cancellation: Array.isArray(r.cancellationPolicies) ? r.cancellationPolicies : [],
-        rateKey: r.rateKey || null, roomCode: r.roomCode || null, boardCode: r.boardCode || null,
-        // Hotelbeds, rooms of different shapes: one rate per room shape (utils/hotelOffer).
-        rateKeys: Array.isArray(r.rateKeys) ? r.rateKeys : null, parts: Array.isArray(r.parts) ? r.parts : null,
-        net: r.net ?? null, dianaHotelId: r.dianaHotelId || null,
-        // World2Meet bookable identity — carried into the checkout hand-off.
-        bookingCode: r.bookingCode || null, w2mHotelCode: r.w2mHotelCode || null,
-        // The stay this rate was priced for: W2M's remarks check (below) must ask about this one.
-        ...(r.supplier === 'w2m' ? { stayCheckin: checkin, stayCheckout: checkout } : {}),
-        // Taxes payable at the hotel, from the supplier's own `taxes` on THIS rate (UI-09): only
-        // Hotelbeds sends them, and only those not included are local. Never added to `price`.
-        localCost: localCostOfRate(r),
-      }));
-      /* THE BUG THIS REPLACES. This list used to end `.filter((r) => r.price != null)`, which
-         silently threw away every room the supplier returned without a rate. A hotel that HAS
-         rooms on these dates but quoted no price for them therefore arrived here as a hotel
-         with NO rooms at all, and the page drew that as the red "This trip is not available"
-         card, a dead "Not Available" button and a greyed-out bar in the strip. The customer was
-         told their holiday was sold out because our side had no number to print.
-         That is PRICE_UNKNOWN ("Check price"), never UNAVAILABLE, so the unpriced rooms are
-         kept and counted instead of dropped.
-         `bookable` is deliberately the same rule as bookablePrice() in utils/roomBoards.js:
-         null, '' and 0 are all unpriced, because Number('') is 0 and 0 is finite, so a missing
-         price would otherwise sort to the top of a cheapest-first list and be offered free. */
-      const bookable = (v) => (v == null || v === '' || !(Number(v) > 0) ? null : Number(v));
-      const rooms = allRates.filter((r) => bookable(r.price) != null).sort((a, b) => a.price - b.price);
-      const unpriced = allRates.filter((r) => bookable(r.price) == null);
+      const { av, rooms, unpriced, cheapest } = readRoomsAnswer(data, checkin, checkout);
       // No pick yet for this day's results. Null rather than 0: index 0 is the cheapest rate
       // from ANY supplier before the meal filter runs, which is exactly the rate the card used
       // to quote while the list below showed something else. `liveIndex` resolves the default
       // from what is actually on screen.
       setSelectedRoom((p) => ({ ...p, live: null }));
-      const cheapest = data?.results?.cheapest || null;
-      // ONE VERDICT PER SUPPLIER, then combined. The hotel is bookable if ANY supplier can
-      // book it, so anyOf() is the right combinator, and its ordering is the whole safeguard:
-      // UNAVAILABLE ranks last, so "Hotelbeds has nothing" plus "Diana timed out" comes back
-      // SOURCE_ERROR rather than "sold out". The one supplier that might have said yes never
-      // answered, and the customer is owed that distinction.
-      const av = anyOf(['hotelbeds', 'diana', 'w2m'].map((key) => {
-        const block = data?.results?.[key];
-        // Never asked: no mapping, no credentials, out of scope for this hotel. A supplier
-        // that was not consulted is not a voice for or against. The suppliers say so in three
-        // different words (see supplierRace.js, diana.service.js, w2m.service.js).
-        if (!block || block.notApplicable || block.notInInventory || block.notConfigured) return null;
-        if (block.error) return blockFailure(block, key);
-        const mine = rooms.filter((r) => r.supplier === key);
-        if (mine.length) {
-          return available({
-            price: mine[0].price, currency: mine[0].currency,
-            validation: VALIDATION.LIVE_CONFIRMED, sources: [key],
-          });
-        }
-        // It holds the hotel but gave us nothing we can price: rooms with no rate, or an
-        // "available" block whose rooms never arrived. Both are "check price", not "sold out".
-        if (unpriced.some((r) => r.supplier === key) || block.available === true) {
-          return priceUnknown({ sources: [key], detail: 'rooms-without-rate' });
-        }
-        return unavailable({ confirmedBy: [key], detail: 'no-rooms' });
-      }).filter(Boolean));
       setLiveRooms({ av, rooms, unpriced, cheapest });
       // The one and only door to the red card, the dead button and the grey bar, and it now
       // opens for a confirmed negative alone.
@@ -7478,7 +7592,7 @@ export default function HotelDetail() {
                     selected={draftIdx == null || draftIdx === heldFlight.idx}
                     cheapest={heldFlight.idx === 0}
                     option={{ impact: 0, perPerson: 0 }}
-                    onSelect={() => setDraftIdx(null)}
+                    onSelect={() => armFlight(null)}
                   />
                 </div>
               )}
@@ -7534,7 +7648,7 @@ export default function HotelDetail() {
                         // Arms the choice; Save commits it. What gets stored on Save is an
                         // EXPLICIT pick, by identity and trip, so no later filter or re-fetch of
                         // the list can quietly put another flight in its place.
-                        onSelect={() => setDraftIdx(f.idx)}
+                        onSelect={() => armFlight(f.idx)}
                       />
                     ))}
                     {/* A charter weekend can come back with forty fares. The first handful is
@@ -7565,22 +7679,45 @@ export default function HotelDetail() {
           </div>
           {/* Choosing a card arms it; this bar commits it. Applying on click gave a mis-click
               the weight of a booking change, with the list already gone when it registered. */}
+          {saveCheck?.status === 'changed' && (
+            <div className="modal-save-check" role="alert">
+              <strong>{saveCheck.changes.price
+                ? t('flightModal.check.priceTitle', 'The price has changed')
+                : t('flightModal.check.termsTitle', 'The conditions have changed')}</strong>
+              <ul>
+                {saveCheck.changes.price && (
+                  <li>{t('flightModal.check.price', 'Package total for all travellers')}: <s>{pf(saveCheck.changes.price.was)}</s> <b>{pf(saveCheck.changes.price.now)}</b></li>
+                )}
+                {saveCheck.changes.baggage && (
+                  <li>{t('flightModal.check.baggage', 'Checked baggage')}: {bagText(saveCheck.changes.baggage.was)} → <b>{bagText(saveCheck.changes.baggage.now)}</b></li>
+                )}
+                {saveCheck.changes.cancellation && (
+                  <li>{t('flightModal.check.cancellation', 'Cancelling the hotel')}: {cancelText(saveCheck.changes.cancellation.was)} → <b>{cancelText(saveCheck.changes.cancellation.now)}</b></li>
+                )}
+              </ul>
+            </div>
+          )}
           <div className="modal-foot">
-            <div className="modal-foot-note">
-              {draftIdx == null
-                ? t('flightModal.pickToChange', 'Select a flight to change your choice.')
-                : t('flightModal.pickArmed', 'New flight selected. Save to apply it.')}
+            <div className={`modal-foot-note${saveFailed ? ' warn' : ''}`} role={saveFailed ? 'alert' : 'status'}>
+              {saveCheck?.status === 'checking' && <span className="live-spin" aria-hidden="true" />}
+              {saveCheck?.status === 'checking' ? t('flightModal.check.checking', 'We are checking the flight, the hotel and the price live. One moment.')
+                : saveCheck?.status === 'changed' ? t('flightModal.check.accept', 'Accept the change to choose this flight, or keep the flight you have now.')
+                  : saveCheck?.status === 'flight-gone' ? t('flightModal.check.flightGone', 'This flight is no longer available. The flight you had is kept. Choose another one if you like.')
+                    : saveCheck?.status === 'room-gone' ? t('flightModal.check.roomGone', 'Your room is no longer available for these dates. The flight you had is kept. Check the price and availability again.')
+                      : saveCheck?.status === 'failed' ? t('flightModal.check.failed', 'We could not check this flight just now. The flight you had is kept. Please try again.')
+                        : draftIdx == null
+                          ? t('flightModal.pickToChange', 'Select a flight to change your choice.')
+                          : t('flightModal.pickArmed', 'New flight selected. Save to apply it.')}
             </div>
             <button type="button" className="modal-foot-cancel" onClick={() => setModalOpen(false)}>
-              {t('actions.cancel', 'Cancel')}
+              {saveCheck?.status === 'changed' ? t('flightModal.check.keep', 'Keep my current flight') : t('actions.cancel', 'Cancel')}
             </button>
-            <button type="button" className="modal-foot-save" disabled={draftIdx == null}
-              onClick={() => {
-                if (draftIdx == null) return;
-                setFlightPick({ sig: flightSig(allFlights[draftIdx]), flight: allFlights[draftIdx], trip: liveTrip });
-                setModalOpen(false);
-              }}>
-              {ICON.check} {t('flightModal.saveFlight', 'Save flight')}
+            <button type="button" className="modal-foot-save"
+              disabled={draftIdx == null || ['checking', 'flight-gone', 'room-gone'].includes(saveCheck?.status)}
+              onClick={saveFlight}>
+              {ICON.check} {saveCheck?.status === 'checking' ? t('flightModal.check.busy', 'Checking…')
+                : saveCheck?.status === 'changed' ? t('flightModal.check.acceptButton', 'Accept and save')
+                  : t('flightModal.saveFlight', 'Save flight')}
             </button>
           </div>
         </div>

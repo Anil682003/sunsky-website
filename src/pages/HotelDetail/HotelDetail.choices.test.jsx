@@ -151,7 +151,8 @@ const runCheck = async (user) => {
   await waitFor(() => expect(post).toHaveBeenCalled());
 };
 
-/** Brussels answers with `answers` in turn (the last one repeats); every other airport the page
+/** Asked in turn by: the first check, the live check on Save (17 Dec 2026 §3), then the retry.
+ *  Brussels answers with `answers` in turn (the last one repeats); every other airport the page
  *  probes has nothing, and never uses up one of Brussels' answers. */
 const brusselsAnswers = (...answers) => {
   const state = { asked: 0 };
@@ -257,7 +258,7 @@ describe('a flight the traveller picked is never swapped for another', () => {
     hotelReply = () => { hotelAttempt += 1; return hotelAttempt === 1 ? Promise.reject(timeout()) : Promise.resolve(hotelAnswer([PRICED_ROOM])); };
     // The second answer carries a new, cheaper direct: the chosen flight moves down the list,
     // and the page's default would now be that new one.
-    const brussels = brusselsAnswers(flightAnswer([DIRECT, VIA_IST]), flightAnswer([NEW_DIRECT, DIRECT, VIA_IST]));
+    const brussels = brusselsAnswers(flightAnswer([DIRECT, VIA_IST]), flightAnswer([DIRECT, VIA_IST]), flightAnswer([NEW_DIRECT, DIRECT, VIA_IST]));
 
     const { container } = renderPage();
     await runCheck(user);
@@ -268,7 +269,7 @@ describe('a flight the traveller picked is never swapped for another', () => {
     skipPastFlightCache();
     await user.click(container.querySelector('.room-section .live-retry'));
 
-    await waitFor(() => expect(brussels.asked).toBe(2));
+    await waitFor(() => expect(brussels.asked).toBe(3));
     await waitFor(() => expect(pageCard(container)?.textContent).toContain('TK 1940'));
     expect(pageCard(container).textContent).not.toContain('XQ 1655');
     expect(pageCard(container).querySelector('.fc-banner-pill').textContent).toMatch(/jouw keuze/i);
@@ -279,7 +280,7 @@ describe('a flight the traveller picked is never swapped for another', () => {
     const user = userEvent.setup();
     let hotelAttempt = 0;
     hotelReply = () => { hotelAttempt += 1; return hotelAttempt === 1 ? Promise.reject(timeout()) : Promise.resolve(hotelAnswer([PRICED_ROOM])); };
-    const brussels = brusselsAnswers(flightAnswer([DIRECT, VIA_IST]), flightAnswer([DIRECT]));
+    const brussels = brusselsAnswers(flightAnswer([DIRECT, VIA_IST]), flightAnswer([DIRECT, VIA_IST]), flightAnswer([DIRECT]));
 
     const { container } = renderPage();
     await runCheck(user);
@@ -289,7 +290,7 @@ describe('a flight the traveller picked is never swapped for another', () => {
     skipPastFlightCache();
     await user.click(container.querySelector('.room-section .live-retry'));
 
-    await waitFor(() => expect(brussels.asked).toBe(2));
+    await waitFor(() => expect(brussels.asked).toBe(3));
     await waitFor(() => expect(pageCard(container)?.querySelector('.flight-warning')?.textContent)
       .toMatch(/gekozen vluchtoptie is niet meer beschikbaar/i));
     // Their flight, not the one left over.
@@ -303,7 +304,7 @@ describe('a flight the traveller picked is never swapped for another', () => {
     const user = userEvent.setup();
     let hotelAttempt = 0;
     hotelReply = () => { hotelAttempt += 1; return hotelAttempt === 1 ? Promise.reject(timeout()) : Promise.resolve(hotelAnswer([PRICED_ROOM])); };
-    const brussels = brusselsAnswers(flightAnswer([DIRECT, VIA_IST]), flightOutage());
+    const brussels = brusselsAnswers(flightAnswer([DIRECT, VIA_IST]), flightAnswer([DIRECT, VIA_IST]), flightOutage());
 
     const { container } = renderPage();
     await runCheck(user);
@@ -313,7 +314,7 @@ describe('a flight the traveller picked is never swapped for another', () => {
     skipPastFlightCache();
     await user.click(container.querySelector('.room-section .live-retry'));
 
-    await waitFor(() => expect(brussels.asked).toBe(2));
+    await waitFor(() => expect(brussels.asked).toBe(3));
     await waitFor(() => expect(container.querySelector('.flight-section .live-error')).toBeTruthy());
     expect(pageCard(container).textContent).toContain('TK 1940');
     expect(container.querySelector('.flight-section .live-retry')).toBeTruthy();
