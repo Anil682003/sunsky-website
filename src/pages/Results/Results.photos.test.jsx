@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Results from './Results';
+import { hotelGallery } from '../HotelDetail/hotelGallery';
 
 vi.mock('react-router-dom', async (orig) => ({ ...(await orig()), useNavigate: () => vi.fn() }));
 vi.mock('react-redux', () => ({ useSelector: (fn) => fn({ auth: { isAuthenticated: false } }) }));
@@ -126,5 +127,54 @@ describe('result card photos', () => {
     } finally {
       globalThis.Image = RealImage;
     }
+  });
+});
+
+// The card announces the hotel page's own gallery: "1/119" on the card and "View all 40 photos" on
+// the page it opens were two different answers about the same hotel.
+describe('a card shows the same photos as the hotel page (max 40, one per room type)', () => {
+  const pic = (kind, n) => `https://photos.hotelbeds.com/giata/00/000777/000777a_hb_${kind}_${String(n).padStart(3, '0')}.jpg`;
+  const many = Array.from({ length: 119 }, (_, n) => ({ url: pic('p', n), imageTypeCode: 'PIS', visualOrder: n }));
+  // 3 pool photos (one of them listed twice) + 10 photos of 2 room types = 5 in the gallery
+  const rooms = [
+    ...[1, 2, 3, 3].map((n) => ({ url: pic('a', n), imageTypeCode: 'PIS', visualOrder: n })),
+    ...Array.from({ length: 10 }, (_, n) => ({ url: pic('ro', n), imageTypeCode: 'HAB', roomCode: n < 5 ? 'DBL.ST' : 'SUI.ST', visualOrder: 300 + n })),
+  ];
+
+  beforeEach(() => {
+    const data = info.map((h, i) => (i === 0 ? { ...h, images: many } : i === 1 ? { ...h, images: rooms } : h));
+    globalThis.fetch = vi.fn((url) => Promise.resolve({
+      ok: true,
+      json: () => Promise.resolve(String(url).includes('/hotels/bulk')
+        ? { data }
+        : { nights: 3, count: 20, results, cheapest: results[0], hasMore: false, boardFacets: {} }),
+    }));
+  });
+
+  it('the counter on the card and in the full-screen viewer', async () => {
+    const { container } = renderPage();
+    await waitFor(() => expect(cardImgs(container).length).toBe(19));
+    const cards = [...container.querySelectorAll('article')];
+    const count = (el) => el.textContent.match(/\d+\s*\/\s*(\d+)/)?.[1];
+    const counter = (card) => count(card.querySelector('[class*="rcPhotoCount"]'));
+    expect(counter(cards[0])).toBe(String(hotelGallery(many).photos.length));
+    expect(counter(cards[0])).toBe('40');
+    expect(counter(cards[1])).toBe('5');
+
+    fireEvent.click(cards[0].querySelector('[class*="rcImgBtn"]'));
+    const viewer = await waitFor(() => {
+      const el = document.querySelector('[class*="lbCounter"]');
+      expect(el).toBeTruthy();
+      return el;
+    });
+    expect(count(viewer)).toBe('40');
+  });
+
+  it('the previous arrow on the first photo goes to photo 40, not 119', async () => {
+    const { container } = renderPage();
+    await waitFor(() => expect(cardImgs(container).length).toBe(19));
+    const card = container.querySelector('article');
+    fireEvent.click(card.querySelector('[class*="rcArrowPrev"]'));
+    await waitFor(() => expect(card.querySelector('[class*="rcPhotoCount"]').textContent).toBe('40/40'));
   });
 });

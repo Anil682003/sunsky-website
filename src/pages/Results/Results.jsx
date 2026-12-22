@@ -67,6 +67,7 @@ import { sortHotels } from '../../utils/resultSort';
 import styles from './Results.module.css';
 import { defaultSearchContext } from '../../utils/searchDefaults';
 import { packageParams } from '../../utils/packageHandoff';
+import { hotelGallery } from '../HotelDetail/hotelGallery';
 import { EMPTY_SEARCH_FALLBACK_MS } from './emptySearchFallback';
 import { countState, CALCULATING } from './resultCount';
 import { entryOf, appliedSummary, allInclusiveOnly, LAST_MINUTE, ALL_INCLUSIVE } from '../../utils/entryRules';
@@ -116,23 +117,20 @@ const NO_GEO = { key: '', list: [] };
 // missing — many Hotelbeds images lack the larger variants (`xl` 403s), which is what left
 // gallery frames blank. The card box is ~360px (720 on a 2x screen); the lightbox is full.
 //
-// Sort key = the admin's `visualOrder` (the MASTER image the admin promoted has the lowest
-// value, so it sorts FIRST). `order` mirrors it; both fall back to 999 so images with no order
-// sink to the end without disturbing the master.
-const imgOrder = (im) => im?.visualOrder ?? im?.order ?? 999;
-const bestImg = (images, fallback) => {
-  if (!Array.isArray(images) || images.length === 0) return fallback;
-  const sorted = [...images].sort((a, b) => imgOrder(a) - imgOrder(b));
-  return sorted[0]?.url || fallback;
-};
-
-// All of a hotel's photo URLs, master-first — feeds the inline card slider and the lightbox.
-const allImgs = (images) => {
-  if (!Array.isArray(images) || images.length === 0) return [];
-  return [...images]
-    .sort((a, b) => imgOrder(a) - imgOrder(b))
-    .map((im) => im?.url)
-    .filter(Boolean);
+// A card's photo URLs, for its slider, its counter and the lightbox: the hotel page's own gallery
+// (hotelGallery: at most 40 photos, one per room type, no duplicates, master image first), so the
+// card never announces another number of photos than the page it opens. Worked out once per hotel
+// record, not on every render of the list.
+const NO_PHOTOS = [];
+const cardPhotoCache = new WeakMap();
+const cardPhotos = (images) => {
+  if (!Array.isArray(images) || images.length === 0) return NO_PHOTOS;
+  let urls = cardPhotoCache.get(images);
+  if (!urls) {
+    urls = hotelGallery(images).photos.map((im) => im.url);
+    cardPhotoCache.set(images, urls);
+  }
+  return urls;
 };
 
 // The empty search (no place chosen) searches EVERY destination with inventory (spec I.1 §2:
@@ -4395,12 +4393,12 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
                 // Star (hotel) vs key (apartment) rating. The bulk info record carries the kind;
                 // fall back to a plain star rating from the star count when info isn't in yet.
                 const dispRating = info?.rating || (dispStars > 0 ? { kind: 'star', value: dispStars } : null);
-                const dispImg   = info ? bestImg(info.images, null) : h.img;
+                const gallery   = cardPhotos(info?.images);
+                const dispImg   = info ? (gallery[0] ?? null) : h.img;
                 const infoReady = !!info;
                 // The hotel's OWN destination, from its info record — a country or multi-city
                 // search must not deep-link every card to the first destination in the scope.
                 const hotelDest = info?.destinationCode || attrMap[String(h.hotelCode)]?.destinationCode || priceScope?.destinations?.[0] || '';
-                const gallery   = info ? allImgs(info.images) : [];
                 const imgIdx    = gallery.length ? Math.min(cardIdx[h.hotelCode] || 0, gallery.length - 1) : 0;
                 // A photo that failed in every size (Hotelbeds deleted the file — 22 Oct 2026, ~11 % of
                 // hotels) is skipped: the card shows the next working photo of the gallery instead of
