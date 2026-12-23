@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { flightAsPackage, saveChanges, withLiveFare, chargedFrom } from './flightSave';
+import { flightAsPackage, saveChanges, losesCheckedBag, withLiveFare, chargedFrom } from './flightSave';
 import { confirmBody } from '../../utils/packageHandoff';
 import { groupRoomsByBoard, findRateAgain } from '../../utils/roomBoards';
 
@@ -37,6 +37,28 @@ describe('saveChanges', () => {
   });
   it('without a priced room only the flight is compared', () => {
     expect(saveChanges(side({ total: null, room: null }), side({ total: null, room: null })).any).toBe(false);
+  });
+});
+
+describe('a choice with less checked baggage than the flight they have now', () => {
+  const bag = (b) => ({ ...FLIGHT, baggage: b });
+  const none = bag({ checkedKg: 0, checkedPieces: 0, handKg: 8 });
+  it('asks, with the baggage and both package totals, though the fare itself did not change', () => {
+    const chosen = side({ total: 962, flight: none });
+    const c = saveChanges(chosen, chosen, { total: 1056, flight: FLIGHT });
+    expect(c).toMatchObject({ any: true, lostBag: true, priceMoved: false, price: { was: 1056, now: 962 }, baggage: { was: { kg: 20 }, now: { none: true } } });
+  });
+  it("the choice's own price that moved is the one shown", () => {
+    const c = saveChanges(side({ total: 962, flight: none }), side({ total: 990, flight: none }), { total: 1056, flight: FLIGHT });
+    expect(c).toMatchObject({ priceMoved: true, price: { was: 962, now: 990 }, lostBag: true });
+  });
+  it('the same or more baggage, or none to lose, asks nothing', () => {
+    expect(saveChanges(side(), side(), { total: 1056, flight: FLIGHT }).any).toBe(false);
+    expect(saveChanges(side(), side(), { total: 1056, flight: none }).any).toBe(false);
+    expect(losesCheckedBag(FLIGHT, bag({ checkedKg: 23 }))).toBe(false);
+    expect(losesCheckedBag(FLIGHT, bag({ checkedKg: 15 }))).toBe(true);
+    expect(losesCheckedBag(FLIGHT, bag({ checkedPieces: 1 }))).toBe(false);
+    expect(losesCheckedBag(FLIGHT, bag(null))).toBe(true);
   });
 });
 

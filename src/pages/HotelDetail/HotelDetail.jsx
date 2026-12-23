@@ -85,7 +85,7 @@ import {
   packageFromParams, packageApplies, flightQuestion, confirmBody, mergePackageFlight, PACKAGE_FLIGHT,
   stayFitIndexes, matchStayFlights, flightIsPackage,
 } from '../../utils/packageHandoff';
-import { flightAsPackage, saveChanges, withLiveFare } from './flightSave';
+import { flightAsPackage, saveChanges, losesCheckedBag, withLiveFare } from './flightSave';
 import { usePackageMatrix, sevenColumns } from './usePackageMatrix';
 import { usePackageAirports } from '../../hooks/usePackageAirports';
 import { usePackageDepartureDates, makeIsUnavailable, makeDurationUnavailable, departureSummary } from '../../hooks/usePackageDepartureDates';
@@ -3689,13 +3689,19 @@ export default function HotelDetail() {
       if (stillCheapest && keepsBag && inStay(at) && (!filtersOn || passingIdx.has(at))) return at;
     }
     if (filtersOn) {
-      const passing = every.filter((i) => passingIdx.has(i));
+      // The automatic choice follows the filters, but never gives up checked baggage on its own:
+      // an airline or a "direct only" tick is not a yes to a fare without it (Levent, 23 Dec 2026).
+      // When nothing that passes keeps it, the flight stays and the traveller chooses (and agrees
+      // on Save). Asking for flights without checked baggage is that yes.
+      const own = cheapestOf(fitting);
+      const passing = every.filter((i) => passingIdx.has(i)
+        && (fBaggage === 'excluded' || !losesCheckedBag(allFlights[own], allFlights[i])));
       const pick = cheapestOf(passing.filter(inStay));
       if (pick >= 0) return pick;
       if (passing.length) return cheapestOf(passing);
     }
     return cheapestOf(fitting);
-  }, [allFlights, filtersOn, passingIdx, pkgSig, stayFit, pkgCheckedBag]);
+  }, [allFlights, filtersOn, passingIdx, pkgSig, stayFit, pkgCheckedBag, fBaggage]);
   // Index into `allFlights` of the flight on the card, or -1 when the explicit pick is gone.
   const selectedFlight = pick ? pickIdx : autoIdx;
   // The flight held does not pass the filters that are set: an explicit pick they now exclude,
@@ -4405,6 +4411,7 @@ export default function HotelDetail() {
     const seq = ++saveSeqRef.current;
     const checkin = liveFlights?.checkin;
     const checkout = liveFlights?.checkout;
+    const heldNow = allFlights[selectedFlight] || pick?.flight || null;   // the flight they have until this is saved
     setSaveCheck({ status: 'checking' });
     const [f, room] = await Promise.all([
       findFlightAgain(chosen, checkin, checkout),
@@ -4417,6 +4424,7 @@ export default function HotelDetail() {
     const changes = saveChanges(
       { total: packageTotalWith(chosen.totalPrice), flight: chosen, room: liveRoom },
       { total: packageTotalWith(f.flight.totalPrice, room?.rate), flight: f.flight, room: room?.rate || null },
+      heldNow ? { total: packageTotalWith(heldNow.totalPrice), flight: heldNow } : null,
     );
     if (changes.any) setSaveCheck({ status: 'changed', changes, result });
     else applySavedFlight(result);
@@ -5795,7 +5803,7 @@ export default function HotelDetail() {
                         const held = liveFlights.flights[selectedFlight];
                         if (!held) return null;
                         const notice = !flightOffFilters ? null
-                          : pick ? t('flights.choice.offFilters', 'Your chosen flight no longer matches your filters. Choose another flight or change the filters.')
+                          : pick || modalFlights.length ? t('flights.choice.offFilters', 'Your chosen flight no longer matches your filters. Choose another flight or change the filters.')
                             : t('flights.choice.noneMatch', 'No flight matches your filters. Change the filters to choose a flight.');
                         return renderHeldFlight(held, {
                           explicit: !!pick, isCheapest: selectedFlight === 0, notice,
@@ -7611,7 +7619,7 @@ export default function HotelDetail() {
                 {/* The traveller's own pick is not in the list below: the filters they have just
                     set exclude it, or the latest answer no longer has it. Said here, where the
                     choosing happens, because nothing is swapped in for it. */}
-                {pick && (pickLost || flightOffFilters) && (
+                {(pickLost || flightOffFilters) && (
                   <div className="modal-price-note" role="status">
                     {ICON.warn}
                     <span>
@@ -7680,8 +7688,10 @@ export default function HotelDetail() {
               the weight of a booking change, with the list already gone when it registered. */}
           {saveCheck?.status === 'changed' && (
             <div className="modal-save-check" role="alert">
-              <strong>{saveCheck.changes.price
+              <strong>{saveCheck.changes.priceMoved
                 ? t('flightModal.check.priceTitle', 'The price has changed')
+                : saveCheck.changes.lostBag
+                  ? t('flightModal.check.lostBagTitle', 'This flight includes less checked baggage')
                 : t('flightModal.check.termsTitle', 'The conditions have changed')}</strong>
               <ul>
                 {saveCheck.changes.price && (
@@ -7700,6 +7710,7 @@ export default function HotelDetail() {
             <div className={`modal-foot-note${saveFailed ? ' warn' : ''}`} role={saveFailed ? 'alert' : 'status'}>
               {saveCheck?.status === 'checking' && <span className="live-spin" aria-hidden="true" />}
               {saveCheck?.status === 'checking' ? t('flightModal.check.checking', 'We are checking the flight, the hotel and the price live. One moment.')
+                : saveCheck?.status === 'changed' && saveCheck.changes.lostBag && !saveCheck.changes.priceMoved ? t('flightModal.check.acceptLostBag', 'Agree to choose this flight with less checked baggage, or keep the flight you have now.')
                 : saveCheck?.status === 'changed' ? t('flightModal.check.accept', 'Accept the change to choose this flight, or keep the flight you have now.')
                   : saveCheck?.status === 'flight-gone' ? t('flightModal.check.flightGone', 'This flight is no longer available. The flight you had is kept. Choose another one if you like.')
                     : saveCheck?.status === 'room-gone' ? t('flightModal.check.roomGone', 'Your room is no longer available for these dates. The flight you had is kept. Check the price and availability again.')

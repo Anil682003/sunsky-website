@@ -153,6 +153,8 @@
   },
   "flightModal": {
     "check": {
+      "lostBagTitle": "Deze vlucht heeft minder ruimbagage",
+      "acceptLostBag": "Ga akkoord om deze vlucht met minder ruimbagage te kiezen, of houd je huidige vlucht.",
       "accept": "Ga akkoord met de wijziging om deze vlucht te kiezen, of houd je huidige vlucht.",
       "acceptButton": "Akkoord en opslaan",
       "asBooked": "zoals vermeld bij de kamer",

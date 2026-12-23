@@ -35,6 +35,19 @@ export function checkedAllowance(f) {
   return { none: true };
 }
 
+/**
+ * PURE. Whether switching gives up checked baggage the traveller has now: none any more, less of
+ * it, or not stated. Kilos and pieces are not compared with each other.
+ */
+export function losesCheckedBag(held, next) {
+  const has = checkedAllowance(held);
+  if (!has || has.none) return false;
+  const gets = checkedAllowance(next);
+  if (!gets || gets.none) return true;
+  return (has.kg != null && gets.kg != null && gets.kg < has.kg)
+    || (has.pieces != null && gets.pieces != null && gets.pieces < has.pieces);
+}
+
 /** PURE. The first day cancelling costs money, or null when the rate states none. */
 export function chargedFrom(rate) {
   const days = (Array.isArray(rate?.cancellation) ? rate.cancellation : []).map((p) => datePart(p?.from)).filter(Boolean).sort();
@@ -47,21 +60,29 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
  * PURE. What the check found against what the dialog showed.
  * @param {{ total:number|null, flight:object, room:object|null }} was  the choice as it was shown
  * @param {{ total:number|null, flight:object, room:object|null }} now  the same, live
- * @returns {{ price: {was,now}|null, baggage: {was,now}|null, cancellation: {was,now}|null, any: boolean }}
+ * @param {{ total:number|null, flight:object }|null} held  the flight the traveller has now
+ * @returns {{ price: {was,now}|null, baggage: {was,now}|null, cancellation: {was,now}|null, priceMoved: boolean, lostBag: boolean, any: boolean }}
  *   `cancellation` sides are { refundable, from }: free until the day before `from`.
+ *   `lostBag`: the choice itself has less checked baggage than the flight they have now. Nothing
+ *   moved since the list was shown, but the list does not name the baggage, so it is said here
+ *   (Royal Holiday Palace, 23 Dec 2026: EUR 1,056 with 20 kg became EUR 962 without, unasked).
+ *   `price` then compares the two holidays, unless the choice's own price moved.
  */
-export function saveChanges(was, now) {
+export function saveChanges(was, now, held = null) {
   // Within a euro is the same price (supplier rounding), as at the checkout.
-  const price = was.total != null && now.total != null && Math.abs(now.total - was.total) >= 1
-    ? { was: was.total, now: now.total } : null;
+  const moved = (from) => (from != null && now.total != null && Math.abs(now.total - from) >= 1 ? { was: from, now: now.total } : null);
+  const lostBag = losesCheckedBag(held?.flight, now.flight);
+  const priceMoved = moved(was.total);
+  const price = priceMoved || (lostBag ? moved(held.total) : null);
   const bagWas = checkedAllowance(was.flight);
   const bagNow = checkedAllowance(now.flight);
-  const baggage = same(bagWas, bagNow) ? null : { was: bagWas, now: bagNow };
+  const baggage = lostBag ? { was: checkedAllowance(held.flight), now: bagNow }
+    : same(bagWas, bagNow) ? null : { was: bagWas, now: bagNow };
   const terms = (r) => (r ? { refundable: r.refundable ?? null, from: r.refundable === false ? null : chargedFrom(r) } : null);
   const cancelWas = terms(was.room);
   const cancelNow = terms(now.room);
   const cancellation = !cancelWas || !cancelNow || same(cancelWas, cancelNow) ? null : { was: cancelWas, now: cancelNow };
-  return { price, baggage, cancellation, any: !!(price || baggage || cancellation) };
+  return { price, priceMoved: !!priceMoved, baggage, cancellation, lostBag, any: !!(price || baggage || cancellation) };
 }
 
 /** PURE. The list with this flight's live fare in the place of the one it showed, cheapest first. */

@@ -153,6 +153,8 @@
   },
   "flightModal": {
     "check": {
+      "lostBagTitle": "This flight includes less checked baggage",
+      "acceptLostBag": "Agree to choose this flight with less checked baggage, or keep the flight you have now.",
       "accept": "Accept the change to choose this flight, or keep the flight you have now.",
       "acceptButton": "Accept and save",
       "asBooked": "as stated with the room",

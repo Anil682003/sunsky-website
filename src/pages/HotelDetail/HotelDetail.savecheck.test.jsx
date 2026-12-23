@@ -232,11 +232,46 @@ describe('Save flight checks the choice live first', () => {
     hotelReply = () => Promise.resolve(hotelAnswer([{ ...PRICED_ROOM, rateKey: 'k2', rateClass: 'NRF' }]));
     await save(user);
     await waitFor(() => expect(alertBox(container)).toBeTruthy());
-    expect(alertBox(container).textContent).toMatch(/De voorwaarden zijn gewijzigd/);
+    expect(alertBox(container).textContent).toMatch(/Deze vlucht heeft minder ruimbagage/);
     expect(alertBox(container).textContent).toMatch(/Ruimbagage: 20 kg → niet inbegrepen/);
     expect(alertBox(container).textContent).toMatch(/Hotel annuleren: .* → niet terugbetaalbaar/);
     expect(pageCard(container).textContent).toContain('XQ 1653');
   }, 30000);
+
+  it('a cheaper flight without the baggage they have now is applied only on their yes', async () => {
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    const NO_BAG = { checkedKg: 0, checkedPieces: 0, handKg: 8 };
+    // As it was in the list from the start: nothing changes between the list and the live check.
+    flightReply = () => Promise.resolve(flightAnswer([{ ...DIRECT, totalPrice: 1112 }, withFare(VIA_IST, { totalPrice: 1018, baggage: NO_BAG })]));
+    await runCheck(user);
+    // The page itself now leads with the cheapest, so the traveller holds the direct first.
+    await waitFor(() => expect(pageCard(container)?.textContent).toMatch(/XQ 1653|TK 1940/));
+    const pickCard = async (code) => {
+      await user.click(await screen.findByRole('button', { name: /andere vlucht/i }));
+      const el = [...container.querySelectorAll('.modal-flights .flight-card')].find((x) => x.textContent.includes(code));
+      if (!el) { await user.click(screen.getByRole('button', { name: /^annuleren$/i })); return; }
+      await user.click(el.querySelector('.fc-pick'));
+      await save(user);
+    };
+    if (!pageCard(container).textContent.includes('XQ 1653')) {
+      await pickCard('XQ 1653');
+      await waitFor(() => expect(dialogOpen(container)).toBe(false));   // more baggage: nothing to ask
+    }
+    expect(total(container)).toContain('2292');
+
+    await pickCard('TK 1940');
+    await waitFor(() => expect(alertBox(container)).toBeTruthy());
+    expect(alertBox(container).textContent).toMatch(/Deze vlucht heeft minder ruimbagage/);
+    expect(alertBox(container).textContent).toMatch(/Ruimbagage: 20 kg → niet inbegrepen/);
+    expect(alertBox(container).textContent.replace(/\./g, '')).toMatch(/2292.*2198/);
+    expect(pageCard(container).textContent).toContain('XQ 1653');
+
+    await user.click(screen.getByRole('button', { name: /akkoord en opslaan/i }));
+    await waitFor(() => expect(dialogOpen(container)).toBe(false));
+    expect(pageCard(container).textContent).toContain('TK 1940');
+    expect(total(container)).toContain('2198');
+  }, 40000);
 
   it('a room that became dearer is part of the new total', async () => {
     const user = userEvent.setup();
@@ -309,4 +344,32 @@ describe('Save flight checks the choice live first', () => {
     expect(pageCard(container).textContent).toContain('XQ 1653');
     expect(total(container)).toContain('2292');
   }, 30000);
+
+  it('a filter never drops the baggage by itself; asking for flights without it does', async () => {
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    const NO_BAG = { checkedKg: 0, checkedPieces: 0, handKg: 8 };
+    flightReply = () => Promise.resolve(flightAnswer([DIRECT, withFare(VIA_IST, { baggage: NO_BAG })]));
+    await runCheck(user);
+    await waitFor(() => expect(pageCard(container)?.textContent).toContain('XQ 1653'));
+    await user.click(await screen.findByRole('button', { name: /andere vlucht/i }));
+
+    // Only the Istanbul flight, without checked baggage, is left by the airline filter.
+    await user.click(await screen.findByRole('checkbox', { name: /turkish/i }));
+    await waitFor(() => expect(container.querySelector('.modal-flights').textContent).toMatch(/past niet meer bij je filters/i));
+    expect(pageCard(container).textContent).toContain('XQ 1653');
+    expect(screen.queryByRole('button', { name: /doorgaan naar afrekenen/i })).not.toBeInTheDocument();
+    // Choosing it asks first.
+    await user.click(container.querySelector('.modal-flights .fc-pick'));
+    await save(user);
+    await waitFor(() => expect(alertBox(container)?.textContent).toMatch(/minder ruimbagage/));
+    await user.click(screen.getByRole('button', { name: /huidige vlucht houden/i }));
+    expect(pageCard(container).textContent).toContain('XQ 1653');
+
+    // "Zonder ruimbagage" is the traveller's own request: the page follows it, as before.
+    await user.click(await screen.findByRole('button', { name: /andere vlucht/i }));
+    await user.click(screen.getByRole('button', { name: /alle filters resetten/i }));
+    await user.click(await screen.findByRole('checkbox', { name: /zonder ruimbagage/i }));
+    await waitFor(() => expect(pageCard(container).textContent).toContain('TK 1940'));
+  }, 40000);
 });
