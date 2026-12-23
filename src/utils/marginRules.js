@@ -268,8 +268,11 @@ export function dynamicPackageMargin(cfg, { flightCost, hotelCost, transferCost 
  * the whole margin. "Before insurance" means after the product or package margin
  * has been applied but before any insurance is added, so insurance is never priced
  * on top of other insurance.
+ *
+ * The minimum is PER INSURED PERSON (Levent, 23 Dec 2026: 7%, at least € 30 per insured person):
+ * two travellers never pay less than € 60 for the booking.
  */
-export function cancellationInsurancePrice(cfg, { tripSellingPriceBeforeInsurance } = {}) {
+export function cancellationInsurancePrice(cfg, { tripSellingPriceBeforeInsurance, insuredPersons = 1 } = {}) {
   if (!cfg || typeof cfg !== 'object') return fail('MISSING_CONFIG', { product: 'CANCELLATION_INSURANCE' });
 
   const rate = percent(cfg.ratePercent);
@@ -279,13 +282,15 @@ export function cancellationInsurancePrice(cfg, { tripSellingPriceBeforeInsuranc
   const trip = money(tripSellingPriceBeforeInsurance);
   if (trip === null) return fail('INVALID_TRIP_PRICE', { tripSellingPriceBeforeInsurance });
 
+  const persons = Math.max(1, Math.floor(Number(insuredPersons)) || 1);
+  const minimum = round2(min * persons);
   const calculated = round2(trip * (rate / 100));
-  const sellingPrice = round2(Math.max(calculated, min));
+  const sellingPrice = round2(Math.max(calculated, minimum));
   return {
     ok: true,
     sellingPrice,
     basis: sellingPrice > calculated ? 'minimum' : 'percentage',
-    detail: { tripSellingPriceBeforeInsurance: trip, ratePercent: rate, calculated, minSellingPrice: min },
+    detail: { tripSellingPriceBeforeInsurance: trip, ratePercent: rate, calculated, minSellingPrice: min, insuredPersons: persons, minimum },
   };
 }
 

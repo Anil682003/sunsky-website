@@ -500,6 +500,7 @@
     "roomAndBoard": "Kamer & verzorging",
     "priceBreakdown": "Prijsopbouw",
     "transferUpToPax": "Transfer (per voertuig, tot {{count}} pers.)",
+    "hotelStayTotal": "Hotel, totaal verblijf",
     "paxTimesPrice": "{{count}} × {{price}} p.p.",
     "roomUpgrade": "Kamerupgrade",
     "airportTransfer": "Luchthaventransfer (per voertuig)",

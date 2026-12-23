@@ -87,16 +87,16 @@ const cardOf = async (code) => (await screen.findAllByRole('article'))
 const liveCalls = () => axiosPost.mock.calls.filter(([u]) => /hotel-availability|flight-availability\/search/.test(String(u)));
 
 describe('Hotel only: the cache row\'s taxExcluded under the price', () => {
-  it('a known €12.40 shows as € 12,40, the SUNSKY total and the per-person price unchanged', async () => {
+  it('a known €12.40 shows as € 12,40, the SUNSKY total unchanged', async () => {
     ROWS = [row('201', 501, { taxExcluded: 12.4 })];
     renderAt(HOTEL_ONLY);
     const card = await cardOf('201');
     const block = card.querySelector('[data-local-costs]');
     expect(block).not.toBeNull();
     expect(block.textContent.replace(/ /g, ' ')).toBe('Te betalen aan SUNSKY € 501,00Verplicht ter plaatse te betalen: € 12,40');
-    // 501 for two is 251 p.p.; with the tax added it would have been 257 (or a total of 514).
-    expect(card.textContent).toMatch(/251/);
-    expect(card.textContent).not.toMatch(/257|513|514/);
+    // The card shows the stay's total, 501; with the tax added it would have been 513 or 514.
+    expect(card.textContent).toMatch(/€501/);
+    expect(card.textContent).not.toMatch(/251|257|513|514/);
     // Between the price and the button.
     const cta = [...card.querySelectorAll('a')].find((a) => /\/hotel\//.test(a.getAttribute('href')) && a.target === '_blank');
     expect(block.compareDocumentPosition(cta) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

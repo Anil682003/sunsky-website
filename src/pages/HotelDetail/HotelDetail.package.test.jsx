@@ -599,12 +599,12 @@ describe('the board on the page is the room\'s own', () => {
 });
 
 describe('the strip scales on the price it prints', () => {
-  it('seven days that all print €56 p.p. stand level, with no "Lowest price" (Belle Ocean, 9–15 Dec)', async () => {
-    // Party totals of €112 and €111 (rounded up) both print €56 p.p. for two.
-    CAL = Array.from({ length: 7 }, (_, i) => ({ date: iso(27 + i), price: i === 6 ? 110.4 : 111.54, currency: 'EUR' }));
+  it('seven days that all print € 112 stand level, with no "Lowest price"', async () => {
+    // Stay totals of 111.20 and 111.54 both print € 112 (whole euros, rounded up).
+    CAL = Array.from({ length: 7 }, (_, i) => ({ date: iso(27 + i), price: i === 6 ? 111.2 : 111.54, currency: 'EUR' }));
     const { container } = renderPage('', 'hotel_only');
     const days = await priceDays();
-    expect(days.every((b) => /€\s56/.test(b.getAttribute('aria-label')))).toBe(true);
+    expect(days.every((b) => /€\s112/.test(b.getAttribute('aria-label')))).toBe(true);
     expect(container.querySelector('.fc-strip.fc-flat')).not.toBeNull();
     expect(container.querySelector('.fc-lowtag')).toBeNull();
   });
@@ -616,7 +616,7 @@ describe('the strip scales on the price it prints', () => {
     expect(container.querySelector('.fc-strip.fc-flat')).toBeNull();
     const low = container.querySelector('.fc-lowtag');
     expect(low).not.toBeNull();
-    expect(low.closest('.fc-col').getAttribute('aria-label')).toMatch(/€\s45/);
+    expect(low.closest('.fc-col').getAttribute('aria-label')).toMatch(/€\s90 totaal/);
   });
 });
 
@@ -1038,6 +1038,26 @@ describe('package margin on the live check (Margin Menu → Dynamic Package)', (
     expect(handed.api.flight.price).toBe(1000);
     expect(handed.api.hotel.price).toBe(640);
     expect(handed.ppPrice).toBe(820);
+  });
+
+  it('another flight\'s difference is what the final price moves by, margin included (Levent, 23 Dec 2026)', async () => {
+    // Held: 500 + 1000 + 140 = 1640. The other flight: 500 + 1200 + (50 + 6% of 1700 = 152) = 1852.
+    // The difference is 212, € 106 p.p., not the fares' 200 (€ 100 p.p.).
+    const DEARER = fare(1200, { ...PKG_OUT, flightNumber: '9901' }, { ...PKG_BACK, flightNumber: '9902' }, 'k-dearer');
+    const base = post.getMockImplementation();
+    post.mockImplementation((url, body) => (String(url).includes('flight-availability/search')
+      ? Promise.resolve({ data: { results: { airtuerk: { flights: [...SEARCH, DEARER] } } } })
+      : base(url, body)));
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    await runCheck(user);
+    await waitFor(() => expect(container.querySelector('.overview-total-val').textContent).toBe('€\u00A01.640,00'));
+    const card = () => [...container.querySelectorAll('.modal-flights .flight-card')].find((c) => /€\s106/.test(c.textContent));
+    await waitFor(() => expect(card()).toBeTruthy());
+    expect(card().querySelector('.fc-swing').textContent).toMatch(/^\+€\s106$/);
+    await user.click(card().querySelector('.fc-pick'));
+    await user.click(container.querySelector('.modal-foot-save'));
+    await waitFor(() => expect(container.querySelector('.overview-total-val').textContent).toBe('€\u00A01.852,00'));
   });
 
   it('another airport\'s saving is the package price difference, margin included (Levent, 26 Nov 2026)', async () => {

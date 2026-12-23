@@ -4406,8 +4406,8 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
                 const curImg    = gallery.length
                   ? ([...gallery.slice(imgIdx), ...gallery.slice(0, imgIdx)].find((u) => !failedPhotos.has(u)) ?? gallery[imgIdx])
                   : dispImg;
-                // Headline price is PER PERSON — that's the figure a traveller compares and the
-                // one that stays meaningful on a package (the total here excludes the live flight).
+                // Headline price: PER PERSON on a package, the figure a traveller compares. Hotel Only
+                // is the TOTAL of the whole stay, never per person or per night (Levent, 23 Dec 2026).
                 // Whole euros (rule 10): the stay rounds up per room, per person is derived from
                 // that and rounded up again. Worked out from the EXACT stay total so the card is
                 // right whichever cache version is answering, and so a package below rounds once.
@@ -4424,7 +4424,8 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
                 const pkg = isPackage ? h.pkg : null;
                 const flightFare = pkg ? { origin: pkg.departureAirport, price: pkg.components?.flight, stops: pkg.flight?.stops ?? 0 } : null;
                 const packagePerPerson = pkg ? pkg.pricePerPerson : null;
-                const shownPerPerson = packagePerPerson != null ? packagePerPerson : perPersonVal;
+                const shownPrice = packagePerPerson != null ? packagePerPerson
+                  : isPackage || !Number.isFinite(perPersonVal) ? perPersonVal : roundHotelStay(exactStay, roomsN);
                 // Is the price on this card a KNOWN total (spec 3.9)? Hotel Only: the cache's
                 // total for the stay. Package: only once a cached flight fare completes it; a
                 // package card without one shows the hotel alone and "+ flight priced on hotel
@@ -4474,10 +4475,10 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
                 // Split into whole + decimals (toFixed FIRST, so 99.999 → 100.00, not 99.00).
                 // Whole euros, rounded UP (spec 2.3): a SUNSKY price never shows cents, and never
                 // shows less than the fare it stands for.
-                const ppMajor = Number.isFinite(shownPerPerson)
+                const ppMajor = Number.isFinite(shownPrice)
                   // The digits in the SUNSKY notation on every language (Price Display brief); the
                   // card sets the € itself. Same amount: the whole euro rounded up.
-                  ? formatAmount(sellingEuros(shownPerPerson), 'compact')
+                  ? formatAmount(sellingEuros(shownPrice), 'compact')
                   : '—';
                 // TripAdvisor rating (/10), from the harvested store on the bulk info record.
                 const rev = formatReview(info?.review);
@@ -4711,8 +4712,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
 
                     {/* The trip, from the same cached offer as the price: the date and its
                         length, then (a package) where it flies from and what the fares include.
-                        Nothing about travellers or the party's total: per person is the
-                        comparable figure, and the sidebar already states the party. */}
+                        Nothing about travellers: the sidebar already states the party. */}
                     <div className={styles.rcTrip}>
                       {tripDate && (
                         <div className={styles.rcTripRow}>
@@ -4782,10 +4782,9 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
                       {/* No "Free cancellation" line. It advertised on the card a term the
                           hotel page no longer states and the sidebar no longer filters by, so
                           the promise was made exactly where it could not be checked. */}
-                      {/* The headline is the PER-PERSON fare — the figure a traveller compares.
-                          Hotel-only: the per-person hotel price. Package (flight fare cached): the
-                          per-person hotel + flight total (§33). The whole-party total is not shown;
-                          per-person is the comparable number. */}
+                      {/* Package (flight fare cached): the per-person hotel + flight price (§33), the
+                          figure a traveller compares. Hotel Only: the total of the whole stay for
+                          everyone (Levent, 23 Dec 2026). */}
                       {/* No cached price for this one: it came from the supplier availability
                           check, which we deliberately ask without prices. The traveller gets a
                           real, live price on the hotel page. */}
@@ -4825,7 +4824,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
                           <div className={styles.rcPriceAmount}>
                             <span className={styles.rcPriceCcy}>{CCY_SYMBOLS[h.currency] || h.currency}</span>
                             {ppMajor}
-                            <span className={styles.rcPricePer}>{t('card.pp', 'p.p.')}</span>
+                            <span className={isPackage ? styles.rcPricePer : `${styles.rcPricePer} ${styles.rcPriceStay}`}>{isPackage ? t('card.pp', 'p.p.') : t('card.stayTotal', 'total stay')}</span>
                           </div>
                         </>
                       )}

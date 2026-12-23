@@ -5,6 +5,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { Provider } from 'react-redux';
 import { configureStore, createSlice } from '@reduxjs/toolkit';
 import Checkout from './Checkout';
+import { _resetMarginsCache } from '../../utils/margins';
 import { fillContact, fillTraveller, acceptConditions } from '../../test/checkoutForm';
 
 // The airport transfer is bought here, in the extras step, and no longer on the hotel page.
@@ -15,13 +16,16 @@ import { fillContact, fillTraveller, acceptConditions } from '../../test/checkou
 // pre-selected is a charge nobody agreed to.
 
 const post = vi.fn();
+const margins = { data: null };
 // The default export is CALLED as a function by useApi (an axios instance is callable) as
 // well as used as an object, so the mock has to be both — otherwise the checkout's config
 // fetch throws an unhandled rejection that has nothing to do with the test.
 vi.mock('../../services/axiosInstance', () => {
   const instance = vi.fn(() => Promise.resolve({ data: {} }));
   instance.post = (...a) => post(...a);
-  instance.get = vi.fn(() => Promise.resolve({ data: {} }));
+  instance.get = vi.fn((url) => Promise.resolve(
+    String(url).includes('/website/margins') && margins.data ? { data: { success: true, data: margins.data } } : { data: {} },
+  ));
   return { default: instance, SUPPLIER_TIMEOUT: 25000 };
 });
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
@@ -112,6 +116,8 @@ const fill = (el, value) => {
 };
 
 beforeEach(() => {
+  margins.data = null;
+  _resetMarginsCache();
   post.mockReset();
   post.mockImplementation((url) => {
     if (String(url).includes('transfer-availability')) {
@@ -183,6 +189,35 @@ describe('the airport transfer, bought at the extras step', () => {
       // The driver has to know which plane to meet.
       flightNumber: '4521', companyName: 'TB',
     });
+  });
+});
+
+describe('the transfer inside the package margin (Levent, 23 Dec 2026)', () => {
+  it('shows, adds and sends the price with its part of the margin, in the list and in the total', async () => {
+    margins.data = { apply: true, dynamicPackage: { enabled: true, baseMargin: 50, variablePercent: 10, minMargin: 50 } };
+    const user = userEvent.setup();
+    // Flight 400 + room 500 net: margin 50 + 90 = 140 on the hotel line (640), 1.040 together.
+    renderCheckout({
+      ...BOOKING, ppPrice: 520,
+      api: { hotel: { ...BOOKING.api.hotel, price: 640, cost: 500 }, flight: { ...BOOKING.api.flight, price: 400, cost: 400 } },
+    });
+    await toExtras(user);
+    await waitFor(() => expect(transferRows()).toHaveLength(3));
+    // 115 + 10% = 126,50, printed in whole euros like every price here: the package's € 50 is
+    // already in the hotel line and is not charged twice.
+    expect(screen.getByRole('button', { name: /sedan/i })).toHaveTextContent('€ 127,00');
+    await user.click(screen.getByRole('button', { name: /sedan/i }));
+
+    await user.click(screen.getByRole('button', { name: /verder naar overzicht/i }));
+    await waitFor(() => expect(document.querySelector('.ck-step.act')).toHaveTextContent(/overzicht/i));
+    await user.click(screen.getByRole('button', { name: /doorgaan naar betaling/i }));
+    await waitFor(() => expect(document.querySelector('.ck-step.act')).toHaveTextContent(/betaling/i));
+    await user.click(screen.getByRole('button', { name: /bancontact/i }));
+    acceptConditions();
+    await user.click(screen.getByRole('button', { name: /^boek en betaal /i }));
+    await waitFor(() => expect(post.mock.calls.some(([url]) => String(url).includes('online-bookings'))).toBe(true));
+    const [, body] = post.mock.calls.find(([url]) => String(url).includes('online-bookings'));
+    expect(body.transfer.price).toBe(126.5);
   });
 });
 

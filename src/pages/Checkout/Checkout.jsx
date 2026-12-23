@@ -56,7 +56,7 @@ import {
 import './Checkout.css';
 import DateInput from '../../components/DateInput/DateInput';
 import SelectMenu from '../../components/SelectMenu/SelectMenu';
-import { fetchMargins, packageMarginOf, hotelOnlyMarginOf } from '../../utils/margins';
+import { fetchMargins, packageMarginOf, packageTransferPrice, hotelOnlyMarginOf } from '../../utils/margins';
 
 const STRIPE_PK = import.meta.env.VITE_STRIPE_PUBLIC_KEY;
 const stripePromise = (STRIPE_PK && !STRIPE_PK.includes('REPLACE')) ? loadStripe(STRIPE_PK) : null;
@@ -1054,6 +1054,8 @@ function CheckoutContent({ stripe, elements }) {
   const srch = booking.search || {};
   const [quote, setQuote] = useState(() => ({
     hotel: Number(booking.api?.hotel?.price) || 0,
+    // The room before the margin: what a package's transfer margin is worked out on.
+    hotelNet: Number(booking.api?.hotel?.cost) || Number(booking.api?.hotel?.price) || 0,
     flight: Number(booking.api?.flight?.price) || 0,
     rateKey: booking.api?.hotel?.rateKey || null,
     // Hotelbeds, rooms of different shapes: every room's rate (utils/hotelOffer).
@@ -1214,6 +1216,7 @@ function CheckoutContent({ stripe, elements }) {
         : hotelOnlyMarginOf(margins, roomNet);
       const nextQuote = {
         hotel: roomMargin > 0 ? Math.round((roomNet + roomMargin) * 100) / 100 : roomNet,
+        hotelNet: roomNet,
         flight: flight.price,
         rateKey: match.rateKey, roomCode: match.roomCode, boardCode: match.boardCode,
         rateKeys: match.rateKeys, parts: match.parts,
@@ -1502,17 +1505,22 @@ function CheckoutContent({ stripe, elements }) {
       .map((o) => {
         const legs = [o.arrival, o.departure].filter(Boolean);
         const lead = o.arrival || o.departure;
+        const net = legs.reduce((n, l) => n + (Number(l.price) || 0), 0);
         return {
           ...o,
           legs,
           lead,
           roundTrip: legs.length > 1,
-          price: legs.reduce((n, l) => n + (Number(l.price) || 0), 0),
+          // With a flight + hotel package the transfer's cost is inside the one package margin
+          // (Levent, 23 Dec 2026); the server prices it with the same rule.
+          price: booking.api?.flight && booking.api?.hotel
+            ? packageTransferPrice(transfers?.margins, { flightNet: quote.flight, hotelNet: quote.hotelNet, transferNet: net }).selling
+            : net,
         };
       })
       .filter((o) => o.lead)
       .sort((a, b) => a.price - b.price);
-  }, [transfers]);
+  }, [transfers, booking.api?.flight, booking.api?.hotel, quote.flight, quote.hotelNet]);
   const pickedOption = transferPick >= 0 ? transferOptions[transferPick] || null : null;
   const pickedTransfer = pickedOption?.lead || null;
   useEffect(() => {
@@ -2165,14 +2173,15 @@ function CheckoutContent({ stripe, elements }) {
     // transfer from the same airport the shown prices came from.
     const fromCode = transferFrom;
     setTransfers({ loading: true });
-    axiosInstance.post('/transfer-availability/search', {
+    Promise.all([axiosInstance.post('/transfer-availability/search', {
       fromType: 'IATA', fromCode,
       toType: 'ATLAS', toCode: String(booking.api?.hotel?.hotelCode || booking.hotelCode),
       outbound,
       ...(inbound ? { inbound } : {}),
       adults: Number(srch.adults) || pax, children: Number(srch.children) || 0, infants: 0,
-    })
-      .then(({ data }) => setTransfers({ services: data?.results?.hotelbeds?.services || [], pickupISO: outbound, returnISO: inbound, fromCode }))
+      // The margins come with the options, so no price is shown before it is complete.
+    }), fetchMargins()])
+      .then(([{ data }, margins]) => setTransfers({ services: data?.results?.hotelbeds?.services || [], margins, pickupISO: outbound, returnISO: inbound, fromCode }))
       .catch((e) => setTransfers({ error: friendlyReprice(e), pickupISO: outbound, fromCode }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, wantsTransfer]);
@@ -4774,6 +4783,9 @@ function CheckoutContent({ stripe, elements }) {
                 <div className="ck-sum-rows">
                   {isTransfer
                     ? <div className="ck-sum-row"><span>{t('checkout:summary.transferUpToPax', { count: booking.maxPax || pax, defaultValue: 'Transfer (per vehicle, up to {{count}} pax)' })}</span><b>{money(base)}</b></div>
+                    // Hotel Only: the total of the stay, never a per-person sum (Levent, 23 Dec 2026).
+                    : booking.api?.hotel && !booking.api?.flight
+                    ? <div className="ck-sum-row"><span>{t('checkout:summary.hotelStayTotal', 'Hotel, total stay')}</span><b>{money(base + baseUplift)}</b></div>
                     : <div className="ck-sum-row"><span>{t('checkout:summary.paxTimesPrice', { count: pax, price: money(baseUplift ? cents((base + baseUplift) / Math.max(1, pax)) : booking.ppPrice), defaultValue: '{{count}} × {{price}} p.p.' })}</span><b>{money(base + baseUplift)}</b></div>}
                   {roomExtraTotal > 0 && <div className="ck-sum-row"><span>{t('checkout:summary.roomUpgrade', 'Room upgrade')}</span><b>{money(roomExtraTotal)}</b></div>}
                   {transferTotal > 0 && <div className="ck-sum-row"><span>{t('checkout:summary.airportTransfer', 'Airport transfer (per vehicle)')}</span><b>{money(transferTotal)}</b></div>}

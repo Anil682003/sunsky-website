@@ -11,11 +11,30 @@ import { calculate, PRODUCTS, round2 } from './marginRules';
 
 export const NO_MARGINS = Object.freeze({ apply: false });
 
-/** PURE. The package margin on NET flight + hotel together (0 when not applied). */
-export function packageMarginOf(cfg, { flightNet, hotelNet }) {
+/** PURE. The package margin on NET flight + hotel (+ transfer) together (0 when not applied). */
+export function packageMarginOf(cfg, { flightNet, hotelNet, transferNet = null }) {
   if (!cfg?.apply || !cfg.dynamicPackage) return 0;
-  const r = calculate(PRODUCTS.DYNAMIC_PACKAGE, { dynamicPackage: cfg.dynamicPackage }, { flightCost: round2(flightNet), hotelCost: round2(hotelNet) });
+  const r = calculate(PRODUCTS.DYNAMIC_PACKAGE, { dynamicPackage: cfg.dynamicPackage }, { flightCost: round2(flightNet), hotelCost: round2(hotelNet), transferCost: transferNet });
   return r.ok ? r.margin : 0;
+}
+
+/**
+ * PURE. What an airport transfer sold WITH a flight + hotel package costs the customer: its supplier
+ * price plus the part of the package margin it brings (Levent, 23 Dec 2026: the transfer's cost is
+ * inside the package margin, never a transfer margin of its own). That part is the margin on
+ * flight + hotel + transfer together minus the margin the hotel line already carries, so the base
+ * amount is charged once and the lines still add up to one margin on the whole package.
+ *
+ * MIRRORS the server (marginApply.service.js packageTransferPrice): the two must agree or the
+ * booking is refused for a price mismatch.
+ */
+export function packageTransferPrice(cfg, { flightNet, hotelNet, transferNet }) {
+  const net = Number(transferNet) || 0;
+  if (!(net > 0)) return { selling: net, margin: 0 };
+  const without = packageMarginOf(cfg, { flightNet, hotelNet });
+  const withTransfer = packageMarginOf(cfg, { flightNet, hotelNet, transferNet: round2(net) });
+  const margin = Math.max(0, round2(withTransfer - without));
+  return margin > 0 ? { selling: round2(net + margin), margin } : { selling: net, margin: 0 };
 }
 
 /** PURE. The Hotel Only margin on the whole stay's NET (0 when not applied). */

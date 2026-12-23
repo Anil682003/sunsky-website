@@ -1237,6 +1237,8 @@
   font-size: var(--fs-small); font-weight: 600; color: var(--text-sec);
   letter-spacing: 0; margin-left: 2px;
 }
+/* Hotel Only: the label is two words; a size down keeps it on the price's line. */
+.rcPriceStay { font-size: 12px; }
 /* Mandatory local costs under the price (UI-09): the SUNSKY total, then what is paid locally.
    Scoped under the rail so it wins over the component's own defaults whatever the CSS order. */
 .rcPriceInfo .rcLocalCosts {

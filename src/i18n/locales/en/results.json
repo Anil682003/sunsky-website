@@ -263,6 +263,7 @@
     "included": "included",
     "packageFrom": "Flight + hotel from",
     "hotelFrom": "Hotel from",
+    "stayTotal": "total stay",
     "pp": "p.p.",
     "viewHoliday": "View holiday"
   },

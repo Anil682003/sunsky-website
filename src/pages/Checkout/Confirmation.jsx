@@ -465,6 +465,8 @@ export default function Confirmation({
             <div className="ckc-kv">
               {isTransfer
                 ? <div className="ckc-kv-row"><span>{t('checkout:summary.transferPerVehicle', 'Transfer (per vehicle)')}</span><b>{money(pricing.base)}</b></div>
+                : booking.api?.hotel && !booking.api?.flight
+                ? <div className="ckc-kv-row"><span>{t('checkout:summary.hotelStayTotal', 'Hotel, total stay')}</span><b>{money(pricing.base)}</b></div>
                 : <div className="ckc-kv-row"><span>{t('checkout:summary.paxTimesPrice', { count: pricing.pax, price: money(booking.ppPrice), defaultValue: '{{count}} × {{price}} p.p.' })}</span><b>{money(pricing.base)}</b></div>}
               {pricing.roomExtraTotal > 0 && <div className="ckc-kv-row"><span>{t('checkout:summary.roomUpgrade', 'Room upgrade')}</span><b>{money(pricing.roomExtraTotal)}</b></div>}
               {pricing.transferTotal > 0 && <div className="ckc-kv-row"><span>{t('checkout:summary.airportTransfer', 'Airport transfer (per vehicle)')}</span><b>{money(pricing.transferTotal)}</b></div>}

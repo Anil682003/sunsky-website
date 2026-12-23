@@ -2938,7 +2938,12 @@ export default function HotelDetail() {
   const paxCount = Math.max(1, (Number(sAdults) || 1) + (Number(sChildren) || 0));
   // A package's p.p. price, as the package search and the matrix divide it: by the travellers who
   // are not infants (a lap infant is not a share of the price).
-  const ppPax = useMatrix
+  //
+  // Hotel Only is shown as the TOTAL for the whole stay, never per person or per night (Levent,
+  // 23 Dec 2026): dividing by one makes every figure built on this (the strip, the live check, the
+  // moved-price notes, the "from" chip and the phone bar) the party's total in one place.
+  const stayOnly = transport === 'hotel_only';
+  const ppPax = stayOnly ? 1 : useMatrix
     ? (() => { const p = splitFareTypes(Number(sAdults) || 2, sChildAges ? sChildAges.split(',') : []); return Math.max(1, p.adults + p.children); })()
     : paxCount;
   // The per-person figure a bar PRINTS. Heights, "flat week" and the "Lowest price" flag are read
@@ -3278,7 +3283,7 @@ export default function HotelDetail() {
   const shareText = [
     `${hotelName} — ${locLabel}`,
     shareMeta,
-    shareFrom != null ? `from ${pc(shareFrom)} p.p.` : '',
+    shareFrom != null ? `from ${pc(shareFrom)} ${stayOnly ? 'total stay' : 'p.p.'}` : '',
   ].filter(Boolean).join('\n');
 
   // Live rates as "room type → its board options". Selection still addresses the flat
@@ -4013,7 +4018,8 @@ export default function HotelDetail() {
   // check" note is measured on what it shows.
   const boxShown = partyOn && boxNow != null && boxNow === liveTotal && ovTrip != null ? ovTrip : boxNow;
   const boxShownPP = boxShown == null ? null
-    : (boxShown !== boxNow ? Math.round((boxShown / Math.max(1, ovPax)) * 100) / 100 : ppOf(boxShown));
+    : stayOnly ? boxShown
+      : (boxShown !== boxNow ? Math.round((boxShown / Math.max(1, ovPax)) * 100) / 100 : ppOf(boxShown));
   const boxMovedShown = boxMoved == null ? null : (boxShown - cacheWas || null);
   const boxPPMovedShown = boxPPMoved == null ? null : (Math.round((boxShownPP - wasPP) * 100) / 100 || null);
   // A total with cents (a percentage discount) shows them; whole euros stay as they always were.
@@ -4835,6 +4841,22 @@ export default function HotelDetail() {
     return { complete: false, diff: heldFare > 0 ? roundSelling(alt.total) - roundSelling(heldFare) : null };
   };
 
+  // What taking another flight changes on the FINAL price (Levent, 23 Dec 2026): the holiday's total
+  // with that flight minus the total with the flight it is compared to, package margin and rounding
+  // included, so the difference shown is the difference charged. A bare fare difference left out the
+  // margin's share. Before the room is in there is no total; the fares with their margin stand in.
+  const chargedWith = (fare) => {
+    const total = packageTotalWith(fare);
+    return total == null ? null : baseForParty(total - ovPromoAmt, ovPax);
+  };
+  const flightPriceDiff = (fare, against) => {
+    if (fare == null || against == null) return null;
+    const [a, b] = [chargedWith(fare), chargedWith(against)];
+    if (a != null && b != null) return round2(a - b);
+    const sold = (f) => Number(f) + packageMarginOf(margins, { flightNet: f, hotelNet: 0 });
+    return round2(sold(fare) - sold(against));
+  };
+
   // The page's ONE headline flight card, for whichever flight the page is holding. The banner
   // says whose choice it is: the page's own default says it was picked automatically, and only
   // a flight the traveller clicked says "Your choice" (it used to say so for any fare that was
@@ -4842,13 +4864,12 @@ export default function HotelDetail() {
   // cannot be known, for a pick the current answer no longer contains. `notice` is the amber
   // line inside the card when that choice no longer fits; no price gap is quoted beside it.
   const renderHeldFlight = (f, { explicit, isCheapest, notice = null, canChange = false }) => {
-    const gap = !notice && isCheapest === false && cheapestFare != null && Number(f?.totalPrice) > cheapestFare
-      ? pc(Math.round(f.totalPrice - cheapestFare))
-      : null;
+    const overCheapest = cheapestFare == null || isCheapest ? 0 : flightPriceDiff(f.totalPrice, cheapestFare);
+    const gap = !notice && isCheapest === false && overCheapest > 0 ? pc(Math.round(overCheapest)) : null;
     const count = liveFlights?.flights?.length || 0;
     return (
       <FlightCard
-        f={{ ...f, price: Math.round(f.totalPrice), delta: cheapestFare == null || isCheapest ? 0 : f.totalPrice - cheapestFare, warning: notice }}
+        f={{ ...f, price: Math.round(f.totalPrice), delta: overCheapest, warning: notice }}
         selected
         banner={{
           badge: explicit ? t('flights.banner.yourChoice', 'Your choice') : (isCheapest ? t('flights.banner.bestPrice', 'Best price') : null),
@@ -4951,7 +4972,9 @@ export default function HotelDetail() {
                 {shownBoard && <span className="sd-chip">{ICON.board} {shownBoard}</span>}
                 <span className="sd-chip">{ICON.sun} {tripDayLabel}</span>
                 <span className="sd-chip">{ICON.users} {t('chips.adults', { count: Number(sAdults) || 2, defaultValue: `${Number(sAdults) || 2} adult${(Number(sAdults) || 2) > 1 ? 's' : ''}` })}{Number(sChildren) > 0 ? t('chips.childrenSuffix', { count: Number(sChildren), defaultValue: `, ${sChildren} child${Number(sChildren) > 1 ? 'ren' : ''}` }) : ''}</span>
-                {fromPP != null && <span className="sd-chip sd-chip-price">{ICON.tag} {t('chips.fromPP', { amount: pc(fromPP), defaultValue: `from ${pc(fromPP)} p.p.` })}</span>}
+                {fromPP != null && <span className="sd-chip sd-chip-price">{ICON.tag} {stayOnly
+                  ? t('chips.fromStayTotal', { amount: pc(fromPP), defaultValue: 'from {{amount}} total stay' })
+                  : t('chips.fromPP', { amount: pc(fromPP), defaultValue: `from ${pc(fromPP)} p.p.` })}</span>}
               </div>
               <div className="sd-hero-trust">
                 <span className="sd-hc-item">{ICON.check} {t('trust.securePayment', 'Secure online payment')}</span>
@@ -5125,7 +5148,7 @@ export default function HotelDetail() {
                 <div className="fc-estimate" role="note">
                   <span className="fc-estimate-ico" aria-hidden="true">{ICON.info}</span>
                   <span className="fc-estimate-text">
-                    <Trans i18nKey="hotelDetail:prices.estimateNote" t={t}>
+                    <Trans i18nKey={stayOnly ? 'hotelDetail:prices.estimateNoteStay' : 'hotelDetail:prices.estimateNote'} t={t}>
                       <b>Prices from, per person.</b> The prices shown are indicative and may
                       change. Choose a travel date to check the current price and availability.
                       After the live check you will see the confirmed price of your holiday.
@@ -5293,8 +5316,8 @@ export default function HotelDetail() {
                           aria-label={(isEmpty ? (notForSelection
                               ? t('prices.dayNotForSelection', { day: p.day, date: p.date, defaultValue: `${p.day} ${p.date}, not available for your selection` })
                               : t('prices.dayNotAvailable', { day: p.day, date: p.date, defaultValue: `${p.day} ${p.date}, not available` }))
-                            : liveHere ? t('prices.dayLivePriceLabel', { day: p.day, date: p.date, amount: pc(nowPP), moveNote: ppMoved != null ? t('prices.dayMoveNote', { delta: pc(Math.abs(ppMoved)), direction: ppMoved < 0 ? t('prices.lower', 'lower') : t('prices.higher', 'higher'), wasAmount: pc(wasPP), defaultValue: `, ${pc(Math.abs(ppMoved))} ${ppMoved < 0 ? 'lower' : 'higher'} than the earlier price of ${pc(wasPP)}` }) : '', nights: cellDayLabel(p), defaultValue: `${p.day} ${p.date}, live price ${pc(nowPP)} per person${ppMoved != null ? `, ${pc(Math.abs(ppMoved))} ${ppMoved < 0 ? 'lower' : 'higher'} than the earlier price of ${pc(wasPP)}` : ''}, ${cellDayLabel(p)}` })
-                            : hasPrice ? t('prices.dayFromPriceLabel', { day: p.day, date: p.date, amount: pc(pp), nights: cellDayLabel(p), defaultValue: `${p.day} ${p.date}, from ${pc(pp)} per person, ${cellDayLabel(p)}` })
+                            : liveHere ? t(stayOnly ? 'prices.dayLiveTotalLabel' : 'prices.dayLivePriceLabel', { day: p.day, date: p.date, amount: pc(nowPP), moveNote: ppMoved != null ? t('prices.dayMoveNote', { delta: pc(Math.abs(ppMoved)), direction: ppMoved < 0 ? t('prices.lower', 'lower') : t('prices.higher', 'higher'), wasAmount: pc(wasPP), defaultValue: `, ${pc(Math.abs(ppMoved))} ${ppMoved < 0 ? 'lower' : 'higher'} than the earlier price of ${pc(wasPP)}` }) : '', nights: cellDayLabel(p), defaultValue: `${p.day} ${p.date}, live price ${pc(nowPP)} per person${ppMoved != null ? `, ${pc(Math.abs(ppMoved))} ${ppMoved < 0 ? 'lower' : 'higher'} than the earlier price of ${pc(wasPP)}` : ''}, ${cellDayLabel(p)}` })
+                            : hasPrice ? t(stayOnly ? 'prices.dayFromTotalLabel' : 'prices.dayFromPriceLabel', { day: p.day, date: p.date, amount: pc(pp), nights: cellDayLabel(p), defaultValue: `${p.day} ${p.date}, from ${pc(pp)} per person, ${cellDayLabel(p)}` })
                             : priceFailed ? t('prices.dayPriceUnavailable', { day: p.day, date: p.date, defaultValue: `${p.day} ${p.date}, price temporarily unavailable` })
                             : p.state === 'PRICE_UNKNOWN' ? `${p.day} ${p.date}, ${t('actions.checkPriceAvailability', 'Check price & availability')}`
                             : t('prices.dayCheckLivePrice', { day: p.day, date: p.date, defaultValue: `${p.day} ${p.date}, check live price` }))
@@ -5338,7 +5361,7 @@ export default function HotelDetail() {
                                       <span className="fc-spin fc-spin-sm" aria-hidden="true" />
                                     </span>
                                     <span className="fc-amt">{pcCard(pp)}</span>
-                                    <span className="fc-pp">p.p.</span>
+                                    <span className="fc-pp">{stayOnly ? t('prices.stayTotal', 'total') : 'p.p.'}</span>
                                     <span className="fc-nts">{cellDayLabel(p)}</span>
                                   </>
                                 ) : isLoading ? (
@@ -5370,7 +5393,7 @@ export default function HotelDetail() {
                                   <>
                                     <span className="fc-from">{t('prices.from', 'from')}</span>
                                     <span className="fc-amt">{pcCard(pp)}</span>
-                                    <span className="fc-pp">p.p.</span>
+                                    <span className="fc-pp">{stayOnly ? t('prices.stayTotal', 'total') : 'p.p.'}</span>
                                     <span className="fc-nts">{cellDayLabel(p)}</span>
                                   </>
                                 ) : (
@@ -5541,7 +5564,7 @@ export default function HotelDetail() {
                                   {liveBusy
                                     ? <span className="avail-spin" />
                                     : (boxNow != null || pdEstimate)
-                                      ? <><small>{ccy}</small>{NBSP}{formatAmount(boxShown != null ? boxShownPP : ppOf(Number(pd.price)), 'compact')}<em>p.p.</em></>
+                                      ? <><small>{ccy}</small>{NBSP}{formatAmount(boxShown != null ? boxShownPP : ppOf(Number(pd.price)), 'compact')}<em>{stayOnly ? t('prices.stayTotal', 'total') : 'p.p.'}</em></>
                                       : <span className="avail-price-none">—</span>}
                                 </span>
                               </div>
@@ -5552,7 +5575,7 @@ export default function HotelDetail() {
                               {boxPPMovedShown != null && (
                                 <div className={`avail-move${boxPPMovedShown < 0 ? ' down' : ' up'}`}>
                                   {boxPPMovedShown < 0 ? ICON.arrowDown : ICON.arrowUp}
-                                  <span><b>{pc(Math.abs(boxPPMovedShown))} p.p.</b> {boxPPMovedShown < 0 ? t('prices.lowerAfterCheck', 'lower after live check') : t('prices.higherAfterCheck', 'higher after live check')}</span>
+                                  <span><b>{pc(Math.abs(boxPPMovedShown))}{stayOnly ? '' : ' p.p.'}</b> {boxPPMovedShown < 0 ? t('prices.lowerAfterCheck', 'lower after live check') : t('prices.higherAfterCheck', 'higher after live check')}</span>
                                 </div>
                               )}
                               {!liveBusy && checkedBagDropped && (
@@ -6026,7 +6049,7 @@ export default function HotelDetail() {
                         // board against the rate the page quotes, the same figure its first row
                         // would show.
                         const head = !open && g.cheapest && g.cheapest.price != null
-                          ? roomDelta({ rowPrice: g.cheapest.price, basePrice: liveRatePrice, rooms: roomsCount, pax: roomDeltaPax })
+                          ? roomDelta({ rowPrice: g.cheapest.price, basePrice: liveRatePrice, rooms: roomsCount, pax: stayOnly ? 1 : roomDeltaPax })
                           : null;
                         return (
                         <div className={`room-group${open ? ' open' : ''}`} key={g.key}>
@@ -6050,7 +6073,7 @@ export default function HotelDetail() {
                                   <span className="rgf-price">{t('common:offer.samePrice', 'Same price')}</span>
                                 ) : (
                                   <span className="rgf-price">
-                                    {pc(head.diff < 0 ? -Math.abs(head.perPerson) : Math.abs(head.perPerson), { sign: true })} <em>p.p.</em>
+                                    {pc(head.diff < 0 ? -Math.abs(head.perPerson) : Math.abs(head.perPerson), { sign: true })} <em>{stayOnly ? t('prices.stayTotal', 'total') : 'p.p.'}</em>
                                   </span>
                                 )
                               )}
@@ -6122,7 +6145,7 @@ export default function HotelDetail() {
                               rowPrice: b.price,
                               basePrice: liveRatePrice,
                               rooms: roomsCount,
-                              pax: roomDeltaPax,
+                              pax: stayOnly ? 1 : roomDeltaPax,
                             });
                             return (
                               <div
@@ -6192,7 +6215,7 @@ export default function HotelDetail() {
                                        a hotel priced in another currency would be mislabelled. */
                                     <div className={`room-delta-pill${diff < 0 ? ' cheaper' : ''}`}>
                                       {pc(diff < 0 ? -Math.abs(perPerson) : Math.abs(perPerson), { sign: true })}
-                                      <em>p.p.</em>
+                                      <em>{stayOnly ? t('prices.stayTotal', 'total') : 'p.p.'}</em>
                                     </div>
                                   )}
                                 </div>
@@ -7208,7 +7231,7 @@ export default function HotelDetail() {
           {liveBusy ? (
             <div className="mbp mbp-busy"><small>{t('prices.checkingTodaysPrice', 'Checking today’s price…')}</small></div>
           ) : (
-          <div className="mbp"><small>{liveTotal != null ? t('sidebar.liveTotal', 'live total') : fromPP != null ? t('sidebar.perPersonFrom', 'per person from') : t('sidebar.noPriceYet', 'no price yet')}</small>{liveTotal != null
+          <div className="mbp"><small>{liveTotal != null ? t('sidebar.liveTotal', 'live total') : fromPP != null ? (stayOnly ? t('sidebar.stayTotalFrom', 'total stay from') : t('sidebar.perPersonFrom', 'per person from')) : t('sidebar.noPriceYet', 'no price yet')}</small>{liveTotal != null
             ? pf(ovTotal ?? liveTotal) : fromPP != null ? pc(fromPP) : '—'}
             {/* The deposit, when the live total can be paid with one: the smaller number a
                 traveller weighing the trip on a phone most wants to see. */}
@@ -7598,7 +7621,7 @@ export default function HotelDetail() {
                     // yet saved) is the one marked, never both (Levent, 27 Oct 2026).
                     selected={draftIdx == null || draftIdx === heldFlight.idx}
                     cheapest={heldFlight.idx === 0}
-                    option={{ impact: 0, perPerson: 0 }}
+                    option={{ perPerson: 0 }}
                     onSelect={() => armFlight(null)}
                   />
                 </div>
@@ -7647,10 +7670,8 @@ export default function HotelDetail() {
                         // frame stays on the genuinely cheapest fare, not on whatever is top.
                         cheapest={f.idx === 0}
                         option={{
-                          impact: selectedFare == null || f.totalPrice == null
-                            ? null : Math.round(f.totalPrice - selectedFare),
                           perPerson: selectedFare == null || f.totalPrice == null
-                            ? null : (f.totalPrice - selectedFare) / paxCount,
+                            ? null : flightPriceDiff(f.totalPrice, selectedFare) / paxCount,
                         }}
                         // Arms the choice; Save commits it. What gets stored on Save is an
                         // EXPLICIT pick, by identity and trip, so no later filter or re-fetch of

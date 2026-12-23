@@ -500,6 +500,7 @@
     "roomAndBoard": "Room & board",
     "priceBreakdown": "Price breakdown",
     "transferUpToPax": "Transfer (per vehicle, up to {{count}} pax)",
+    "hotelStayTotal": "Hotel, total stay",
     "paxTimesPrice": "{{count}} × {{price}} p.p.",
     "roomUpgrade": "Room upgrade",
     "airportTransfer": "Airport transfer (per vehicle)",

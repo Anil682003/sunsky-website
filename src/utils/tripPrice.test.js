@@ -188,6 +188,11 @@ describe('mainPrice', () => {
     expect(productOf('hotel_only')).toBe(PRODUCT.HOTEL_ONLY);
   });
 
+  it('Hotel Only is the total of the stay for two adults too (Levent, 23 Dec 2026)', () => {
+    expect(mainPrice({ total: 1200, party: { adults: 2, rooms: 1 }, product: PRODUCT.HOTEL_ONLY }))
+      .toMatchObject({ variant: MAIN_PRICE.TOTAL_STAY, amount: 1200, i18nKey: 'price.totalStay', average: 600 });
+  });
+
   it('rounds the total up to a whole euro before anything else', () => {
     expect(mainPrice({ total: 501.10, party: { adults: 2 } })).toMatchObject({ total: 502, amount: 251 });
   });

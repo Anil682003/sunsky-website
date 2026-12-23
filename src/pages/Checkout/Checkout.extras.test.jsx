@@ -400,10 +400,11 @@ describe('cancellation cover and the bags added on top', () => {
   // difference was over the server's tolerance. The premium is a percentage of the trip.
   it('prices cancellation cover on the trip, not on the bags, exactly as the server does', async () => {
     const user = userEvent.setup();
-    renderCheckout(bookingWith({ checkedKg: 0, checkedPieces: 0, handKg: 8, infantKg: 0 }));
+    const trip = bookingWith({ checkedKg: 0, checkedPieces: 0, handKg: 8, infantKg: 0 });
+    renderCheckout({ ...trip, ppPrice: 600, api: { ...trip.api, hotel: { ...trip.api.hotel, price: 1200 } } });
     await toExtras(user);
 
-    // A 20 kg bag for traveller 1 on the way out: €35 on top of the €600 stay.
+    // A 20 kg bag for traveller 1 on the way out: €35 on top of the €1,200 trip.
     const [row] = [...card('Ruimbagage').querySelectorAll('.ck-bagrow')];
     await pickBag(user, row, 20);
     await waitFor(() => expect(sumRow('ruimbagage 20 kg')).toHaveTextContent('€ 35,00'));
@@ -425,10 +426,19 @@ describe('cancellation cover and the bags added on top', () => {
     await waitFor(() => expect(post.mock.calls.some(([url]) => String(url).includes('online-bookings'))).toBe(true));
     const [, body] = post.mock.calls.find(([url]) => String(url).includes('online-bookings'));
     const cancelLine = body.insurances.find((i) => i.type === 'cancel');
-    // 6% of €600 = €36. With the bag in the base it was 6% of €635 = €38, which the server
-    // (6% of €600) refused.
-    expect(cancelLine.price).toBe(36);
+    // 7% of €1,200 = €84 (7%, at least €30 per insured person: Levent, 23 Dec 2026). With the
+    // bag in the base it would be 7% of €1,235 = €86, which the server refuses.
+    expect(cancelLine.price).toBe(84);
     expect(body.extrasTotal).toBe(35);
+  });
+});
+
+describe('Hotel Only at checkout', () => {
+  it('the hotel line is the total of the stay, never "2 × … p.p." (Levent, 23 Dec 2026)', async () => {
+    const trip = bookingWith(null);
+    renderCheckout({ ...trip, api: { hotel: trip.api.hotel } });
+    await waitFor(() => expect(sumRow('Hotel, totaal verblijf')).toHaveTextContent('€ 600,00'));
+    expect(sumRow('2 ×')).toBeFalsy();
   });
 });
 
