@@ -497,7 +497,7 @@ export function organizationJsonLd(origin, { trustpilotDomain = '' } = {}) {
     name: ORG.name,
     legalName: ORG.legalName,
     url: `${origin}/`,
-    logo: `${origin}/sunsky-icon.png`,
+    logo: `${origin}/sunsky-favicon.png`,
     email: ORG.email,
     telephone: ORG.telephone,
     vatID: ORG.vatID,

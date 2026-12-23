@@ -261,7 +261,7 @@ describe('organizationJsonLd (SEO Master §15)', () => {
   it('points url and logo at this site, not at the agency site', () => {
     // The Organization is being described ON holidaybooking.be; sunsky.be is a sameAs.
     expect(org.url).toBe(`${ORIGIN}/`);
-    expect(org.logo).toBe(`${ORIGIN}/sunsky-icon.png`);
+    expect(org.logo).toBe(`${ORIGIN}/sunsky-favicon.png`);
     expect(org.sameAs).toContain('https://www.sunsky.be');
   });
 

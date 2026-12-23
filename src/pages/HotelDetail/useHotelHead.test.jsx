@@ -134,7 +134,7 @@ describe('useHotelHead: hreflang, share card and address follow the hotel', () =
 
   it('a hotel without a photo shares the site icon as a small card', () => {
     renderHook(() => useHotelHead({ ...DELPHIN, image: null, seoPage: DELPHIN_PAGE }));
-    expect(meta('og:image')).toBe('https://www.sunsky.be/sunsky-icon.png');
+    expect(meta('og:image')).toBe('https://www.sunsky.be/sunsky-favicon.png');
     expect(meta('twitter:card')).toBe('summary');
   });
 
@@ -144,7 +144,7 @@ describe('useHotelHead: hreflang, share card and address follow the hotel', () =
     expect(alternates()).toEqual([]);
     expect(meta('og:title')).toBe(SITE_TITLE);
     expect(meta('og:url')).toBe('https://www.sunsky.be');
-    expect(meta('og:image')).toBe('https://www.sunsky.be/sunsky-icon.png');
+    expect(meta('og:image')).toBe('https://www.sunsky.be/sunsky-favicon.png');
     expect(meta('twitter:card')).toBe('summary');
   });
 

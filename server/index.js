@@ -445,6 +445,14 @@ const server = http.createServer(async (req, res) => {
         req.method, 'application/xml; charset=utf-8', 3600);
       return;
     }
+    // The old logo's address, still in shared links and search results, and the icon browsers ask for
+    // by themselves: both answer with the approved icon (23 Dec 2026).
+    if (pathname === '/sunsky-icon.png' || pathname === '/favicon.ico') {
+      res.writeHead(301, { Location: '/sunsky-favicon.png', 'Cache-Control': 'no-cache' });
+      res.end();
+      return;
+    }
+
     const hotelSitemap = hotelSitemapNumber(pathname);
     if (hotelSitemap) {
       const chunk = hotelSitemapChunk(await seoHotelSitemapPaths(ADMIN_API), hotelSitemap);

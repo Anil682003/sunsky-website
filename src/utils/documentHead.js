@@ -64,7 +64,7 @@ export function siteOrigin() {
 /** The share card every page without its own carries (index.html, on this domain). */
 function defaultShare() {
   const origin = siteOrigin();
-  return { title: SITE_TITLE, description: SITE_DESCRIPTION, url: origin, image: `${origin}/sunsky-icon.png`, large: false };
+  return { title: SITE_TITLE, description: SITE_DESCRIPTION, url: origin, image: `${origin}/sunsky-favicon.png`, large: false };
 }
 
 /**

@@ -73,9 +73,9 @@ describe.skipIf(!hasBuild)('website server compression', () => {
   });
 
   it('images are never re-compressed', async () => {
-    const r = await get('/sunsky-icon.png', { 'Accept-Encoding': 'br, gzip' });
+    const r = await get('/sunsky-favicon.png', { 'Accept-Encoding': 'br, gzip' });
     expect(r.headers['content-encoding']).toBeUndefined();
-    expect(r.body.equals(fs.readFileSync(path.join(DIST, 'sunsky-icon.png')))).toBe(true);
+    expect(r.body.equals(fs.readFileSync(path.join(DIST, 'sunsky-favicon.png')))).toBe(true);
   });
 
   it('HEAD answers headers only', async () => {
