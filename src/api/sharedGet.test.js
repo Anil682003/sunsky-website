@@ -67,13 +67,26 @@ describe('sharedGet', () => {
     expect(get).toHaveBeenCalledTimes(2);
   });
 
-  it('with a copy from an earlier visit, a failed call answers with it at once', async () => {
-    get.mockImplementation(() => later({ cards: ['Family'] }, 1));
-    await sharedGet('/cms/home', { ttlMs: 0 });
+  it('with a copy from an earlier visit, a failed call for a reference list answers with it at once', async () => {
+    get.mockImplementation(() => later({ list: ['TR'] }, 1));
+    await sharedGet('/website/geo/countries', { ttlMs: 0 });
     clearSharedGet();                       // a new page load: memory gone, browser copy kept
     get.mockReset();
     get.mockRejectedValueOnce(new Error('timeout')).mockImplementation(() => new Promise(() => {}));
-    expect(await sharedGet('/cms/home')).toEqual({ cards: ['Family'] });
+    expect(await sharedGet('/website/geo/countries')).toEqual({ list: ['TR'] });
     expect(get).toHaveBeenCalledTimes(2);   // the retry still runs, in the background
+  });
+
+  // Only what is published NOW may show (23 Dec 2026): an old copy can hold content since taken down.
+  it.each(['/cms/layout/homepage-config', '/website/holiday-types'])('never answers %s from an earlier visit, and removes a copy that is there', async (url) => {
+    localStorage.setItem(`sunsky.shared.v1:${url}`, JSON.stringify({ old: true }));
+    get.mockRejectedValue(new Error('timeout'));
+    await expect(sharedGet(url)).rejects.toThrow('timeout');
+    expect(localStorage.getItem(`sunsky.shared.v1:${url}`)).toBeNull();
+
+    get.mockReset();
+    get.mockImplementation(() => later({ fresh: true }, 1));
+    expect(await sharedGet(url, { ttlMs: 0 })).toEqual({ fresh: true });
+    expect(localStorage.getItem(`sunsky.shared.v1:${url}`)).toBeNull();
   });
 });

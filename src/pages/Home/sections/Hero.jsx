@@ -227,11 +227,7 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
 
   const { data: cmsConfig } = useHomepageConfig();
 
-  // The dashboard's own hero copy wins when it has any; these are what shows until
-  // then, and they follow the reader's language.
-  // null, not '': the dashboard emptying the badge or the subtitle is a REAL choice (take
-  // that line off the hero), and the only way to tell it from "never configured" is to keep
-  // the unset case out of the string space entirely. Same rule the title parts below follow.
+  // The dashboard's hero copy; null until it answers.
   const [cmsBadge, setCmsBadge]         = useState(null);
   const [cmsTitle, setCmsTitle]         = useState(null);
   // The dashboard's three-part title, once it has one. Null means it is still on
@@ -281,18 +277,11 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
   // it on arrival.
   const [searchMode, setSearchMode] = useState(flightsOnly ? 'flights' : 'package');
 
-  // Hero background: use the CMS-managed image when one is set, otherwise fall
-  // back to the default image defined in Hero.module.css (.bg). resolveCmsImageUrl
-  // turns dashboard-uploaded "/uploads/…" paths into absolute admin-backend URLs;
-  // full URLs (Unsplash, etc.) pass through unchanged.
+  // Hero background: the CMS image (resolveCmsImageUrl makes a dashboard upload absolute). Until it
+  // is known the hero keeps its plain gradient; there is no built-in photo.
   const packageBgUrl = resolveCmsImageUrl(cmsConfig?.hero?.backgroundImageUrl);
-  // A photo of its own behind the Flights-only tab: the hero sells whichever product the
-  // traveller has just asked for, and a beach behind a flight search is selling the other one.
-  // Reading a `flightBackgroundImageUrl` the dashboard does not offer yet costs nothing — it
-  // simply stays undefined, and the tab falls back to the built-in aviation photo in
-  // Hero.module.css (.bgFlights). When the field is added there, it takes over with no
-  // website release.
-  const flightBgUrl = resolveCmsImageUrl(cmsConfig?.hero?.flightBackgroundImageUrl);
+  // The Flights-only tab may have a photo of its own; without one it keeps the CMS photo.
+  const flightBgUrl = resolveCmsImageUrl(cmsConfig?.hero?.flightBackgroundImageUrl) || packageBgUrl;
   const flightsTab = searchMode === 'flights';
   const heroBgUrl = flightsTab ? flightBgUrl : packageBgUrl;
 
@@ -320,27 +309,13 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
     return () => { alive = false; };
   }, [packageBgUrl, flightBgUrl]);
 
-  // The badge and subtitle the hero shows: unset falls back to the shipped line, while
-  // set-and-empty renders nothing at all. Clearing the field in the dashboard is how you
-  // remove it.
-  const badgeText = heroCopy(cmsBadge, t('hero.badge', 'Holidays at guaranteed best prices'));
-  const subtitleText = heroCopy(
-    cmsSubtitle,
-    t(
-      'hero.subtitle',
-      'Sun-soaked beaches, vibrant cities, and hidden gems — all at the best guaranteed prices.'
-    )
-  );
+  // Badge, headline and subtitle: the CMS wording, or nothing.
+  const badgeText = heroCopy(cmsBadge);
+  const subtitleText = heroCopy(cmsSubtitle);
+  const heroTitle = heroTitleNode({ parts: cmsTitleParts, title: cmsTitle }, styles.script);
 
-  // The headline: unset shows the built-in line, cleared in the dashboard shows nothing.
-  const heroTitle = heroTitleNode(
-    { parts: cmsTitleParts, title: cmsTitle, fallback: t('hero.title', 'Where will you\nchase the *sun*?') },
-    styles.script
-  );
-
-  // A layer shows once it has something to show: either a CMS photo that has finished
-  // decoding, or no CMS photo at all, in which case its built-in image is already in the CSS.
-  const layerReady = (url) => !url || loadedBgs.has(url);
+  // A layer shows once its CMS photo has decoded, or once the CMS says there is none.
+  const layerReady = (url) => (url ? loadedBgs.has(url) : !!cmsConfig);
   const heroBgReady = layerReady(heroBgUrl);
 
   // Multi-destination selection committed from the picker modal:
@@ -1887,18 +1862,16 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
       <div className={`${styles.heroBg} ${heroBgUrl ? styles.heroBgImage : ''}`}>
         {!heroBgReady && <div className={styles.bgShimmer} />}
         {/* One layer per tab, both always mounted, only their opacity changes — so Package ↔
-            Flights dissolves instead of blinking through the page behind. Each falls back to
-            its own built-in photo in the stylesheet when the dashboard has not set one. */}
+            Flights dissolves instead of blinking through the page behind. */}
         {[
-          { key: 'package', url: packageBgUrl, active: !flightsTab, fallback: '' },
-          { key: 'flights', url: flightBgUrl, active: flightsTab, fallback: styles.bgFlights },
+          { key: 'package', url: packageBgUrl, active: !flightsTab },
+          { key: 'flights', url: flightBgUrl, active: flightsTab },
         ].map((layer) => (
           <div
             key={layer.key}
             aria-hidden="true"
             className={[
               styles.bg,
-              layer.url ? '' : layer.fallback,
               layer.active && layerReady(layer.url) ? styles.bgActive : '',
             ].filter(Boolean).join(' ')}
             style={layer.url ? { backgroundImage: `url("${layer.url}")` } : undefined}
@@ -1908,6 +1881,11 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
       </div>
 
       <div className={styles.content}>
+        {/* The headline's place, held in neutral until the CMS answers. */}
+        {!flightsOnly && !cmsConfig && (
+          <div className={styles.copySkel} data-testid="hero-skeleton" aria-hidden="true"><span /><span /><span /></div>
+        )}
+
         {!flightsOnly && badgeText && <div className={styles.badge}>{badgeText}</div>}
 
         {flightsOnly

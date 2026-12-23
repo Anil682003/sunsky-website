@@ -56,6 +56,19 @@ const toMatcher = (route) => {
 const MATCHERS = APP_ROUTES.map(toMatcher);
 
 /**
+ * PURE. The addresses that have no page of their own yet and used to show one placeholder word: they
+ * open the published page instead (23 Dec 2026). Temporary (302), so each can get its own page later;
+ * the browser's router does the same for links followed inside the app. Null for any other path.
+ */
+const NO_PAGE_YET = new Map([
+  ['/about', '/p/about-sunsky'],
+  ['/contact', '/p/about-sunsky#contact'],
+  ['/hotels', '/alleen-hotel-boeken'],
+  ['/packages', '/'],
+]);
+export const placeholderRedirect = (pathname) => NO_PAGE_YET.get(String(pathname || '').replace(/\/+$/, '')) ?? null;
+
+/**
  * PURE. Where an old /holidays/<slug> address now lives: /<slug> (one landing page per holiday
  * type, 9 Dec 2026), with the query kept. Null for any other path, or a slug that is not a
  * plain lowercase-able slug (nothing else may end up in a Location header).
@@ -568,12 +581,8 @@ const xmlEscape = (s) => String(s)
  */
 export const STATIC_SITEMAP_PATHS = [
   '/',
-  '/packages',
-  '/hotels',
   '/flights',
   '/transfers',
-  '/about',
-  '/contact',
   '/faq',
 ];
 

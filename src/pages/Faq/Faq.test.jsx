@@ -3,10 +3,8 @@ import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
-/* The help centre reads its questions from the CMS and falls back to the set
-   shipped in faqContent.js. The two things that must never happen are a page
-   that answers nothing because the CMS is half-configured, and a filter that
-   leaves the reader stranded with no way back to the full list. */
+/* The help centre reads its questions from the CMS and has none of its own (23 Dec 2026). What must
+   never happen is a stand-in question, or a filter that strands the reader with no way back. */
 
 const fetchAllFaqs = vi.fn();
 const fetchFaqCategories = vi.fn();
@@ -17,7 +15,6 @@ vi.mock('../../api', () => ({
 }));
 
 const { default: Faq } = await import('./Faq');
-const { FALLBACK_FAQS } = await import('./faqContent');
 
 /** One CMS row in the shape /cms/faqs returns. */
 const cmsRow = (id, question, answer, categoryTitle, extra = {}) => ({
@@ -32,6 +29,17 @@ const cmsRow = (id, question, answer, categoryTitle, extra = {}) => ({
   ...extra,
 });
 
+// A stocked CMS: every stage of the journey has a question.
+const STOCK = [
+  cmsRow(1, 'Hoe boek ik?', 'Zoek je bestemming en kies je hotel.', 'Voor je boekt', { isFeatured: true }),
+  cmsRow(2, 'Hoe betaal ik, en is dat veilig?', 'Via een PCI-DSS-gecertificeerde betaalprovider.', 'Voor je boekt'),
+  cmsRow(3, 'Is bagage inbegrepen?', 'Dat hangt af van het tarief.', 'Voor je boekt'),
+  cmsRow(4, 'Wat is een dynamische pakketreis?', 'Een vlucht en een hotel in een boeking.', 'Voor je boekt'),
+  cmsRow(5, 'Kan ik mijn boeking wijzigen?', 'Neem contact met ons op.', 'Na je boeking'),
+  cmsRow(6, 'Mijn transfer is er niet', 'Bel ons.', 'Tijdens je reis'),
+  cmsRow(7, 'Hoe dien ik een klacht in?', 'Per e-mail.', 'Na je reis'),
+];
+
 const draw = () => render(<Faq />, { wrapper: MemoryRouter });
 
 /* A featured question appears twice on purpose: once as a "Most asked" shortcut
@@ -42,39 +50,29 @@ const row = async (name) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
-  fetchAllFaqs.mockResolvedValue([]);
+  fetchAllFaqs.mockResolvedValue(STOCK);
   fetchFaqCategories.mockResolvedValue([]);
   window.location.hash = '';
 });
 
 describe('FAQ page', () => {
-  it('answers questions even when the CMS is unreachable', async () => {
-    fetchAllFaqs.mockResolvedValue([]);
-    fetchFaqCategories.mockResolvedValue([]);
+  it('shows neutral bars while the questions load, and no question of its own', () => {
+    fetchAllFaqs.mockReturnValue(new Promise(() => {}));
     draw();
-
-    expect(await screen.findByRole('heading', { name: 'Veelgestelde vragen' })).toBeInTheDocument();
-    // Every shipped question is on the page, under its stage.
-    await waitFor(() =>
-      expect(screen.getAllByRole('region', { hidden: true }).length).toBeGreaterThanOrEqual(FALLBACK_FAQS.length)
-    );
-    expect(screen.getByRole('heading', { name: 'Voor je boekt' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Na je reis' })).toBeInTheDocument();
+    expect(screen.getByTestId('faq-skeleton')).toBeInTheDocument();
+    expect(screen.queryAllByRole('region', { hidden: true })).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: /Voor je boekt/ })).toBeNull();
   });
 
-  /* The live CMS sat for months holding a single row reading "Test 1". Letting
-     that replace the shipped set would have emptied the help centre. */
-  it('ignores a CMS table that is still being set up', async () => {
-    fetchAllFaqs.mockResolvedValue([cmsRow(1, 'What are the custom travel options ?', 'Test 1', 'Payment')]);
-    fetchFaqCategories.mockResolvedValue([{ id: 1, title: 'Payment', sortOrder: 0, status: 'ACTIVE' }]);
+  it('says so when the CMS cannot be reached, and points at the team', async () => {
+    fetchAllFaqs.mockResolvedValue([]);   // what a failed call resolves to
     draw();
-
-    expect(await screen.findByRole('heading', { name: 'Voor je boekt' })).toBeInTheDocument();
-    await waitFor(() => expect(fetchAllFaqs).toHaveBeenCalled());
-    expect(screen.queryByText('What are the custom travel options ?')).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'De vragen kunnen even niet getoond worden' })).toBeInTheDocument();
+    expect(screen.queryAllByRole('region', { hidden: true })).toHaveLength(0);
+    expect(screen.queryByText('Hoe boek ik?')).toBeNull();
   });
 
-  it('lets a stocked CMS replace the shipped questions', async () => {
+  it('shows the questions the CMS holds', async () => {
     fetchAllFaqs.mockResolvedValue([
       cmsRow(1, 'Do you sell car hire?', 'Yes, at selected destinations.', 'Before you book', { isFeatured: true }),
       cmsRow(2, 'Can I pay in instalments?', 'Ask our team.', 'Before you book'),
@@ -147,7 +145,7 @@ describe('FAQ page', () => {
   });
 
   it('opens the answer a shared /faq#faq-<id> address points at', async () => {
-    window.location.hash = '#faq-f-dep-change';
+    window.location.hash = '#faq-cms-5';
     draw();
 
     const open = await screen.findAllByRole('button', { expanded: true });

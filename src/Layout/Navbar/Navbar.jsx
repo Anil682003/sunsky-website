@@ -20,7 +20,6 @@ import HeaderMenu from './HeaderMenu';
 import HomeTopStrip from './HomeTopStrip';
 import LanguageSwitch from '../../components/LanguageSwitch/LanguageSwitch';
 import { useTranslation } from 'react-i18next';
-import { cacheStorage } from '../../utils/deviceStorage';
 
 const slugify = (s) =>
   String(s || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -170,17 +169,6 @@ function MobileMenuGroup({ menu, onClose }) {
   );
 }
 
-// The last header config this browser saw (see "NO FLASH" in Navbar). Wrapped: storage can be
-// unavailable (private mode, blocked), and then the bar simply waits for the live config.
-// A cache, so only kept with functional consent (utils/deviceStorage).
-const HEADER_STORE_KEY = 'sunsky.headerConfig.v1';
-function readStoredHeaderConfig() {
-  try { return JSON.parse(cacheStorage()?.getItem(HEADER_STORE_KEY) || 'null'); } catch { return null; }
-}
-function storeHeaderConfig(cfg) {
-  try { cacheStorage()?.setItem(HEADER_STORE_KEY, JSON.stringify(cfg)); } catch { /* not stored: next visit waits */ }
-}
-
 export default function Navbar() {
   // Every call carries the English as its default, so a key with no translation
   // yet renders readable text rather than a raw `nav.signIn`.
@@ -199,15 +187,14 @@ export default function Navbar() {
   // The header CMS (CMS → Layout → Header) owns the logo; the homepage CMS
   // `logo.mainUrl` remains a fallback for anyone who set it there first.
   // Only one logo is needed now that the bar is white in every state.
-  // NO FLASH OF THE OLD LOGO (Levent 24 Oct): on refresh the bar drew the bundled logo and the
-  // "SunSky" text until the header config arrived, then swapped to the CMS images. The last
-  // config is kept in the browser and used at once; on a first visit the logo and wordmark wait
-  // (invisible) for it. The bundled logo only shows if the config cannot be loaded at all.
-  const { data: liveHeaderConfig, error: headerError } = useHeaderConfig();
-  const [storedHeaderConfig] = useState(readStoredHeaderConfig);
-  useEffect(() => { if (liveHeaderConfig) storeHeaderConfig(liveHeaderConfig); }, [liveHeaderConfig]);
-  const headerConfig = liveHeaderConfig ?? storedHeaderConfig;
-  const brandKnown = !!headerConfig || !!headerError;
+  // ONLY PUBLISHED CONTENT (23 Dec 2026): until the header config answers, or while it cannot be
+  // reached, the bar draws no menu, link, rating or announcement of its own; the logo's place is held
+  // empty, so no other mark can flash first (Levent, 24 Oct). Nothing from an earlier visit is
+  // used either: that copy could hold a menu or an announcement SUNSKY has since taken down. If
+  // the config cannot be loaded the approved logo that ships with the site stands in.
+  const { data: headerConfig, error: headerError } = useHeaderConfig();
+  const headerReady = !!headerConfig;
+  const brandKnown = headerReady || !!headerError;
   const { data: cmsConfig } = useHomepageConfig();
 
   // The dashboard decides again, with the bundled file as the safety net rather than the
@@ -483,7 +470,7 @@ export default function Navbar() {
   // off, or ends up with no rows, is not in the list at all, so neither surface draws an empty
   // button.
   const destinationsMenu = menus.destinations;
-  const menuList = header.menuOrder.map((key) => {
+  const menuList = (headerReady ? header.menuOrder : []).map((key) => {
     if (key === 'destinations') {
       const m = destinationsMenu;
       if (!m.enabled) return null;
@@ -580,7 +567,7 @@ export default function Navbar() {
   // The phone menu's own rows (CMS → Header → Mobile menu). A built-in row keeps its icon,
   // its translated name and the pages it lights up on, unless the dashboard overrides them; a
   // row the dashboard added has what the dashboard gave it.
-  const mobileRows = mobileMenu.items.filter((it) => it.active).map((it) => {
+  const mobileRows = (headerReady ? mobileMenu.items : []).filter((it) => it.active).map((it) => {
     const service = it.key ? SERVICE_BY_KEY.get(it.key) : null;
     const label = service
       ? pick(it.label, lang, t(`nav.services.${service.key}`, service.label))
@@ -653,7 +640,7 @@ export default function Navbar() {
     ? <button key={key} type="button" {...props} onClick={onPick || (() => goToSuggestion(link.href))}>{children}</button>
     : <a key={key} href={link.href} {...newTabProps(link.newTab)} {...props} onClick={() => setMobileOpen(false)}>{children}</a>);
 
-  const supportLink = support.enabled ? headerLink(support.link, support.newTab) : null;
+  const supportLink = headerReady && support.enabled ? headerLink(support.link, support.newTab) : null;
   const supportLabel = pick(support.label, lang, t('nav.customerService', 'Klantendienst'));
 
   return (
@@ -662,7 +649,7 @@ export default function Navbar() {
         Levent asked for the Trustpilot score everywhere, 21 Nov 2026): the rating, the
         announcement and the language switch. The homepage alone floats the bar as a card under
         it; every other page keeps the full-width bar. */}
-    <HomeTopStrip announcement={announcement} trustpilot={trustpilot} language={language} />
+    <HomeTopStrip announcement={headerReady ? announcement : null} trustpilot={headerReady ? trustpilot : null} language={language} loading={!headerReady} />
     <header className={`${styles.nav} ${scrolled ? styles.scrolled : ''} ${!overHero ? styles.solid : ''} ${floating ? styles.floating : ''}`}>
 
       {/* The bar is three parts: this flank, the cluster, and the flank below. The two

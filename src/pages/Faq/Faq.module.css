@@ -885,3 +885,7 @@
   .subBar::-webkit-scrollbar { display: none; }
   .subPill { flex: 0 0 auto; }
 }
+
+/* The questions while the CMS has not answered: plain bars, no words. */
+.skeleton { display:flex; flex-direction:column; gap:14px; }
+.skeleton span { display:block; height:62px; border-radius:16px; background:#E9EEF5; }

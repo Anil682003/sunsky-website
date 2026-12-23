@@ -14,15 +14,6 @@ import useIsPhone from '../../hooks/useIsPhone';
 import { useTranslation } from 'react-i18next';
 import SocialLinks from './socialIcons';
 
-// Shown only until the footer CMS answers (or if it is unreachable), so the
-// footer never renders blank.
-const FALLBACK_COLS = [
-  { title: 'Destinations', links: ['Spain','Turkey','Greece','Egypt','Canary Islands','Italy'] },
-  { title: 'Travel Types', links: ['All Inclusive','City Trips','Last Minute','Family Holidays','Adults Only'] },   // Car Holidays: hidden until it works (Levent, 27 Oct 2026)
-];
-
-const FALLBACK_PAYS = ['VISA', 'MC', 'AMEX', 'PayPal'];
-
 // A link is internal when it is a site path; anything else (mailto:, https://…)
 // has to stay a plain anchor. '#' and blanks are placeholders for pages that do
 // not exist yet and must not navigate.
@@ -165,14 +156,10 @@ export default function Footer({ commercial = false, legal = true }) {
 
   const groups = footerGroups(footer?.navigationSections);
   const { countries, wide } = commercialRows(groups.commercial);
-  // Nothing from the CMS yet (first paint, or the dashboard is unreachable):
-  // the legal block still draws something rather than collapsing to a line.
-  const legalGroups = groups.legal.length
-    ? groups.legal
-    : FALLBACK_COLS.map((c) => ({
-        key: c.title, title: c.title, flag: null,
-        links: c.links.map((label) => ({ label, url: '#' })),
-      }));
+  // Nothing from the CMS yet (first paint, or it cannot be reached): neutral bars hold the place.
+  // The footer has no links, payment marks or company line of its own.
+  const waiting = !footer;
+  const legalGroups = groups.legal;
   const showCommercial = commercial && countries.length > 0;
 
   // An icon counts if it has a picture OR a label. It used to require a label,
@@ -181,13 +168,9 @@ export default function Footer({ commercial = false, legal = true }) {
   const pays = (footer?.paymentIcons ?? []).filter(
     (p) => p && p.active !== false && (p.label || p.imageUrl)
   );
-  const payItems = pays.length
-    ? pays.map((p) => ({ label: p.label || '', imageUrl: resolveCmsImageUrl(p.imageUrl) }))
-    : FALLBACK_PAYS.map((label) => ({ label, imageUrl: null }));
+  const payItems = pays.map((p) => ({ label: p.label || '', imageUrl: resolveCmsImageUrl(p.imageUrl) }));
 
-  const copyright =
-    footer?.copyrightText?.trim() ||
-    `© ${new Date().getFullYear()} Sunsky Travel. All rights reserved.`;
+  const copyright = footer?.copyrightText?.trim() || '';
 
   const toggle = (key) => setOpenKey((current) => (current === key ? null : key));
   const groupProps = (section) => ({
@@ -282,6 +265,9 @@ export default function Footer({ commercial = false, legal = true }) {
       {legal && (
       <section className={styles.legal}>
         <div className={`${styles.wrap} ${styles.legalGrid}`}>
+          {waiting && [0, 1, 2, 3].map((n) => (
+            <div key={n} className={styles.skelCol} data-testid="footer-skeleton" aria-hidden="true"><span /><span /><span /></div>
+          ))}
           {legalGroups.map((s) => <FooterGroup key={s.key} {...groupProps(s)} variant="legalCol" />)}
         </div>
       </section>
@@ -308,7 +294,7 @@ export default function Footer({ commercial = false, legal = true }) {
           </div>
 
           <div className={styles.closingCentre}>
-            <p className={styles.copy}>{copyright}</p>
+            {copyright ? <p className={styles.copy}>{copyright}</p> : null}
             <div className={styles.bottomLinks}>
               {/* Dutch, like the rest of the site and like the CMS column above these. The
                   settings control has to be reachable from every page, which is why it lives

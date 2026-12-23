@@ -4948,7 +4948,6 @@ export default function HotelDetail() {
               <div className="sd-hero-trust">
                 <span className="sd-hc-item">{ICON.check} {t('trust.securePayment', 'Secure online payment')}</span>
                 <span className="sd-hc-item">{ICON.check} {t('trust.noBookingFees', 'No booking fees')}</span>
-                <span className="sd-hc-item">{ICON.check} {t('trust.bestPriceGuarantee', 'Best price guarantee')}</span>
                 <span className="sd-hc-item">{ICON.check} {t('trust.instantConfirmation', 'Instant confirmation')}</span>
               </div>
             </div>

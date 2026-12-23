@@ -9,10 +9,6 @@ import './Transfers.css';
 import DateInput from '../../components/DateInput/DateInput';
 import SelectMenu from '../../components/SelectMenu/SelectMenu';
 
-// Fallback visual for the checkout/confirmation summary card when HotelBeds
-// returns no vehicle image (matches the FlightDetail FLIGHT_IMG pattern).
-const TRANSFER_IMG = 'https://images.unsplash.com/photo-1449965408869-eaa3f722e40d?w=900&q=80';
-
 /* ── tiny inline icon helper (matches the Flights page approach) ── */
 const S = ({ children, size = 18, sw = 1.7, fill = 'none', ...rest }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke="currentColor"
@@ -259,7 +255,7 @@ export default function Transfers() {
       kind: 'transfer',
       hotelName: `${svc.vehicle || t('transfers:card.transfer', 'Transfer')}${svc.category ? ` · ${svc.category}` : ''}`,
       loc: `${svc.pickup?.from || s.fromCode} → ${svc.pickup?.to || s.toCode}`,
-      img: svc.image || TRANSFER_IMG,
+      img: svc.image || null,
       stars: 0,
       currency: '€',
       nights: 1,               // keeps per-day insurance maths sane for a transfer

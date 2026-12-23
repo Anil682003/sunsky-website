@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import {
   APP_ROUTES, isKnownRoute, robotsTxt, sitemapXml, STATIC_SITEMAP_PATHS,
   organizationJsonLd, organizationScript, siteVerificationTag, holidayLandingRedirect,
-  seoBodyHtml, withRootContent, staticPageHeadTags, seoPageForHotel, canonicalForHotel,
+  seoBodyHtml, withRootContent, staticPageHeadTags, placeholderRedirect, seoPageForHotel, canonicalForHotel,
 } from './seo.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -162,7 +162,7 @@ describe('sitemapXml (SEO Master §12)', () => {
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
     expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
     expect(xml).toContain(`<loc>${ORIGIN}/</loc>`);
-    expect(xml).toContain(`<loc>${ORIGIN}/about</loc>`);
+    expect(xml).toContain(`<loc>${ORIGIN}/faq</loc>`);
   });
 
   /**
@@ -438,12 +438,12 @@ describe('seoPageForHotel (the code form of a hotel URL)', () => {
 
 describe('staticPageHeadTags: the sitemap pages name their own domain', () => {
   const id = (s) => s;
-  it('gives /about on sunsky.nl a self canonical and the reciprocal hreflang trio', () => {
-    const tags = staticPageHeadTags('/about', 'https://www.sunsky.nl', id);
-    expect(tags).toContain('<link rel="canonical" href="https://www.sunsky.nl/about" />');
-    expect(tags).toContain('hreflang="nl-BE" href="https://www.sunsky.be/about"');
-    expect(tags).toContain('hreflang="nl-NL" href="https://www.sunsky.nl/about"');
-    expect(tags).toContain('hreflang="x-default" href="https://www.sunsky.be/about"');
+  it('gives /faq on sunsky.nl a self canonical and the reciprocal hreflang trio', () => {
+    const tags = staticPageHeadTags('/faq', 'https://www.sunsky.nl', id);
+    expect(tags).toContain('<link rel="canonical" href="https://www.sunsky.nl/faq" />');
+    expect(tags).toContain('hreflang="nl-BE" href="https://www.sunsky.be/faq"');
+    expect(tags).toContain('hreflang="nl-NL" href="https://www.sunsky.nl/faq"');
+    expect(tags).toContain('hreflang="x-default" href="https://www.sunsky.be/faq"');
   });
   it('gives the same page on sunsky.be its own canonical', () => {
     expect(staticPageHeadTags('/faq', 'https://www.sunsky.be', id))
@@ -456,7 +456,21 @@ describe('staticPageHeadTags: the sitemap pages name their own domain', () => {
     expect(staticPageHeadTags('/', 'https://www.sunsky.nl', id)).toBe('');
   });
   it('drops a trailing slash and leaves other app pages alone', () => {
-    expect(staticPageHeadTags('/contact/', 'https://www.sunsky.nl', id)).toContain('href="https://www.sunsky.nl/contact" />');
+    expect(staticPageHeadTags('/transfers/', 'https://www.sunsky.nl', id)).toContain('href="https://www.sunsky.nl/transfers" />');
     for (const p of ['/results', '/checkout', '/account', '/hotel/123', '/login']) expect(staticPageHeadTags(p, 'https://www.sunsky.nl', id)).toBe('');
+  });
+});
+
+describe('placeholderRedirect: an address without a page of its own opens the published one', () => {
+  it('sends the four of them on, with or without a trailing slash, and leaves every other path alone', () => {
+    expect(placeholderRedirect('/about')).toBe('/p/about-sunsky');
+    expect(placeholderRedirect('/contact/')).toBe('/p/about-sunsky#contact');
+    expect(placeholderRedirect('/hotels')).toBe('/alleen-hotel-boeken');
+    expect(placeholderRedirect('/packages')).toBe('/');
+    for (const p of ['/', '/faq', '/flights', '/hotels-antalya', '/hotel/123', '/about/x', '//']) expect(placeholderRedirect(p)).toBeNull();
+  });
+
+  it('none of them is in the sitemap', () => {
+    for (const p of STATIC_SITEMAP_PATHS) expect(placeholderRedirect(p)).toBeNull();
   });
 });

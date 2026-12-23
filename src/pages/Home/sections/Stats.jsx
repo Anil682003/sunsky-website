@@ -2,13 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import styles from './Stats.module.css';
 import { useTranslation } from 'react-i18next';
 
-const FALLBACK_STATS = [
-  { value:'10K+', key:'holidaysWorldwide', label:'Holidays Worldwide' },
-  { value:'2M+',  key:'happyTravelers',    label:'Happy Travelers' },
-  { value:'150+', key:'destinations',      label:'Destinations' },
-  { value:'48',   key:'travelAwards',      label:'Travel Awards' },
-];
-
 /* Stroke icon stamps — plane / sun / pin / award, cycled per cell */
 const CELL_ICONS = [
   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>,
@@ -28,7 +21,9 @@ export default function Stats({ cms }) {
     return () => obs.disconnect();
   }, []);
 
-  const stats = (cms?.stats?.length > 0) ? cms.stats : FALLBACK_STATS;
+  // Only the figures the CMS publishes; none means no section.
+  const stats = (cms?.stats ?? []).filter((s) => s && (s.value || s.display));
+  if (stats.length === 0) return null;
 
   return (
     <section className={styles.wrap} ref={ref}>
@@ -76,7 +71,7 @@ export default function Stats({ cms }) {
               <div key={i} className={styles.item}>
                 <span className={styles.icon} aria-hidden="true">{CELL_ICONS[i % CELL_ICONS.length]}</span>
                 <div className={`${styles.number} ${vis ? styles.pop : ''}`}>{s.value || s.display}</div>
-                <div className={styles.label}>{s.key ? t(`stats.${s.key}`, s.label) : s.label}</div>
+                <div className={styles.label}>{s.label}</div>
               </div>
             ))}
           </div>

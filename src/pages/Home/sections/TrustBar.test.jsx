@@ -14,14 +14,16 @@ vi.mock('../../../api', () => ({
   useHomepageConfig: () => ({ data: homepageConfig, loading: false, error: null }),
 }));
 
-// The marks' own links live on the dashboard's trust rows, at the offset the seals occupy.
+// The marks are the CMS trust rows after the four promises, each with its uploaded picture.
+const MSIG = { imageUrl: 'https://cdn.example/msig.svg', title: 'Beschermd bij insolventie' };
+const VVR = { imageUrl: 'https://cdn.example/vvr.png', title: 'Lid van de VVR' };
 const trustRows = (...marks) => ({
   trustItems: [{}, {}, {}, {}, ...marks],
 });
 
 const renderBar = () => render(<MemoryRouter><TrustBar /></MemoryRouter>);
 
-beforeEach(() => { footerConfig = null; homepageConfig = null; });
+beforeEach(() => { footerConfig = null; homepageConfig = trustRows(MSIG, VVR); });
 
 describe('the guarantee bar', () => {
   it('shows both marks', () => {
@@ -34,7 +36,7 @@ describe('the guarantee bar', () => {
     footerConfig = null;
     renderBar();
     const alts = screen.getAllByRole('img').map((i) => i.getAttribute('alt'));
-    expect(alts[0]).toMatch(/MSIG/);
+    expect(alts[0]).toBe('Beschermd bij insolventie');
     // Read as "WR" at a glance; it is VVR, the Flemish travel agents' association. Getting a
     // trade body's name wrong on a trust badge is the sort of error nobody catches later.
     expect(alts[1]).toMatch(/VVR/);
@@ -62,7 +64,14 @@ describe('the guarantee bar', () => {
       .toHaveAttribute('href', '/p/somewhere#cover');
   });
 
-  it('still points somewhere sensible when the dashboard is unreachable', () => {
+  // Nothing built in (23 Dec 2026): no published mark, no bar.
+  it.each([[null], [{}], [{ trustItems: [{}, {}, {}, {}, { title: 'Zonder beeld' }] }]])('draws nothing without an uploaded mark (%j)', (cms) => {
+    homepageConfig = cms;
+    const { container } = renderBar();
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('still points somewhere sensible when the footer config is unreachable', () => {
     footerConfig = null;
     renderBar();
     expect(screen.getByRole('link', { name: /hoe je gedekt bent/i }))
@@ -75,8 +84,8 @@ describe('the marks as links to the bodies they stand for', () => {
   // page cannot disagree about where a seal goes.
   it('sends each mark to its own site, in a new tab', () => {
     homepageConfig = trustRows(
-      { title: '', description: '', url: 'https://www.msig.example' },
-      { title: '', description: '', url: 'https://www.vvr.be' },
+      { ...MSIG, url: 'https://www.msig.example' },
+      { ...VVR, url: 'https://www.vvr.be' },
     );
     renderBar();
     const marks = screen.getAllByRole('link').filter((a) => a.querySelector('img'));
@@ -89,28 +98,28 @@ describe('the marks as links to the bodies they stand for', () => {
   // The agency has a site for VVR and may never get one for the insurer. A half-filled list
   // is the normal case, not an edge case.
   it('links only the marks that were given a URL', () => {
-    homepageConfig = trustRows({}, { url: 'https://www.vvr.be' });
+    homepageConfig = trustRows(MSIG, { ...VVR, url: 'https://www.vvr.be' });
     renderBar();
     const marks = screen.getAllByRole('link').filter((a) => a.querySelector('img'));
     expect(marks).toHaveLength(1);
     expect(screen.getAllByRole('img')).toHaveLength(2);
   });
 
-  it('leaves both marks unlinked when the dashboard is unreachable', () => {
+  it('leaves marks without a URL unlinked', () => {
     renderBar();
     expect(screen.getAllByRole('link').filter((a) => a.querySelector('img'))).toHaveLength(0);
     expect(screen.getAllByRole('img')).toHaveLength(2);
   });
 
   it('refuses a javascript: URL rather than putting it on a logo', () => {
-    homepageConfig = trustRows({}, { url: 'javascript:alert(1)' });
+    homepageConfig = trustRows(MSIG, { ...VVR, url: 'javascript:alert(1)' });
     renderBar();
     expect(screen.getAllByRole('link').filter((a) => a.querySelector('img'))).toHaveLength(0);
   });
 
   // A trust row pointing at one of the agency's own pages should stay inside the app.
   it('keeps an internal path on the router instead of reloading the site', () => {
-    homepageConfig = trustRows({}, { url: '/p/protection-insurance' });
+    homepageConfig = trustRows(MSIG, { ...VVR, url: '/p/protection-insurance' });
     renderBar();
     const mark = screen.getAllByRole('link').find((a) => a.querySelector('img'));
     expect(mark).toHaveAttribute('href', '/p/protection-insurance');
@@ -118,55 +127,16 @@ describe('the marks as links to the bodies they stand for', () => {
   });
 });
 
-/* The seals were files in the build until the dashboard could carry them, which made a renewed
-   certificate or a rebranded association a developer job. These pin the upload path — and, more
-   importantly, pin what must NOT happen: a new logo inheriting the words of the seal it
-   replaced would tell a screen-reader user the site is insured by a company whose mark is no
-   longer on the page. */
-describe('a logo uploaded in the dashboard', () => {
-  it('replaces the bundled seal on that row only', () => {
-    homepageConfig = trustRows(
-      { imageUrl: 'https://cdn.example/new-seal.png', imageAlt: 'Verzekerd 2027' },
-      {},
-    );
+describe('the description of a mark', () => {
+  it('is its own text, then the row title', () => {
+    homepageConfig = trustRows({ ...MSIG, imageAlt: 'Verzekerd 2027' }, VVR);
     renderBar();
-    const imgs = screen.getAllByRole('img');
-    expect(imgs[0]).toHaveAttribute('src', 'https://cdn.example/new-seal.png');
-    expect(imgs[0]).toHaveAttribute('alt', 'Verzekerd 2027');
-    // The untouched row still shows its bundled artwork.
-    expect(imgs[1].getAttribute('alt')).toMatch(/VVR/);
+    expect(screen.getAllByRole('img').map((i) => i.getAttribute('alt'))).toEqual(['Verzekerd 2027', 'Lid van de VVR']);
   });
 
-  it('never inherits the description of the seal it replaced', () => {
-    homepageConfig = trustRows({ imageUrl: 'https://cdn.example/other.png' }, {});
+  it('shows only the marks that have a picture', () => {
+    homepageConfig = trustRows({ title: 'Nog geen beeld' }, VVR);
     renderBar();
-    expect(screen.getAllByRole('img')[0].getAttribute('alt')).not.toMatch(/MSIG/);
-  });
-
-  it('falls back to the row title when no description was written', () => {
-    homepageConfig = trustRows(
-      { imageUrl: 'https://cdn.example/other.png', title: 'Insolvency cover' },
-      {},
-    );
-    renderBar();
-    expect(screen.getAllByRole('img')[0]).toHaveAttribute('alt', 'Insolvency cover');
-  });
-
-  it('can be linked anywhere, the same as a bundled seal', () => {
-    homepageConfig = trustRows(
-      { imageUrl: 'https://cdn.example/other.png', imageAlt: 'Our insurer', url: 'https://insurer.example' },
-      {},
-    );
-    renderBar();
-    const mark = screen.getAllByRole('link').find((a) => a.querySelector('img'));
-    expect(mark).toHaveAttribute('href', 'https://insurer.example/');
-    expect(mark).toHaveAttribute('target', '_blank');
-  });
-
-  // The bar carries financial-protection marks; an empty one reads as "not covered".
-  it('still shows both marks when the dashboard has uploaded nothing', () => {
-    homepageConfig = trustRows({}, {});
-    renderBar();
-    expect(screen.getAllByRole('img')).toHaveLength(2);
+    expect(screen.getAllByRole('img')).toHaveLength(1);
   });
 });

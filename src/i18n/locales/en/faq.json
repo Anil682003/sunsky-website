@@ -50,5 +50,9 @@
   "subs": {
     "all": "All",
     "filter": "Filter {{category}}"
+  },
+  "unavailable": {
+    "title": "The questions cannot be shown right now",
+    "text": "Please try again in a moment, or contact our team."
   }
 }

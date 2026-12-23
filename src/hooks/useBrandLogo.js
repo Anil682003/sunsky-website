@@ -22,7 +22,10 @@ import { ENDPOINTS } from '../api/endpoints';
 import { resolveCmsImageUrl } from '../utils/cmsImage';
 import bundledLogo from '../assets/main-logo.png';
 
+// The approved logo (the same mark as the CMS file), for when the CMS one cannot be loaded.
 export const BUNDLED_LOGO = bundledLogo;
+// Holds the logo's place while the CMS answers: a transparent pixel, never another mark.
+export const EMPTY_LOGO = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 /**
  * The logo to draw, from whichever CMS slots the caller happens to hold.
@@ -74,8 +77,7 @@ export function clearBrandLogoCache() { _cache = null; _inflight = null; }
 
 /**
  * The site's logo for a page that has no CMS data of its own (sign-in, register, verify, the
- * printable voucher). Renders the bundled logo first and swaps to the CMS one when it lands,
- * so the page never shows an empty space where its logo should be.
+ * printable voucher). Its place is held empty until the CMS answers, so no other mark can flash first.
  *
  * @param {{homepage?:string, footer?:string}} [fallbacks] slots the caller already has
  * @returns {{src:string, alt:string}}
@@ -91,7 +93,7 @@ export function useBrandLogo(fallbacks = {}) {
   }, []);
 
   return {
-    src: resolveBrandLogo({ header: header?.logoUrl, ...fallbacks }),
+    src: header ? resolveBrandLogo({ header: header.logoUrl, ...fallbacks }) : EMPTY_LOGO,
     // The dashboard's own wording when it has any. It is the company's name for its own mark,
     // so it wins over the one written into a page.
     alt: header?.logoAltText?.trim() || '',

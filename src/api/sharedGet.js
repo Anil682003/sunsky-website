@@ -30,8 +30,13 @@ const retryable = (err) => !err?.response || err.response.status >= 500;
 
 // The last good answer per key, kept in the browser between visits (public reference data only).
 // A cache, so only kept with functional consent (utils/deviceStorage).
+// NOT for CMS content (/cms/...) or the holiday types: a copy from an earlier visit can hold texts,
+// images or an announcement SUNSKY has since taken down, and only what is published NOW may show
+// (launch blocker, 23 Dec 2026). Those answer live or not at all, and the page stays neutral.
 const COPY_PREFIX = 'sunsky.shared.v1:';
+const LIVE_ONLY = /^\/(cms\/|website\/holiday-types)/;
 function saveCopy(key, data) {
+  if (LIVE_ONLY.test(key)) return;
   try {
     const text = JSON.stringify(data);
     if (text.length < 300_000) cacheStorage()?.setItem(COPY_PREFIX + key, text);
@@ -39,6 +44,7 @@ function saveCopy(key, data) {
 }
 function readCopy(key) {
   try {
+    if (LIVE_ONLY.test(key)) { cacheStorage()?.removeItem(COPY_PREFIX + key); return undefined; }
     const text = cacheStorage()?.getItem(COPY_PREFIX + key);
     return text == null ? undefined : JSON.parse(text);
   } catch { return undefined; }
@@ -57,8 +63,8 @@ export function sharedGet(url, { params = null, ttlMs = DEFAULT_TTL_MS, force = 
     return res.data;
   };
   // A timeout, a dropped connection or a 5xx is worth one more try; a 4xx is an answer.
-  // With a copy saved from an earlier visit the page uses it at once (the real cards, never the
-  // built-in demo ones) while the retry refreshes it in the background.
+  // With a copy saved from an earlier visit (reference lists only, see LIVE_ONLY) the page uses it
+  // at once while the retry refreshes it in the background.
   const p = once()
     .then(remember)
     .catch((err) => {

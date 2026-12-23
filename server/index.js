@@ -33,7 +33,7 @@ import { localizedDescription } from '../src/utils/hotelContentLanguage.js';
 import { hotelDescription, hotelPlace, hotelTitle } from '../src/utils/hotelHead.js';
 import { movedTo } from '../src/utils/movedTo.js';
 import {
-  robotsTxt, sitemapXml, isKnownRoute, holidayLandingRedirect,
+  robotsTxt, sitemapXml, isKnownRoute, holidayLandingRedirect, placeholderRedirect,
   seoHotelSitemapPaths, sitemapIndexXml, sitemapFiles, pagesSitemapPaths, PAGES_SITEMAP, hotelSitemapNumber, hotelSitemapChunk,
   resolveSeoPage, seoHeadTags, seoSitemapPaths, seoPageForHotel, organizationScript, siteVerificationTag, withHotelPageValues,
   seoBodyHtml, withRootContent,
@@ -454,6 +454,14 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    /* /about, /contact, /hotels and /packages have no page of their own yet: the published one opens. */
+    const published = placeholderRedirect(pathname);
+    if (published) {
+      const [to, hash] = published.split('#');
+      res.writeHead(302, { Location: `${to}${url.search}${hash ? `#${hash}` : ''}`, 'Cache-Control': 'no-cache' });
+      res.end();
+      return;
+    }
     /* A holiday type has ONE landing page, /<slug> (Levent, 9 Dec 2026): the destination
        cards with the SEO page's text in them. The old /holidays/<slug> answers a permanent
        redirect so links, bookmarks and Google all end up on that one URL. Only a plain slug

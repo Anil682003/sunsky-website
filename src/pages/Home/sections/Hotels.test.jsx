@@ -107,10 +107,15 @@ describe('a card that cannot be linked', () => {
     expect(within(card).getByRole('button', { name: /bekijk deal/i })).toBeDisabled();
   });
 
-  it('leaves the built-in demo cards unlinked', () => {
-    renderSection({});   // no CMS hotels at all
-    expect(screen.queryAllByRole('link')).toHaveLength(0);
-    for (const b of screen.getAllByRole('button', { name: /bekijk deal/i })) expect(b).toBeDisabled();
+  it('no hotel published: no section, never sample hotels', () => {
+    renderSection({ sectionHeaders: { hotels: { title: 'Onze hoteltips' } } });
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
+    expect(screen.queryByRole('heading')).toBeNull();
+  });
+
+  it('a hotel without a star rating in the CMS shows no stars', () => {
+    renderSection(cms([{ ...HOTEL, stars: null }]));
+    expect(cardFor('Rixos Premium Belek').querySelectorAll('[class*="stars"] svg')).toHaveLength(0);
   });
 });
 
@@ -126,10 +131,9 @@ describe('section content', () => {
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Our best stays');
   });
 
-  it('falls back to the default headings', () => {
+  it('has no heading of its own when the CMS has none', () => {
     renderSection({ popularHotels: [HOTEL] });
-    expect(screen.getByRole('heading', { level: 2 }).textContent)
-      .toBe('Populair bij onze vakantiegangers');
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
   });
 
   it('a hotel without a package shows no price (never the CMS figure), the hotel link stays', async () => {

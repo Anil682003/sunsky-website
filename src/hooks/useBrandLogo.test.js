@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { resolveBrandLogo, useBrandLogo, BUNDLED_LOGO } from './useBrandLogo';
+import { resolveBrandLogo, useBrandLogo, BUNDLED_LOGO, EMPTY_LOGO } from './useBrandLogo';
 
 // The site draws its logo in six places: the bar, the footer, sign-in, register, verify and
 // the printable voucher. Each of them used to decide for itself which CMS slot to read, and
@@ -54,5 +54,12 @@ describe('which logo the site draws', () => {
     expect(src).toMatch(/^https?:\/\//);
     expect(src).toMatch(/\/uploads\/header\/logo-1789237328170\.png$/);
     expect(src).not.toMatch(/\/api\/uploads/);
+  });
+
+  // No mark may flash before the one the CMS holds (24 Oct, 23 Dec 2026).
+  it('holds the place empty until the CMS has answered', async () => {
+    const { renderHook } = await import('@testing-library/react');
+    const { result } = renderHook(() => useBrandLogo());
+    expect(result.current.src).toBe(EMPTY_LOGO);
   });
 });

@@ -97,7 +97,7 @@ export function tabShowAllUrl(dests, label = '', entry = null) {
  * The destinations section's tabs as the dashboard configured them, each card with the place it
  * links (or null), and each tab's "Show all": the whole country its cards name, under the tab's
  * name (tabShowAllUrl).
- * Null when the dashboard has no tabs (the section then shows its built-in demo tabs, unlinked).
+ * Null when the dashboard has no tabs (the section is then not shown).
  *
  * @returns {null | { label: string, countryCode: string|null, cards: { card: object, dest: object|null }[], showAllUrl: string|null }[]}
  */

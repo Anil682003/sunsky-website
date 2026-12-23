@@ -332,3 +332,8 @@
   .bottomLinks { gap:14px; }
   .bottomLinks a, .bottomLinks button { padding:11px 4px; }
 }
+
+/* The legal block while the footer CMS has not answered: plain bars, no words. */
+.skelCol { display:flex; flex-direction:column; gap:14px; padding:12px 0; }
+.skelCol span { display:block; height:12px; width:70%; border-radius:6px; background:currentColor; opacity:0.1; }
+.skelCol span:first-child { width:45%; height:16px; }

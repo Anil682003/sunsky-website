@@ -2,10 +2,13 @@ import { Link } from 'react-router-dom';
 import styles from './TrustBar.module.css';
 import { useFooterConfig, useHomepageConfig } from '../../../api';
 import { findLegalLink } from '../../../utils/legalLinks';
-import { INSURANCE_MARKS, INSURANCE_MARK_LIST } from '../../../utils/insuranceMarks';
 import { resolveCmsImageUrl } from '../../../utils/cmsImage';
 import CmsLink from '../../../components/CmsLink/CmsLink';
 import { useTranslation } from 'react-i18next';
+
+// The CMS trust list holds four promises, then the two guarantee marks (insolvency cover, VVR).
+const TRUST_MARK_OFFSET = 4;
+const TRUST_MARK_COUNT = 2;
 
 /**
  * The guarantee bar — the "trust balk" the agency asked for, sitting high on the page where a
@@ -30,29 +33,19 @@ export default function TrustBar() {
   // insurance page — a product the traveller buys, not the guarantee these marks stand for.
   const insuranceUrl = findLegalLink(footer, ['protection'], '/p/protection-insurance');
 
-  // The marks sit at a known offset in the dashboard's trust list (see insuranceMarks.js), so
-  // mark N is trust row offset+N. An absent row just means the bundled seal and no link.
+  // The marks are the CMS trust rows from TRUST_MARK_OFFSET on, shown with the picture uploaded there.
+  // Nothing built in: until the CMS answers, or when no picture is uploaded, there is no bar.
   const { data: cmsConfig } = useHomepageConfig();
-  const rowFor = (i) => cmsConfig?.trustItems?.[INSURANCE_MARKS.offset + i] ?? null;
-
-  /**
-   * The picture, the words under it and where it goes, all off the same dashboard row.
-   *
-   * The seals were bundled files for a while, which meant changing one — a renewed insolvency
-   * certificate, a rebranded association — was a developer job and a deploy. An uploaded logo
-   * now wins over the bundled one, and the bundled one stays as the fallback so the bar is
-   * never empty while nobody has uploaded anything.
-   */
-  const markFor = (m, i) => {
-    const row = rowFor(i);
-    const uploaded = resolveCmsImageUrl(row?.imageUrl);
-    return {
-      src: uploaded || m.img,
-      // A custom logo needs its own description; the bundled alt would describe the wrong seal.
-      alt: row?.imageAlt || (uploaded ? row?.title || '' : m.alt),
+  const marks = (cmsConfig?.trustItems ?? [])
+    .slice(TRUST_MARK_OFFSET, TRUST_MARK_OFFSET + TRUST_MARK_COUNT)
+    .map((row, i) => ({
+      key: i,
+      src: resolveCmsImageUrl(row?.imageUrl),
+      alt: row?.imageAlt || row?.title || '',
       url: row?.url || row?.link || '',
-    };
-  };
+    }))
+    .filter((m) => m.src);
+  if (marks.length === 0) return null;
 
   return (
     <section className={styles.wrap} aria-labelledby="trustbar-title">
@@ -73,10 +66,9 @@ export default function TrustBar() {
         <span className={styles.divider} aria-hidden="true" />
 
         <ul className={styles.marks}>
-          {INSURANCE_MARK_LIST.map((m, i) => {
-            const { src, alt, url } = markFor(m, i);
+          {marks.map(({ key, src, alt, url }) => {
             return (
-              <li key={m.key} className={styles.markItem}>
+              <li key={key} className={styles.markItem}>
                 <CmsLink
                   url={url}
                   className={styles.markLink}
