@@ -74,6 +74,7 @@ import { entryOf, appliedSummary, allInclusiveOnly, LAST_MINUTE, ALL_INCLUSIVE }
 import { resultsHeading, customHeading } from '../../utils/resultsHeading';
 import { withBaseQuery } from '../../utils/landingQuery';
 import SeoText from '../../components/SeoText/SeoText';
+import useGeneralSeo, { GENERAL_TYPE } from './useGeneralSeo';
 import { resultSeed } from '../../utils/resultSeed';
 import { priceScale, priceFloorOf } from './priceScale';
 import { permanentHotelHref, useHotelPaths } from '../../utils/hotelPaths';
@@ -4050,16 +4051,18 @@ function ResultsSearch({ baseQuery = null, seo = null }) {
      follows every change. ONE type or theme and/or ONE place; more than one of either reads as
      the general "Ontdek onze vakanties" (utils/resultsHeading). A holiday type's own places are
      not "a place": only what the traveller picked counts there. */
-  const headingType = (() => {
+  const headingTypes = (() => {
     const found = new Set();
-    if (urlHolidayType) found.add(localLabel(urlLabel || urlHolidayType.replace(/-/g, ' ')));
+    // "Alle vakanties" is every type, so it is not one: "Ontdek onze vakanties in Turkije".
+    if (urlHolidayType && urlHolidayType !== GENERAL_TYPE) found.add(localLabel(urlLabel || urlHolidayType.replace(/-/g, ' ')));
     filters.themes.forEach((id) => { const n = facets.holiday.find((h) => h.id === id)?.name; if (n) found.add(localLabel(n)); });
     const door = entryOf(params.get('entry'));
     if (!urlHolidayType && door === LAST_MINUTE) found.add('Last Minutes');
     if (!urlHolidayType && door === ALL_INCLUSIVE) found.add('All Inclusive');
     if (filters.adultsOnly) found.add('Adults Only');
-    return found.size === 1 ? [...found][0] : '';
+    return [...found];
   })();
+  const headingType = headingTypes.length === 1 ? headingTypes[0] : '';
   const headingPlace = (() => {
     if (usingDefaultScope) return { name: '', keys: [] };
     const leaves = scopeLeaves(urlHolidayType ? pickedScope : scope, scopeCities);
@@ -4102,7 +4105,12 @@ function ResultsSearch({ baseQuery = null, seo = null }) {
   // An SEO landing page: its trail always, its H1 / intro / main content when an author
   // published them (the resolver's `authored`: a draft never shows).
   const seoCrumbs = pageSpeaks && seo.breadcrumbs?.length > 1 ? seo.breadcrumbs : null;
-  const seoAuthored = pageSpeaks && seo.authored ? seo : null;
+  // A normal search for one country or destination shows that place's general record
+  // (useGeneralSeo). A holiday type or theme keeps its own pages, several places have no text of
+  // their own, and the records are Dutch: in those cases, the standard heading.
+  const general = !seo && headingLang === 'nl' && !headingTypes.length && !filters.themes.length;
+  const generalSeo = useGeneralSeo(general ? headingPlace.keys[0] : null);
+  const seoAuthored = pageSpeaks && seo.authored ? seo : generalSeo;
 
   // The search bar's fields. Dates in the house format (dd/mm/yyyy), never the browser's.
   const dmy = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '');
@@ -4292,7 +4300,7 @@ function ResultsSearch({ baseQuery = null, seo = null }) {
           {/* SEO landing page: the intro, then the main content folded with Read more. Below the
               search bar, above the results, so it never sits under hundreds of hotels and a Load
               more (Levent, 10 Dec 2026). Nothing when no text was written. */}
-          {seoAuthored && <SeoText intro={seoAuthored.intro} content={seoAuthored.content} />}
+          {seoAuthored && <SeoText key={seoAuthored.canonicalPath} intro={seoAuthored.intro} content={seoAuthored.content} />}
         </div>
       </header>
 
