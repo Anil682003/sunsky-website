@@ -385,6 +385,14 @@ describe('seoBodyHtml', () => {
     expect(seoBodyHtml({ authored: false, h1: 'Auto' }, esc)).toBe('');
     expect(seoBodyHtml(null, esc)).toBe('');
   });
+
+  it('is hidden while the app starts, and shown where scripts do not run', () => {
+    const html = seoBodyHtml({ authored: true, h1: 'Kempinski', content: 'Tekst.' }, esc);
+    expect(html).toContain('@media (scripting:enabled){.seo-prerender{visibility:hidden}}');
+    // Only by that rule: the text itself stays complete in the page, not hidden in its own markup.
+    expect(html).toMatch(/<div class="seo-prerender" style="[^"]*">.*<h1>Kempinski<\/h1>.*Tekst\./);
+    expect(html.match(/<div class="seo-prerender" style="([^"]*)"/)[1]).not.toMatch(/hidden|none/);
+  });
   it('goes into the empty #root, and nowhere else', () => {
     const shell = '<body><div id="root"></div><script></script></body>';
     expect(withRootContent(shell, '<h1>x</h1>')).toBe('<body><div id="root"><h1>x</h1></div><script></script></body>');

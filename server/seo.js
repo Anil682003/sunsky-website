@@ -413,6 +413,8 @@ export function seoHeadTags(page, origin, esc) {
   return out.join('\n');
 }
 
+const PRERENDER_CSS = '<style>@media (scripting:enabled){.seo-prerender{visibility:hidden}}</style>';
+
 /**
  * The SEO page's own text in the HTML the server sends (Levent, 10 Dec 2026: "the complete SEO
  * content must be present in the initial page HTML"): its H1, intro and main content, put inside
@@ -420,6 +422,9 @@ export function seoHeadTags(page, origin, esc) {
  * script and a visitor read the same words. Only text an author PUBLISHED (`authored`): an
  * automatic page has none of its own. Plain text, escaped; "## " lines become H2, "- " lines a
  * list and [text](/path) a link, as on the page (SeoContent), so a crawler follows the same links.
+ *
+ * Not shown while the app starts: on a refresh a visitor saw this plain text for a second before
+ * the real page took its place. Where scripts do not run it is the page, so there it shows.
  */
 export function seoBodyHtml(page, esc) {
   if (!page?.authored) return '';
@@ -436,7 +441,7 @@ export function seoBodyHtml(page, esc) {
       : `<${b.type}>${inline(b.text)}</${b.type}>`)).join('')}</article>`);
   }
   if (!parts.length) return '';
-  return `<div class="seo-prerender" style="max-width:980px;margin:120px auto 40px;padding:0 20px;font-family:'DM Sans',sans-serif;color:#1d2a3a;line-height:1.6">${parts.join('')}</div>`;
+  return `${PRERENDER_CSS}<div class="seo-prerender" style="max-width:980px;margin:120px auto 40px;padding:0 20px;font-family:'DM Sans',sans-serif;color:#1d2a3a;line-height:1.6">${parts.join('')}</div>`;
 }
 
 /** PURE. `html` with `inner` written into its empty #root (unchanged when there is none). */
