@@ -292,6 +292,18 @@ export function flightFacets(flights) {
     const min = Math.min(...mins), max = Math.max(...mins);
     return max > min ? { min, max } : null;
   };
+  // When every option leaves at the same minute there is no range to drag, so the slider is
+  // dropped; `fixedOf` names that one time so the modal can say it instead of going silent.
+  // Without it the one slider left looked as if it filtered the first time on each card.
+  const fixedOf = (pick) => {
+    const mins = list.map((f) => minuteOf(pick(f))).filter((m) => m != null);
+    return mins.length && mins.every((m) => m === mins[0]) ? mins[0] : null;
+  };
+  // The airport a direction leaves from, when all options share it (the slider title names it).
+  const fromOf = (legsKey) => {
+    const codes = new Set(list.map((f) => String(f?.[legsKey]?.[0]?.from || '').toUpperCase()).filter(Boolean));
+    return codes.size === 1 ? [...codes][0] : null;
+  };
 
   // ── Arrival airport: only where the flights land at two or more (Istanbul IST / SAW) ──
   const arrivalCounts = new Map();
@@ -315,6 +327,10 @@ export function flightFacets(flights) {
     airlines,
     outboundSpan: spanOf(outDeparture),
     returnSpan: hasReturn ? spanOf(retDeparture) : null,
+    outboundFixed: fixedOf(outDeparture),
+    returnFixed: hasReturn ? fixedOf(retDeparture) : null,
+    outboundFrom: fromOf('outLegs'),
+    returnFrom: hasReturn ? fromOf('retLegs') : null,
     total,
     hasReturn,
   };

@@ -299,8 +299,10 @@ export function mainPrice({ total, party, product } = {}) {
   }
 
   const average = Math.ceil(rounded / p.counted);
+  const hotelOnly = productOf(product) === PRODUCT.HOTEL_ONLY;
 
-  if (allowsFromPerPerson(party)) {
+  // Hotel Only always shows the total of the stay, two adults included (Levent, 23 Dec 2026).
+  if (!hotelOnly && allowsFromPerPerson(party)) {
     return Object.freeze({
       variant: MAIN_PRICE.FROM_PER_PERSON,
       amount: average,
@@ -313,7 +315,6 @@ export function mainPrice({ total, party, product } = {}) {
     });
   }
 
-  const hotelOnly = productOf(product) === PRODUCT.HOTEL_ONLY;
   return Object.freeze({
     variant: hotelOnly ? MAIN_PRICE.TOTAL_STAY : MAIN_PRICE.TOTAL_TRIP,
     amount: rounded,

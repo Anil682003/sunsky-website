@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, waitFor, within, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
@@ -206,6 +206,49 @@ describe('Flight + Hotel: the card opens the hotel page on its own package and t
       outbound: { legs: [{ airline: 'XQ', flightNumber: '141', departure: `${DEP}T23:35` }] },
       inbound: { legs: [{ airline: 'XQ', flightNumber: '140', departure: `${RET}T09:15` }] },
     });
+  });
+});
+
+describe('Flight + Hotel: the checked baggage the card promised survives the live check (Levent, 22 Dec 2026)', () => {
+  // DUS-LIS EW 9602/9603: the card priced a 23 kg fare; the live search also sold the same flights
+  // as a cheaper 0 kg BASIC, and the confirm matched that one. The page took it without a word.
+  const BAG = { checkedKg: 20, checkedPieces: 0 };
+  const withBags = (flight) => ({ ...flight, outbound: { ...flight.outbound, baggage: BAG }, inbound: { ...flight.inbound, baggage: BAG } });
+  const saved = { pkg: PACKAGE.flight, cell: MATRIX.cells[0].flight };
+  beforeEach(() => { PACKAGE.flight = withBags(saved.pkg); MATRIX.cells[0].flight = withBags(saved.cell); });
+  afterEach(() => { PACKAGE.flight = saved.pkg; MATRIX.cells[0].flight = saved.cell; });
+  const BASIC = { ...FARE, totalPrice: 800, flightKeys: ['basic'], baggage: { checkedKg: 0, checkedPieces: 0, handKg: 0 } };
+  const liveAnswers = (flights, confirmed) => post.mockImplementation((url) => {
+    const u = String(url);
+    if (u.includes('hotel-availability')) return Promise.resolve({ data: { results: { hotelbeds: { rooms: ROOMS } } } });
+    if (u.includes('cached-search/confirm')) return Promise.resolve({ data: { success: true, status: 'PRICE_CHANGED', flight: confirmed } });
+    if (u.includes('flight-availability/search')) return Promise.resolve({ data: { results: { airtuerk: { flights } } } });
+    return Promise.resolve({ data: {} });
+  });
+  const SEARCH = `destination=AYT&destinationLabel=Antalya&checkIn=${DEP}&checkOut=${RET}&adults=2&children=1&childAges=8&rooms=1`
+    + '&transport=package&origins=FRA,DUS&routing=nonstop&flex=2';
+  const NOTICE = /ruimbagage is niet meer inbegrepen/i;
+
+  it('a fare with checked baggage is sold: the page keeps it, not the cheaper one without, and the confirm is told', async () => {
+    const user = userEvent.setup();
+    const href = await cardLink(SEARCH);
+    expect(new URLSearchParams(href.split('?')[1]).get('pkgBag')).toBe('1');
+    liveAnswers([BASIC, FARE], BASIC);
+    openHotel(href);
+    await checkLive(user, { pick: true });
+    await waitFor(() => expect(postsTo('cached-search/confirm').length).toBeGreaterThan(0));
+    expect(postsTo('cached-search/confirm')[0]).toMatchObject({ checkedBag: true });
+    await waitFor(() => expect(screen.getAllByText(/20 kg inbegrepen/i).length).toBeGreaterThan(0));
+    expect(screen.queryByText(NOTICE)).toBeNull();
+  });
+
+  it('no fare with checked baggage is sold anymore: the page says so next to the price', async () => {
+    const user = userEvent.setup();
+    const href = await cardLink(SEARCH);
+    liveAnswers([BASIC], BASIC);
+    openHotel(href);
+    await checkLive(user, { pick: true });
+    expect(await screen.findByText(NOTICE)).toBeTruthy();
   });
 });
 

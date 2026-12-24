@@ -1,41 +1,88 @@
+/* ── The commercial footer (SUNSKY handoff 06R.08.07.02 V2.0) ──────────────────
+   Three bands: the commercial block of search links, a compact trust and
+   service strip, and the company/legal block with the brand row under it.
+
+   Colours come from the site's own variables, not from the mock-up, which says
+   so itself: the pale commercial ground is --blue-bg (#F5F8FF against the
+   mock's #F5F9FC) and the legal band is --blue-light (#E8F1FF against #E5F1FC).
+   Headings stay on the site's official blue rather than the deck's teal, since
+   §02 asks for the official colour variables and teal is the handoff document's
+   own accent, not SUNSKY's.
+   ────────────────────────────────────────────────────────────────────────── */
 .footer {
   background:var(--footer-bg, var(--blue-bg));
   color:var(--footer-ink, var(--text));
-  padding:72px 52px 36px;
   border-top:1px solid var(--line);
 }
-/* Brand block, then one row per navigation group beneath it. Columns were a bad
-   fit once the CMS drove the content: "Terms & Traveller Rights" has eight links
-   and towered over a two-link neighbour. */
-/* Brand block and the navigation columns share one row — the brand took the
-   full width before, leaving a large empty gap beside it. auto-fit keeps this
-   correct for any number of CMS groups, not just four. */
-.inner {
-  max-width:1400px; margin:0 auto 40px;
-  display:grid;
-  grid-template-columns:minmax(230px, 290px) repeat(auto-fit, minmax(160px, 1fr));
-  gap:32px 28px;
-  align-items:start;
-}
-.brand { display:flex; flex-direction:column; gap:16px; }
-.brand p { max-width:none; }
 
-/* Top-aligned, so a group with eight links simply runs longer than its
-   neighbours rather than stretching them. */
-.navCol { min-width:0; }
-.navCol h4 {
-  font-family:'Sora',sans-serif; font-size: var(--fs-small); font-weight: 600;
-  margin:0 0 16px; color:var(--footer-heading, var(--blue-deep));
-  text-transform:uppercase; letter-spacing:1px; line-height:1.5;
+/* One content width for every band, so the cards, the strip and the brand row
+   all line up down the page. */
+.wrap { max-width:1400px; margin:0 auto; }
+
+/* ── Commercial block ──────────────────────────────────────────────────────── */
+.commercial { padding:56px var(--gutter) 44px; }
+
+.commercialTitle {
+  font-family:'Sora',sans-serif;
+  font-size:var(--fs-section); font-weight:var(--fw-section);
+  color:var(--footer-heading, var(--blue-deep));
+  text-align:center; margin:0 0 28px; letter-spacing:-0.01em;
 }
-.navLinks { display:flex; flex-direction:column; }
-.navLinks a {
+
+/* Three equal country cards, then the wider pair. auto-fit rather than a fixed
+   three, so a sixth group added in the dashboard lands in the grid instead of
+   overflowing it. */
+.countryRow, .wideRow { display:grid; gap:20px; }
+.countryRow { grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); }
+.wideRow { grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); margin-top:20px; }
+
+/* ── A navigation group ────────────────────────────────────────────────────── */
+.group { min-width:0; }
+
+/* Commercial groups are cards; legal groups are plain columns on the band. */
+.country, .wide {
+  background:var(--white);
+  border:1px solid var(--line);
+  border-radius:var(--r-card);
+  box-shadow:var(--shadow-xs);
+  padding:18px 20px 16px;
+}
+
+.groupTitle, .groupBtn {
+  display:flex; align-items:center; gap:10px;
+  width:100%; margin:0;
+  font-family:'Sora',sans-serif;
+  font-size:var(--fs-small); font-weight:600; line-height:1.4;
+  color:var(--footer-heading, var(--blue-deep));
+  text-align:left;
+}
+.groupTitle { padding:0 0 10px; border-bottom:1px solid var(--line); }
+.legal .groupTitle { border-bottom:0; padding-bottom:4px; text-transform:uppercase; letter-spacing:0.6px; font-size:var(--fs-micro); }
+.groupLabel { min-width:0; }
+
+.flag { width:24px; height:16px; border-radius:3px; object-fit:cover; flex:none; box-shadow:var(--shadow-xs); }
+
+.groupLinks { display:flex; flex-direction:column; padding-top:6px; }
+/* A closed panel. The browser's own [hidden] rule sets display:none, but any
+   author rule that sets display at all beats it, and both the rule above and
+   the two-column one below do — so this has to out-specify them or every
+   collapsed group would stay open. */
+.group .groupLinks[hidden] { display:none; }
+/* Two columns inside the wider cards, as the approved desktop layout has them. */
+.wide .groupLinks { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); column-gap:24px; }
+
+.groupLinks a, .linkBtn {
   color:var(--footer-ink, var(--text-sec));
-  font-size: var(--fs-footer); line-height:1.5;
-  padding:6px 0;
+  font-size:var(--fs-footer); line-height:1.5;
+  padding:7px 0;
   transition:color 0.2s var(--ease);
+  min-width:0;
 }
-.navLinks a:hover { color:var(--footer-hover, var(--blue-deep)); }
+.groupLinks a:hover, .linkBtn:hover { color:var(--footer-hover, var(--blue-deep)); }
+.groupLinks a:focus-visible, .linkBtn:focus-visible {
+  outline:2px solid var(--blue-deep); outline-offset:2px; border-radius:3px;
+}
+
 /* The cookie settings entry is a button, because it opens the consent dialog
    rather than going anywhere. Styled to sit in the column as one of the links,
    since a reader should not have to notice the difference. */
@@ -43,52 +90,65 @@
   all:unset;
   cursor:pointer;
   color:var(--footer-ink, var(--text-sec));
-  font-size: var(--fs-footer); line-height:1.5;
-  padding:6px 0;
+  font-size:var(--fs-footer); line-height:1.5;
+  padding:7px 0;
   transition:color 0.2s var(--ease);
 }
-.linkBtn:hover { color:var(--footer-hover, var(--blue-deep)); }
-.linkBtn:focus-visible { outline:2px solid var(--blue-ocean); outline-offset:2px; border-radius:3px; }
-.logo { cursor:pointer; }
-.logoText { font-family:'Sora',sans-serif; font-size: var(--fs-section); font-weight: 700; letter-spacing:-1px; color:var(--dark); }
-/* No bar to fit inside down here, so the mark is drawn at the size it deserves: ~166px wide
-   at this cap, inside the 320px the brand column already gives its own paragraph.
-   max-height rather than height, because the global rule in index.css clamps every image to
-   max-width:100%. On a column narrower than the mark that clamps the width while a fixed
-   height stays put, and object-fit:contain pads the difference with dead space. Capping both
-   lets the mark scale down whole. */
-.logoImg { max-height:56px; max-width:100%; width:auto; height:auto; object-fit:contain; }
-/* pre-line so a line break typed in the CMS is a line break here.
-   The description is a textarea in the backend and an author reasonably expects
-   Enter to start a new line; without this the newline collapsed to a space, so
-   people typed <br> instead and saw it printed as text. Content is stored and
-   rendered as PLAIN TEXT on purpose, so the answer is to honour the real
-   newline rather than to start trusting markup. pre-line still collapses runs
-   of spaces, so accidental double spaces do not show up as gaps. */
-.brand p {
-  color:var(--footer-ink, var(--text-sec)); font-size: var(--fs-footer); line-height:1.8; max-width:320px;
-  white-space: pre-line;
+
+/* A country card's links carry the chevron the design gives them. Drawn in CSS
+   rather than typed as a character, so no screen reader reads it out. */
+.country .groupLinks a {
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
 }
+.country .groupLinks a::after {
+  content:''; flex:none;
+  width:6px; height:6px;
+  border-right:1.5px solid var(--text-light); border-top:1.5px solid var(--text-light);
+  transform:rotate(45deg);
+  transition:border-color 0.2s var(--ease);
+}
+.country .groupLinks a:hover::after { border-color:var(--footer-hover, var(--blue-deep)); }
+
+/* The card closes on its "all holidays" link, set apart from the airports. */
+.groupAll {
+  margin-top:6px; padding-top:12px !important;
+  border-top:1px solid var(--line);
+  font-weight:600;
+  color:var(--footer-hover, var(--blue-deep)) !important;
+}
+.country .groupAll::after { border-color:var(--footer-hover, var(--blue-deep)); }
+
+/* ── Trust and service strip ───────────────────────────────────────────────── */
+.service { padding:28px var(--gutter); border-top:1px solid var(--line); }
+.serviceGrid {
+  display:grid; grid-template-columns:repeat(3, minmax(0, 1fr));
+  gap:20px 28px; align-items:start; text-align:center;
+}
+.serviceItem { display:flex; flex-direction:column; align-items:center; gap:8px; min-width:0; }
+/* Exactly one element under the heading, whatever it holds, so the phone layout
+   below can lay each item out as a label and its value. */
+.serviceValue { display:flex; flex-direction:column; align-items:center; gap:8px; min-width:0; width:100%; }
+.serviceTitle {
+  font-family:'Sora',sans-serif;
+  font-size:var(--fs-small); font-weight:600; margin:0;
+  color:var(--footer-heading, var(--blue-deep));
+}
+.serviceNote { margin:0; font-size:var(--fs-footer); color:var(--text-sec); }
+.serviceLink { font-size:var(--fs-footer); color:var(--footer-ink, var(--text-sec)); transition:color 0.2s var(--ease); }
+.serviceLink:hover { color:var(--footer-hover, var(--blue-deep)); }
+.serviceLink:focus-visible { outline:2px solid var(--blue-deep); outline-offset:2px; border-radius:3px; }
+.trustCollector { width:100%; max-width:260px; min-height:48px; }
+
 /* ── Payment methods ───────────────────────────────────────────────────────────
-   ONE BOX, EVERY LOGO. The chips used to size themselves around whatever was
-   inside them: a fixed 30px height, a 64px width cap, and padding, so the box a
-   logo got depended on the logo's own shape. The four marks in use run from 1.41:1
-   (Bancontact) to 2.64:1 (iDEAL), which put them in chips 48px to 73px wide and
-   made a tidy row look accidental.
-
-   Now the chip is a fixed size for all of them and the artwork is fitted inside
-   it. Nothing is stretched or cropped: object-fit:contain keeps every logo's own
-   proportions, so a wide mark simply ends up shorter than a square one inside the
-   same box. That is the trade the brands' own guidelines require - their shapes are
-   not ours to adjust - and it is what a consistent row actually means.
+   ONE BOX, EVERY LOGO. The chip is a fixed size for all of them and the artwork
+   is fitted inside it. Nothing is stretched or cropped: object-fit:contain keeps
+   every logo's own proportions, so a wide mark simply ends up shorter than a
+   square one inside the same box. That is the trade the brands' own guidelines
+   require - their shapes are not ours to adjust - and it is what a consistent
+   row actually means.
    ────────────────────────────────────────────────────────────────────────────── */
-.pays { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.pays { display:flex; flex-direction:row; gap:8px; flex-wrap:wrap; align-items:center; justify-content:center; }
 
-/* The chip, shared by both the image and the text form so a row holding some of
-   each still lines up. Sized so the widest mark (iDEAL at 2.64:1) fills the width
-   without shrinking to a sliver, while the squarest (Bancontact) still clears the
-   height. Text can outgrow the width - "Mastercard" does not fit in 68px - so the
-   width is a floor for the label chip and exact for the logo chip. */
 .pay, .payImg {
   box-sizing:border-box;
   height:40px;
@@ -110,7 +170,7 @@
   width:68px; padding:7px;
   display:inline-flex; align-items:center; justify-content:center;
 }
-/* The artwork fills what it can of the 54x26 space inside, centred both ways and
+/* The artwork fills what it can of the space inside, centred both ways and
    never distorted. width/height auto rather than 100% so a small source file is
    not blown up past its own resolution into a blur. */
 .payImg img {
@@ -121,8 +181,54 @@
 .pay:hover, .payImg:hover { background:var(--blue-light); border-color:var(--blue-ocean); }
 .pay:hover { color:var(--blue-deep); }
 
-/* Social media icons under the payment chips: round, same chip look, brand-neutral. */
-.social { display:flex; gap:8px; flex-wrap:wrap; margin-top:16px; }
+/* ── Company and legal block ───────────────────────────────────────────────── */
+/* The band. A legal column inside it is .legalCol, never .legal: the two would
+   share this padding and every column would be inset by the band's own gutter. */
+.legal { background:var(--footer-legal-bg, var(--blue-light)); padding:36px var(--gutter) 30px; }
+.legalGrid {
+  display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr));
+  gap:24px 28px; align-items:start;
+}
+.legal .groupLinks a, .legal .linkBtn { padding:5px 0; font-size:var(--fs-micro); }
+
+/* ── Brand closing row ─────────────────────────────────────────────────────── */
+.closing { padding:22px var(--gutter) 30px; }
+.closingGrid {
+  display:grid; grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr);
+  gap:16px 24px; align-items:center;
+}
+.closingCentre { display:flex; flex-direction:column; align-items:center; gap:6px; text-align:center; }
+.brand { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.logo { cursor:pointer; }
+.logoText { font-family:'Sora',sans-serif; font-size: var(--fs-section); font-weight: 700; letter-spacing:-1px; color:var(--dark); }
+/* max-height rather than height, because the global rule in index.css clamps every image to
+   max-width:100%. On a column narrower than the mark that clamps the width while a fixed
+   height stays put, and object-fit:contain pads the difference with dead space. Capping both
+   lets the mark scale down whole. */
+.logoImg { max-height:44px; max-width:100%; width:auto; height:auto; object-fit:contain; }
+/* pre-line so a line break typed in the CMS is a line break here. Content is
+   stored and rendered as PLAIN TEXT on purpose, so the answer is to honour the
+   real newline rather than to start trusting markup. */
+.brandDesc {
+  color:var(--footer-ink, var(--text-light)); font-size:var(--fs-micro); line-height:1.6;
+  max-width:320px; margin:0; white-space:pre-line;
+}
+.copy { color:var(--footer-ink, var(--text-light)); font-size: var(--fs-micro); margin:0; }
+.bottomLinks { display:flex; gap:20px; flex-wrap:wrap; justify-content:center; }
+.bottomLinks a { color:var(--text-light); font-size: var(--fs-micro); transition:color 0.3s; }
+.bottomLinks a:hover { color:var(--footer-hover, var(--blue-deep)); }
+/* "Cookie settings" is a button, not a link — it opens the notice rather than going anywhere.
+   It has to read as one of this row's links all the same. */
+.bottomLinks button {
+  background:none; border:0; padding:0; cursor:pointer;
+  font-family:inherit; color:var(--text-light); font-size: var(--fs-micro); transition:color 0.3s;
+}
+.bottomLinks button:hover { color:var(--footer-hover, var(--blue-deep)); }
+.bottomLinks a:focus-visible,
+.bottomLinks button:focus-visible { outline:2px solid var(--blue-deep); outline-offset:3px; border-radius:3px; }
+
+/* Social media icons: round, same chip look, brand-neutral. */
+.social { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
 .socialLink {
   display:inline-flex; align-items:center; justify-content:center;
   width:40px; height:40px; border-radius:50%;
@@ -132,88 +238,102 @@
 }
 .socialLink:hover { background:var(--blue-light); border-color:var(--blue-ocean); color:var(--footer-hover, var(--blue-deep)); }
 .socialLink:focus-visible { outline:2px solid var(--blue-ocean); outline-offset:2px; }
-.col h4 {
-  font-family:'Sora',sans-serif; font-size: var(--fs-small); font-weight: 600;
-  margin-bottom:24px; color:var(--footer-heading, var(--blue-deep));
-  text-transform:uppercase; letter-spacing:1px;
-}
-.col a {
-  display:block; color:var(--text-sec);
-  font-size: var(--fs-footer); padding:7px 0;
-  transition:all 0.3s var(--ease);
-}
-.col a:hover { color:var(--footer-hover, var(--blue-deep)); }
-/* Trustpilot, above the divider. Two things can sit here: the score strip once the plan
-   includes one, and the review invitation, which the free plan does include. */
-.trustRow { display:flex; flex-direction:column; align-items:center; gap:22px; margin:0 auto 34px; padding:0 24px; }
-.trustWidget { width:100%; max-width:260px; }
 
-/* ── The review invitation panel ──────────────────────────────────────────────
-   Trustpilot's button is an iframe we cannot reach into, so the design lives entirely in
-   what surrounds it: a plain white card, the question on the left, their button on the right. */
-.invite {
-  display:flex; align-items:center; gap:clamp(18px, 3vw, 34px);
-  max-width:720px; width:100%;
-  padding:24px clamp(22px, 3vw, 32px);
-  background:#fff;
-  border:1px solid var(--line);
-  border-radius:var(--r-card);
-  box-shadow:var(--shadow-card);
+/* ── Tablet ────────────────────────────────────────────────────────────────────
+   The cards keep their shape and the columns re-flow; nothing is clipped and
+   nothing is squeezed into a 120px column. */
+@media (max-width:1100px) {
+  .wideRow { grid-template-columns:1fr; }
+  .legalGrid { grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); }
+}
+@media (max-width:900px) {
+  .countryRow { grid-template-columns:1fr; gap:12px; }
+  .wideRow { gap:12px; margin-top:12px; }
 }
 
-.inviteText { flex:1; min-width:0; }
-.inviteTitle {
-  font-family:'Sora',sans-serif;
-  font-size: var(--fs-small); font-weight: 600;
-  letter-spacing:-0.02em; color:var(--text);
-  margin:0 0 6px;
-}
-.inviteSub {
-  font-size: var(--fs-footer); line-height:1.6; color:var(--text-sec);
-  margin:0; max-width:42ch;
+/* ── Phone ─────────────────────────────────────────────────────────────────────
+   Every group is a disclosure: a full-width row with a +/- sign, collapsed on
+   arrival, one open at a time (Footer.jsx). The links are in the document
+   either way, hidden rather than built on demand.
+   The breakpoint is the site's own phone breakpoint, the one the burger uses
+   and the one hooks/useIsPhone reports, so the markup and the styling switch
+   together.
+   ────────────────────────────────────────────────────────────────────────── */
+@media (max-width:900px) {
+  .commercial { padding:32px var(--gutter) 24px; }
+  /* The hotel page has no legal area under this block and keeps a fixed
+     booking bar at the bottom of the screen, so the last card needs room of
+     its own or it sits behind that bar. */
+  .commercialOnly { padding-bottom:96px; }
+  .commercialTitle { font-size:var(--fs-card-title); margin-bottom:18px; }
+
+  .country, .wide { padding:0; }
+  .legal .group {
+    background:transparent;
+    border-bottom:1px solid var(--line);
+  }
+  .legalGrid { grid-template-columns:1fr; gap:0; }
+
+  /* The whole row is the target: 52px tall, edge to edge. */
+  .groupBtn {
+    all:unset;
+    box-sizing:border-box;
+    display:flex; align-items:center; gap:10px;
+    width:100%; min-height:52px; padding:12px 16px;
+    cursor:pointer;
+    font-family:'Sora',sans-serif;
+    font-size:var(--fs-footer); font-weight:600; line-height:1.35;
+    color:var(--footer-heading, var(--blue-deep));
+  }
+  .legal .groupBtn { padding:12px 0; }
+  .groupBtn:focus-visible { outline:2px solid var(--blue-deep); outline-offset:-2px; border-radius:var(--r-card); }
+  .groupLabel { flex:1; min-width:0; }
+
+  /* The +/- sign, drawn rather than typed so it is never read aloud: a bar, and
+     a second one upright until the group opens. */
+  .sign { position:relative; flex:none; width:16px; height:16px; }
+  .sign::before, .sign::after {
+    content:''; position:absolute; left:50%; top:50%;
+    width:13px; height:2px; border-radius:1px;
+    background:var(--footer-heading, var(--blue-deep));
+    transform:translate(-50%, -50%);
+    transition:transform 0.2s var(--ease), opacity 0.2s var(--ease);
+  }
+  .sign::after { transform:translate(-50%, -50%) rotate(90deg); }
+  .groupOpen .sign::after { transform:translate(-50%, -50%) rotate(0deg); opacity:0; }
+
+  /* One column, always. Two would mean a long airport name wrapping into a
+     sliver, and nothing in this footer may clip. */
+  .wide .groupLinks { grid-template-columns:1fr; }
+  .groupLinks { padding:0 16px 14px; }
+  .legal .groupLinks { padding:0 0 12px; }
+  .groupLinks a, .linkBtn { padding:10px 0; font-size:var(--fs-footer); }
+  .legal .groupLinks a, .legal .linkBtn { padding:9px 0; font-size:var(--fs-footer); }
+
+  /* Label on the left, what it says on the right, as the mobile design has it. */
+  .service { padding:20px var(--gutter); }
+  .serviceGrid { grid-template-columns:auto minmax(0, 1fr); gap:12px 16px; text-align:left; }
+  .serviceItem {
+    display:contents;
+  }
+  .serviceTitle { font-size:var(--fs-footer); align-self:center; }
+  .serviceValue { align-items:flex-start; gap:6px; }
+  .pays { justify-content:flex-start; }
+  .trustCollector { max-width:none; }
+
+  .legal { padding:24px var(--gutter) 20px; }
+  .closing { padding:18px var(--gutter) 26px; }
+  .closingGrid { grid-template-columns:1fr; justify-items:center; text-align:center; gap:14px; }
+  .brand { align-items:center; }
+  .brandDesc { text-align:center; }
+  .social { justify-content:center; }
+  /* A finger's worth of height, not a line of text's: these two are the only
+     links in the footer that are not inside an accordion row. */
+  .bottomLinks { gap:14px; }
+  .bottomLinks a, .bottomLinks button { padding:11px 4px; }
 }
 
-.inviteAction { flex-shrink:0; display:flex; align-items:center; }
-.trustCollector { width:100%; min-width:200px; min-height:52px; }
-
-/* Stacked up to iPad portrait too: beside the Trustpilot button (or the cookie notice that
-   stands in for it) the question was squeezed into a ~120px column (client, 5 Dec 2026). */
-@media (max-width:1000px) {
-  .invite { flex-direction:column; align-items:stretch; text-align:center; gap:18px; padding:22px 20px; }
-  .inviteSub { max-width:none; }
-  .inviteAction { justify-content:center; }
-  .trustCollector { min-width:0; }
-}
-
-.divider { max-width:1400px; height:1px; background:var(--line); margin:0 auto 32px; }
-.bottom { max-width:1400px; margin:0 auto; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; }
-.copy { color:var(--footer-ink, var(--text-light)); font-size: var(--fs-footer); }
-.bottomLinks { display:flex; gap:24px; }
-.bottomLinks a { color:var(--text-light); font-size: var(--fs-footer); transition:color 0.3s; }
-.bottomLinks a:hover { color:var(--footer-hover, var(--blue-deep)); }
-/* "Cookie settings" is a button, not a link — it opens the notice rather than going anywhere.
-   It has to read as one of this row's links all the same. */
-.bottomLinks button {
-  background:none; border:0; padding:0; cursor:pointer;
-  font-family:inherit; color:var(--text-light); font-size: var(--fs-footer); transition:color 0.3s;
-}
-.bottomLinks button:hover { color:var(--footer-hover, var(--blue-deep)); }
-.bottomLinks a:focus-visible,
-.bottomLinks button:focus-visible { outline:2px solid var(--blue-deep); outline-offset:3px; border-radius:3px; }
-
-/* iPad landscape (1001-1180px): beside the brand block the link groups were four ~160px
-   columns, long legal links wrapped to three lines and the payment badges dropped a row.
- The brand takes its own row and the groups share the full width. */
-@media (min-width:1001px) and (max-width:1180px) {
-  .inner { grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); }
-  .brand { grid-column:1 / -1; }
-}
-/* Brand goes full width once the columns can no longer sit beside it */
-@media(max-width:1000px) {
-  .inner { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:28px 24px; }
-  .brand { grid-column:1 / -1; }
-}
-@media(max-width:560px) {
-  .footer { padding:48px 20px 28px; }
-  .inner { grid-template-columns:1fr; gap:26px; }
-}
+/* The legal block while the footer CMS has not answered: plain bars, no words. */
+.skelCol { display:flex; flex-direction:column; gap:14px; padding:12px 0; }
+.skelCol span { display:block; height:12px; width:70%; border-radius:6px; background:currentColor; opacity:0.1; }
+.skelCol span:first-child { width:45%; height:16px; }

@@ -56,6 +56,19 @@ const toMatcher = (route) => {
 const MATCHERS = APP_ROUTES.map(toMatcher);
 
 /**
+ * PURE. The addresses that have no page of their own yet and used to show one placeholder word: they
+ * open the published page instead (23 Dec 2026). Temporary (302), so each can get its own page later;
+ * the browser's router does the same for links followed inside the app. Null for any other path.
+ */
+const NO_PAGE_YET = new Map([
+  ['/about', '/p/about-sunsky'],
+  ['/contact', '/p/about-sunsky#contact'],
+  ['/hotels', '/alleen-hotel-boeken'],
+  ['/packages', '/'],
+]);
+export const placeholderRedirect = (pathname) => NO_PAGE_YET.get(String(pathname || '').replace(/\/+$/, '')) ?? null;
+
+/**
  * PURE. Where an old /holidays/<slug> address now lives: /<slug> (one landing page per holiday
  * type, 9 Dec 2026), with the query kept. Null for any other path, or a slug that is not a
  * plain lowercase-able slug (nothing else may end up in a Location header).
@@ -202,6 +215,47 @@ export function __resetSeoCache() {
   seoCache.clear();
   seoInflight.clear();
   urlsCache = null;
+  hotelUrlsCache = null;
+  hotelUrlsInflight = null;
+}
+
+/**
+ * Every indexable HOTEL URL, for the hotel sitemaps (08.21 §1): every active hotel with a
+ * page Google may index, no CMS record needed (admin: hotelSitemapPaths).
+ *
+ * Cached for an hour, one request at a time, and served stale on failure, like the list
+ * below. An admin that does not have the endpoint yet answers 404: the list is then empty,
+ * and the pages sitemap goes on listing the hotels it always did, so either side can be
+ * deployed first.
+ */
+const HOTEL_URLS_TTL_MS = 60 * 60 * 1000;
+let hotelUrlsCache = null;      // { at, paths }
+let hotelUrlsInflight = null;
+
+export async function seoHotelSitemapPaths(apiBase, timeoutMs = 20000) {
+  if (hotelUrlsCache && Date.now() - hotelUrlsCache.at < HOTEL_URLS_TTL_MS) return hotelUrlsCache.paths;
+  if (hotelUrlsInflight) return hotelUrlsInflight;
+
+  hotelUrlsInflight = (async () => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetch(`${apiBase}/website/seo/hotel-urls`, { signal: ctrl.signal });
+      if (!res.ok) throw new Error(`API ${res.status}`);
+      const body = await res.json();
+      const paths = Array.isArray(body?.data)
+        ? body.data.filter((p) => typeof p === 'string' && p.startsWith('/hotel/') && !p.startsWith('//'))
+        : [];
+      hotelUrlsCache = { at: Date.now(), paths };
+      return paths;
+    } catch {
+      return hotelUrlsCache?.paths || [];
+    } finally {
+      clearTimeout(timer);
+      hotelUrlsInflight = null;
+    }
+  })();
+  return hotelUrlsInflight;
 }
 
 /**
@@ -245,8 +299,12 @@ export async function seoSitemapPaths(apiBase, timeoutMs = 5000) {
  * canonical at the readable URL consolidates the two without moving anybody.
  *
  * Shares the SEO cache, keyed distinctly so a code can never collide with a path.
+ *
+ * Since 08.21.09 V1.0 the resolver answers the code form with the WHOLE page, so this one
+ * request also carries the authored Intro and Main Content. That is what lets the code URL
+ * put the same words in its server-rendered HTML as the readable URL, without asking twice.
  */
-export async function canonicalForHotel(apiBase, hotelCode, timeoutMs = 2000) {
+export async function seoPageForHotel(apiBase, hotelCode, timeoutMs = 2000) {
   if (!/^\d+$/.test(String(hotelCode))) return null;
   const key = `#hotel:${hotelCode}`;
 
@@ -265,7 +323,7 @@ export async function canonicalForHotel(apiBase, hotelCode, timeoutMs = 2000) {
       if (res.status === 404) return cacheSeo(key, null);
       if (!res.ok) return null;
       const body = await res.json();
-      return cacheSeo(key, body?.data?.canonicalPath || null);
+      return cacheSeo(key, body?.data || null);
     } catch {
       // No opinion. The caller keeps the self-canonical it would have used anyway.
       return null;
@@ -277,6 +335,12 @@ export async function canonicalForHotel(apiBase, hotelCode, timeoutMs = 2000) {
 
   seoInflight.set(key, run);
   return run;
+}
+
+/** Just the readable URL for a hotel code, or null. */
+export async function canonicalForHotel(apiBase, hotelCode, timeoutMs = 2000) {
+  const page = await seoPageForHotel(apiBase, hotelCode, timeoutMs);
+  return page?.canonicalPath || null;
 }
 
 /**
@@ -298,7 +362,7 @@ export async function canonicalForHotel(apiBase, hotelCode, timeoutMs = 2000) {
  */
 // One rule for the server and the browser (src/utils/siteDomain.js).
 import { SITE_DOMAINS, siteForHost } from '../src/utils/siteDomain.js';
-import { contentBlocks } from '../src/utils/seoContent.js';
+import { contentBlocks, inlineParts } from '../src/utils/seoContent.js';
 export { SITE_DOMAINS, siteForHost };
 
 /**
@@ -313,6 +377,18 @@ export function hreflangTags(path, esc) {
     `    <link rel="alternate" hreflang="nl-NL" href="${esc(SITE_DOMAINS.NL + p)}">`,
     `    <link rel="alternate" hreflang="x-default" href="${esc(SITE_DOMAINS.BE + p)}">`,
   ].join('\n');
+}
+
+/**
+ * PURE. Canonical + hreflang for the app's own pages that the sitemap lists (/about, /faq ...).
+ * Without them the same Dutch page answers on www.sunsky.be and www.sunsky.nl with no signal,
+ * and Google picks one domain itself. Returns '' for any other path. The homepage keeps its
+ * own branch in server/index.js.
+ */
+export function staticPageHeadTags(pathname, origin, esc) {
+  const p = String(pathname || '').replace(/\/+$/, '') || '/';
+  if (p === '/' || !STATIC_SITEMAP_PATHS.includes(p)) return '';
+  return `    <link rel="canonical" href="${esc(origin + p)}" />\n${hreflangTags(p, esc)}`;
 }
 
 export function seoHeadTags(page, origin, esc) {
@@ -330,6 +406,10 @@ export function seoHeadTags(page, origin, esc) {
   if (page.robots && page.robots !== 'index,follow') {
     out.push(`    <meta name="robots" content="${esc(page.robots)}">`);
   }
+  // A hotel page's Hotelbeds code, so the app can ask for the hotel's record as it boots instead
+  // of after the SEO resolve (src/pages/HotelDetail/hotelRecord.js).
+  const hotelCode = page.pageType === 'HOTEL' ? String(page.search?.hotelCode ?? '') : '';
+  if (/^\d+$/.test(hotelCode)) out.push(`    <meta name="sunsky-hotel-code" content="${hotelCode}">`);
   return out.join('\n');
 }
 
@@ -338,16 +418,22 @@ export function seoHeadTags(page, origin, esc) {
  * content must be present in the initial page HTML"): its H1, intro and main content, put inside
  * #root. React replaces it with the same text when the page starts, so a crawler that runs no
  * script and a visitor read the same words. Only text an author PUBLISHED (`authored`): an
- * automatic page has none of its own. Plain text, escaped; "## " lines become H2 as on the page.
+ * automatic page has none of its own. Plain text, escaped; "## " lines become H2, "- " lines a
+ * list and [text](/path) a link, as on the page (SeoContent), so a crawler follows the same links.
  */
 export function seoBodyHtml(page, esc) {
   if (!page?.authored) return '';
   const parts = [];
   if (page.h1) parts.push(`<h1>${esc(page.h1)}</h1>`);
   if (page.intro) parts.push(`<p>${esc(page.intro)}</p>`);
+  const inline = (text) => inlineParts(text).map((p) => (p.href
+    ? `<a href="${esc(p.href)}"${p.external ? ' target="_blank" rel="noopener noreferrer"' : ''}>${esc(p.text)}</a>`
+    : esc(p.text))).join('');
   const blocks = contentBlocks(page.content);
   if (blocks.length) {
-    parts.push(`<article>${blocks.map((b) => `<${b.type}>${esc(b.text)}</${b.type}>`).join('')}</article>`);
+    parts.push(`<article>${blocks.map((b) => (b.type === 'ul'
+      ? `<ul>${b.items.map((it) => `<li>${inline(it)}</li>`).join('')}</ul>`
+      : `<${b.type}>${inline(b.text)}</${b.type}>`)).join('')}</article>`);
   }
   if (!parts.length) return '';
   return `<div class="seo-prerender" style="max-width:980px;margin:120px auto 40px;padding:0 20px;font-family:'DM Sans',sans-serif;color:#1d2a3a;line-height:1.6">${parts.join('')}</div>`;
@@ -411,7 +497,7 @@ export function organizationJsonLd(origin, { trustpilotDomain = '' } = {}) {
     name: ORG.name,
     legalName: ORG.legalName,
     url: `${origin}/`,
-    logo: `${origin}/sunsky-icon.png`,
+    logo: `${origin}/sunsky-favicon.png`,
     email: ORG.email,
     telephone: ORG.telephone,
     vatID: ORG.vatID,
@@ -495,12 +581,8 @@ const xmlEscape = (s) => String(s)
  */
 export const STATIC_SITEMAP_PATHS = [
   '/',
-  '/packages',
-  '/hotels',
   '/flights',
   '/transfers',
-  '/about',
-  '/contact',
   '/faq',
 ];
 
@@ -542,6 +624,81 @@ export function sitemapXml(origin, entries) {
     '</urlset>',
     '',
   ].join('\n');
+}
+
+/* ── the sitemap index (08.21 §1) ──
+   /sitemap.xml is the index the site has always advertised (robots.txt, Search Console), so
+   nothing has to be resubmitted. It names the pages sitemap, which holds what /sitemap.xml
+   held before, and one sitemap per HOTELS_PER_SITEMAP hotels. Google allows 50,000 URLs a
+   file; 10,000 keeps each answer small and quick to build. */
+
+/** How many hotel URLs one hotel sitemap holds. */
+export const HOTELS_PER_SITEMAP = 10000;
+
+/** The pages sitemap's path. */
+export const PAGES_SITEMAP = '/sitemap-pages.xml';
+
+/** The hotel sitemap number a path names (/sitemap-hotels-3.xml -> 3), or null. */
+export function hotelSitemapNumber(pathname) {
+  const m = /^\/sitemap-hotels-([1-9]\d{0,4})\.xml$/.exec(String(pathname || ''));
+  return m ? Number(m[1]) : null;
+}
+
+/** The hotel URLs sitemap number `n` (from 1) lists, or null when there is no such file. */
+export function hotelSitemapChunk(paths, n) {
+  const list = paths || [];
+  const count = Math.ceil(list.length / HOTELS_PER_SITEMAP);
+  if (!Number.isInteger(n) || n < 1 || n > count) return null;
+  return list.slice((n - 1) * HOTELS_PER_SITEMAP, n * HOTELS_PER_SITEMAP);
+}
+
+/** The files the index names: the pages sitemap, then one per HOTELS_PER_SITEMAP hotels. */
+export function sitemapFiles(hotelCount) {
+  const n = Math.ceil(Math.max(0, Number(hotelCount) || 0) / HOTELS_PER_SITEMAP);
+  return [PAGES_SITEMAP, ...Array.from({ length: n }, (_, i) => `/sitemap-hotels-${i + 1}.xml`)];
+}
+
+/**
+ * The pages sitemap's entries: the hand-written routes and every SEO page, less the hotels the
+ * hotel sitemaps already list (one URL in one sitemap, §12).
+ */
+export function pagesSitemapPaths(seoPaths, hotelPaths) {
+  const hotels = new Set(hotelPaths || []);
+  return [...STATIC_SITEMAP_PATHS, ...(seoPaths || []).filter((p) => !hotels.has(p))];
+}
+
+/** A <sitemapindex> naming these files on this origin. */
+export function sitemapIndexXml(origin, files) {
+  const base = String(origin).replace(/\/+$/, '');
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...(files || []).filter((f) => typeof f === 'string' && f.startsWith('/') && !f.startsWith('//'))
+      .map((f) => `  <sitemap><loc>${xmlEscape(`${base}${f}`)}</loc></sitemap>`),
+    '</sitemapindex>',
+    '',
+  ].join('\n');
+}
+
+/**
+ * PURE. A hotel's share card and description with the CMS's own values on top (08.21 §6, §7).
+ *
+ * `preview` is the automatic version the server builds from the hotel's record (name, stars,
+ * place, its Dutch description, its master photo: hotelPreview). Where an author wrote a
+ * title, meta description or hero image for the hotel's page, that wins, on the permanent URL
+ * and the code URL alike, so the two forms of one page never describe it differently.
+ *
+ * @param {{title?: string, description?: string, image?: string, imageSize?: object|null}} preview
+ * @param {object|null} page the resolver's answer for the hotel's page
+ */
+export function withHotelPageValues(preview, page) {
+  const out = { ...preview };
+  const text = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  if (text(page?.title)) out.title = text(page.title);
+  if (text(page?.metaDescription)) out.description = text(page.metaDescription);
+  const hero = text(page?.heroImageUrl);
+  if (hero && /^https:\/\//i.test(hero)) { out.image = hero; out.imageSize = null; }
+  return out;
 }
 
 /** YYYY-MM-DD from whatever a CMS record carried, or null. Local parts, never toISOString. */

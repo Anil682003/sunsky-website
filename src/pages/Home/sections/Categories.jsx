@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import styles from './Categories.module.css';
 import SectionHead from './SectionHead';
+import { SkeletonCards } from './HomeSkeleton';
 import { useHolidayTypes } from '../../../api';
 import { resolveCmsImageUrl } from '../../../utils/cmsImage';
 import { destUrl } from '../../../utils/cmsDestinations';
@@ -9,22 +10,6 @@ import { useFreshDests } from '../../../utils/freshDests';
 import { categoryCards, categoriesShowAllUrl } from '../../../utils/showAllSearches';
 import ShowAllLink from '../../../components/ShowAllLink/ShowAllLink';
 import { useTranslation } from 'react-i18next';
-
-// The cards the homepage has always shown. They stay the visual source of truth:
-// the holiday-types API supplies the real name + id, these supply the artwork.
-const FALLBACK_CATS = [
-  { key: 'sunVacations', title: 'Sun Vacations', img: 'https://images.unsplash.com/photo-1506929562872-bb421503ef21?w=600&q=80' },
-  { key: 'cityTrips', title: 'City Trips',    img: 'https://images.unsplash.com/photo-1480714378408-67cf0d13bc1b?w=600&q=80' },
-  // Car Holidays is hidden until it works (Levent, 27 Oct 2026): no card leads to a page that is not there.
-  { key: 'lastMinute', title: 'Last Minute',   img: 'https://images.unsplash.com/photo-1488085061387-422e29b40080?w=600&q=80' },
-];
-
-const IMAGE_POOL = [
-  ...FALLBACK_CATS.map((c) => c.img),
-  'https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?w=600&q=80',
-  'https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?w=600&q=80',
-  'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=600&q=80',
-];
 
 const slugify = (s) =>
   String(s || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -56,10 +41,11 @@ const GlobeIcon = () => (
 export default function Categories({ cms }) {
   const { t } = useTranslation('home');
   const sh = cms?.sectionHeaders?.categories;
-  const tag      = sh?.tag      || t('categories.tag', 'Explore');
-  const title    = sh?.title    || t('categories.title', 'Something for everyone');
-  const subtitle = sh?.subtitle || t('categories.subtitle', 'Find the perfect holiday that suits your travel style and budget.');
+  const tag      = sh?.tag || '';
+  const title    = sh?.title || '';
+  const subtitle = sh?.subtitle || '';
 
+  // null until the holiday types answer: the cards wait in neutral, never as built-in ones.
   const { data: typesData } = useHolidayTypes();
   const types = typesData ?? [];
 
@@ -73,39 +59,18 @@ export default function Categories({ cms }) {
       return next;
     });
 
-  const cmsCats = cms?.categories ?? [];
-  // Dashboard uploads are stored as "/uploads/…", which only resolves against the
-  // ADMIN origin — without resolveCmsImageUrl they 404 against the customer site.
-  const artworkFor = (name, i) =>
-    resolveCmsImageUrl(cmsCats.find((c) => slugify(c.title) === slugify(name))?.imageUrl) ||
-    FALLBACK_CATS.find((c) => slugify(c.title) === slugify(name))?.img ||
-    IMAGE_POOL[i % IMAGE_POOL.length];
-
   // Which cards, and the places each links, come from utils/showAllSearches — shared with the
   // "Show all" warmer, so the warmed search is the one behind this button. This adds the artwork
   // and the wording.
-  const cards = categoryCards(cms, types, { fallbackCount: FALLBACK_CATS.length }).map((c, i) => {
-    if (c.type) {
-      return {
-        key:  c.type.id ?? c.type.name,
-        typeId: c.type.id ?? null,
-        name: c.type.name,
-        slug: c.type.slug || slugify(c.type.name),
-        img:  resolveCmsImageUrl(c.featured?.imageUrl) || artworkFor(c.type.name, c.index ?? i),
-        destinations: c.destinations,
-      };
-    }
-    // Types API unreachable: keep the original cards so the section never blanks.
-    const cat = c.cmsCategory || FALLBACK_CATS[i];
-    return {
-      key:  cat.title,
-      // A shipped card carries a key; a dashboard one is already in its own words.
-      name: cat.key ? t(`categories.cats.${cat.key}`, cat.title) : cat.title,
-      slug: slugify(cat.title),
-      img:  resolveCmsImageUrl(cat.imageUrl) || cat.img || IMAGE_POOL[i % IMAGE_POOL.length],
-      destinations: c.destinations,
-    };
-  });
+  const cards = (typesData ? categoryCards(cms, types) : []).filter((c) => c.type).map((c) => ({
+    key:  c.type.id ?? c.type.name,
+    typeId: c.type.id ?? null,
+    name: c.type.name,
+    slug: c.type.slug || slugify(c.type.name),
+    // Dashboard uploads are stored as "/uploads/…", which only resolves against the ADMIN origin.
+    img:  resolveCmsImageUrl(c.featured?.imageUrl) || null,
+    destinations: c.destinations,
+  }));
 
   // The stored places with their current GeoData names (utils/freshDests): the chips and their
   // links say "Mallorca", not the "Majorca" copied when the card was set up.
@@ -114,6 +79,8 @@ export default function Categories({ cms }) {
   // "Show all" searches every place the cards feature, in one search. Places only: see
   // sectionSearchUrl for why the holiday types do not travel as a filter.
   const showAllHref = categoriesShowAllUrl(cms, types);
+
+  if (typesData && cards.length === 0) return null;
 
   return (
     <section className={styles.section}>
@@ -128,6 +95,7 @@ export default function Categories({ cms }) {
         />
 
         <div className={styles.grid}>
+          {!typesData && <SkeletonCards />}
           {cards.map((c) => {
             const dests = c.destinations;
             const open = openKeys.has(c.key);
@@ -137,7 +105,7 @@ export default function Categories({ cms }) {
                 <div className={styles.top}>
                   <Link to={`/${c.slug}`} className={styles.cardLink}>
                     <span className={styles.media}>
-                      <img src={c.img} alt={c.name} loading="lazy" />
+                      {c.img && <img src={c.img} alt={c.name} loading="lazy" />}
                     </span>
                     <span className={styles.body}>
                       <span className={styles.cardTitle}>{c.name}</span>

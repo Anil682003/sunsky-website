@@ -326,6 +326,12 @@
 .main {
   padding: 24px var(--results-gutter) 80px;
   display: flex; gap: 26px;
+  /* "Search holidays" scrolls this block to the top of the viewport (Results.jsx, searchFromBar).
+     The header is fixed, so without a margin of its own the scroll parks the first hotel behind
+     it: on a phone that is 140px of card, the photo and the name (SUNSKY mobile audit). The same
+     calc the FAQ and the static pages already use, so every scroll target clears the header by
+     the same amount. */
+  scroll-margin-top: calc(var(--nav-h) + 12px);
 }
 
 /* ════════ Sidebar ════════
@@ -1231,6 +1237,8 @@
   font-size: var(--fs-small); font-weight: 600; color: var(--text-sec);
   letter-spacing: 0; margin-left: 2px;
 }
+/* Hotel Only: the label is two words; a size down keeps it on the price's line. */
+.rcPriceStay { font-size: 12px; }
 /* Mandatory local costs under the price (UI-09): the SUNSKY total, then what is paid locally.
    Scoped under the rail so it wins over the component's own defaults whatever the CSS order. */
 .rcPriceInfo .rcLocalCosts {

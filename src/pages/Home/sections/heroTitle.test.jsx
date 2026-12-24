@@ -81,24 +81,21 @@ describe('the older single-field title', () => {
 });
 
 describe('a headline the dashboard cleared (Levent, 6 Dec 2026)', () => {
-  const FALLBACK = 'Where will you\nchase the *sun*?';
-
   it('shows nothing when the single title field is set but empty', () => {
-    expect(heroTitleNode({ parts: null, title: '', fallback: FALLBACK }, SCRIPT)).toBeNull();
-    expect(heroTitleNode({ parts: null, title: '  ', fallback: FALLBACK }, SCRIPT)).toBeNull();
+    expect(heroTitleNode({ parts: null, title: '' }, SCRIPT)).toBeNull();
+    expect(heroTitleNode({ parts: null, title: '  ' }, SCRIPT)).toBeNull();
   });
 
   it('shows nothing when all three title parts are empty', () => {
-    expect(heroTitleNode({ parts: { before: '', highlight: '', after: '' }, title: '', fallback: FALLBACK }, SCRIPT)).toBeNull();
+    expect(heroTitleNode({ parts: { before: '', highlight: '', after: '' }, title: '' }, SCRIPT)).toBeNull();
   });
 
-  it('shows the built-in line only while the dashboard never set a title', () => {
-    draw(heroTitleNode({ parts: null, title: null, fallback: FALLBACK }, SCRIPT));
-    expect(gold()).toHaveTextContent('sun');
+  it('shows nothing while the dashboard has no title: there is no built-in one', () => {
+    expect(heroTitleNode({ parts: null, title: null }, SCRIPT)).toBeNull();
   });
 
   it('shows the dashboard title when it has one', () => {
-    draw(heroTitleNode({ parts: null, title: 'Waar ga jij de zon achterna?', fallback: FALLBACK }, SCRIPT));
+    draw(heroTitleNode({ parts: null, title: 'Waar ga jij de zon achterna?' }, SCRIPT));
     expect(screen.getByRole('heading')).toHaveTextContent('Waar ga jij de zon achterna?');
   });
 });

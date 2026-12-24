@@ -287,13 +287,11 @@ export default function HotelVoucher() {
             </div>
             <div className="hv-info-col">
               <div className="hv-info-sub">{t('voucher:hotelInfo.stayInformation', 'Stay Information')}</div>
+              {/* SUNSKY's check-in note (Levent, 17 Dec 2026), the same text as before booking. It
+                  replaces "Early check-in / Late check-out: Subject to availability". */}
               <div className="hv-srow">
                 <span className="hv-srow-ico">{ICON.clock}</span>
-                <span className="hv-srow-meta"><span className="hv-srow-label">{t('voucher:hotelInfo.earlyCheckIn', 'Early Check-In')}</span><span className="hv-srow-val">{v.stay.earlyCheckIn}</span></span>
-              </div>
-              <div className="hv-srow">
-                <span className="hv-srow-ico">{ICON.clock}</span>
-                <span className="hv-srow-meta"><span className="hv-srow-label">{t('voucher:hotelInfo.lateCheckOut', 'Late Check-Out')}</span><span className="hv-srow-val">{v.stay.lateCheckOut}</span></span>
+                <span className="hv-srow-meta"><span className="hv-srow-label">{t('voucher:hotelInfo.checkIn', 'Check-in')}</span><span className="hv-srow-val">{t('voucher:hotelInfo.checkInNote', "Please note: your room is available from the hotel's official check-in time. Immediate room access is not guaranteed if you arrive early.")}</span></span>
               </div>
             </div>
           </div>

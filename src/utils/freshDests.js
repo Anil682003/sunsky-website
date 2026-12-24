@@ -23,6 +23,9 @@ export function freshDest(d, byCode, language) {
   return {
     ...d,
     name: geo.name || d.name,
+    // GeoData's country code, so a card saved before the dashboard filled it in can still be
+    // searched as its whole country ("Show all destinations", tabCountryCode).
+    countryCode: geo.countryCode || d.countryCode,
     // GeoData's own country name when the lookup has one; the CMS copy is stale ("Spain"),
     // so it only ever goes through the browser's name.
     countryName: geo.countryName

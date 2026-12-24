@@ -38,6 +38,9 @@ vi.mock('../../api/filters', () => ({
   fetchCountries: vi.fn(() => Promise.resolve([{ code: 'TR', name: 'Turkey' }])),
   fetchDestinations: vi.fn(() => Promise.resolve(answers.cities || [])),
   fetchZones: vi.fn(() => Promise.resolve([])),
+  // The week an undated Hotel Only search prices (null = keep the default week, which is
+  // what every test here asserts against).
+  fetchUndatedStay: vi.fn(() => Promise.resolve(null)),
   fetchDestinationCountries: vi.fn(() => Promise.resolve([])),
   fetchArrivalAirports: vi.fn(() => Promise.resolve([])),
   fetchDepartureAirports: vi.fn(() => Promise.resolve({ airports: [], filtered: null, cacheHasData: false })),
@@ -140,17 +143,27 @@ describe('"Incl. flight" lists complete packages (Levent, 6 Oct 2026)', () => {
     expect(screen.getAllByRole('article')[2].textContent).toMatch(/450/);   // a, the dearest, last
   });
 
-  it('a destination without flight data is named, not silently dropped and never "no flights"', async () => {
+  it('a picked destination without flight data gets a short customer message, never its code', async () => {
     answers.byDest = { AYT: { status: 'FEASIBLE', hotels: [pkg('a', 'AYT', 900)] }, ADB: { status: 'UNKNOWN' } };
     renderAt('?destinations=AYT,ADB&destinationLabel=Turkije&checkIn=2026-11-03&checkOut=2026-11-10&adults=2&children=0&rooms=1&transport=package');
-    expect(await screen.findByText(/kunnen nog niet berekend worden/)).toBeInTheDocument();
+    const notice = await screen.findByText(/kunnen we op dit moment geen vlucht \+ hotelprijzen tonen/);
+    expect(notice.textContent).not.toMatch(/ADB|vluchtgegevens|onvolledig/);
     expect(screen.getAllByRole('article')).toHaveLength(1);
   });
 
-  it('only missing data and no package: says the prices cannot be calculated yet, not "no results"', async () => {
+  it('a general search with other results says nothing about a destination without flight data (Levent, 16 Dec 2026)', async () => {
+    answers.byDest = { AYT: { status: 'FEASIBLE', hotels: [pkg('a', 'AYT', 900)] }, ADB: { status: 'UNKNOWN' } };
+    renderAt('?countries=TR&destinationLabel=Turkije&checkIn=2026-11-03&checkOut=2026-11-10&adults=2&children=0&rooms=1&transport=package');
+    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 200));
+    expect(screen.queryByText(/geen vlucht \+ hotelprijzen tonen|vluchtgegevens|onvolledig/)).toBeNull();
+  });
+
+  it('only missing data and no package: a short customer message, not "no results" and no technical words', async () => {
     answers.byDest = { ADB: { status: 'UNKNOWN' } };
     renderAt('?destinations=ADB&destinationLabel=Izmir&checkIn=2026-11-03&checkOut=2026-11-10&adults=2&children=0&rooms=1&transport=package');
-    expect(await screen.findByRole('heading', { name: /kunnen nog niet berekend worden/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /Op dit moment geen vlucht \+ hotelprijzen beschikbaar/ })).toBeInTheDocument();
+    expect(screen.queryByText(/vluchtgegevens|onvolledig/)).toBeNull();
   });
 
   it('Show more: the next page of every group that could hold a cheaper package, merged in order', async () => {

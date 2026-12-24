@@ -16,6 +16,7 @@
   },
   "showAll": "Search all destinations",
   "showAllTitle": "Every destination on this page in one search",
-  "moreCards": "Show all destinations",
-  "fewerCards": "Show less"
+  "moreCards": "Show more",
+  "fewerCards": "Show less",
+  "moreDestinations": "More destinations"
 }

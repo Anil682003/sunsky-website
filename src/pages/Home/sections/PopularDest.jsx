@@ -10,19 +10,6 @@ import { useHolidayTypes } from '../../../api';
 import { TONES, inferGroupStyle, isGlyph } from '../../../utils/travelIcons';
 import { TravelGlyph } from '../../../components/TravelIcon/TravelIcon';
 
-// Shown only while the dashboard has no groups of its own. Their icons and tones come from
-// the same automatic rules as a dashboard card left without them.
-const FALLBACK_CARDS = [
-  { key: 'distant', title: 'Distant Destinations', count: '480+ holidays',
-    links: ['Bali', 'Thailand', 'Maldives', 'Sri Lanka', 'Mexico', 'Dominican Republic'] },
-  { key: 'allInclusive', title: 'All Inclusive', count: '1,200+ holidays',
-    links: ['Turkey All Inclusive', 'Egypt All Inclusive', 'Greece All Inclusive', 'Spain All Inclusive', 'Cape Verde'] },
-  { key: 'lastMinute', title: 'Last Minutes', count: '320+ deals',
-    links: ['Last Minute Spain', 'Last Minute Turkey', 'Last Minute Greece', 'Last Minute Egypt', 'Last Minute Canary Islands'] },
-  { key: 'cities', title: 'Cities', count: '890+ trips',
-    links: ['Paris', 'Rome', 'Barcelona', 'London', 'Prague', 'Amsterdam'] },
-];
-
 const ChevronIcon = () => (
   <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M9 18l6-6-6-6" />
@@ -35,8 +22,7 @@ const ArrowIcon = () => (
   </svg>
 );
 
-// Link names and card titles, the fallback cards' and the dashboard's alike, go through
-// utils/popularLabels, so the known English names read in the visitor's language.
+// Link names and card titles go through utils/popularLabels, so the known English names read in the visitor's language.
 
 /**
  * The search behind a card's "View all" when the dashboard has not set one: every place in
@@ -123,20 +109,15 @@ export default function PopularDest({ cms }) {
   // holiday-type id stored by the dashboard into the slug that says whether it is a door.
   const { data: types } = useHolidayTypes();
   const sh = cms?.sectionHeaders?.popularDest;
-  const tag      = sh?.tag      || t('popular.tag', 'Browse');
-  const title    = sh?.title    || t('popular.title', 'Most popular destinations');
-  const subtitle = sh?.subtitle || t('popular.subtitle', 'Browse our most searched and booked travel categories.');
+  const tag      = sh?.tag || '';
+  const title    = sh?.title || '';
+  const subtitle = sh?.subtitle || '';
 
-  const groups = cms?.popularDestinationGroups?.length > 0
-    ? cms.popularDestinationGroups
-    : FALLBACK_CARDS.map((c) => ({
-        ...c,
-        title: t(`popular.groups.${c.key}.title`, c.title),
-        count: t(`popular.groups.${c.key}.count`, c.count),
-      }));
+  const groups = cms?.popularDestinationGroups ?? [];
   const landingFor = useLandingPaths(groups.flatMap((g) => (Array.isArray(g.links) ? g.links : []))
     .filter((l) => l && typeof l === 'object' && l.dest).map((l) => l.dest));
   const cards = groups.map((g, i) => resolveCard(g, i, t, types, landingFor));
+  if (cards.length === 0) return null;
 
   return (
     <section className={styles.section}>

@@ -36,6 +36,10 @@ const BookingConfirmation = lazy(() => import('../pages/Booking/BookingConfirmat
 
 // layout: true  → wrapped in Navbar + Footer
 // footer: false → keeps the navbar but drops the footer (see Layout)
+// footer: 'commercial' → the footer's commercial block only, no company or legal area
+// commercial: true → a page a traveller is still choosing on, so the footer's commercial
+//   block of search links belongs on it (handoff 06R.08.07.02 §05). Checkout, payment,
+//   account and the legal pages are deliberately left out.
 // protected: true → requires auth, redirects to /login
 export const publicRoutes = [
   { path: '/login',    component: Login,    layout: false },
@@ -45,9 +49,9 @@ export const publicRoutes = [
 
 export const routes = [
   // Public pages
-  { path: '/',           component: Home,      layout: true, protected: false },
-  { path: '/results',    component: Results,   layout: true, protected: false },
-  { path: '/hotel/:hotelCode', component: HotelDetail, layout: true, footer: false, protected: false },
+  { path: '/',           component: Home,      layout: true, protected: false, commercial: true },
+  { path: '/results',    component: Results,   layout: true, protected: false, commercial: true },
+  { path: '/hotel/:hotelCode', component: HotelDetail, layout: true, footer: 'commercial', protected: false },
   { path: '/packages',   component: Packages,  layout: true, protected: false },
   { path: '/flights',    component: Flights,   layout: true, protected: false },
   { path: '/flights/:id', component: FlightDetail, layout: true, protected: false },
@@ -99,7 +103,7 @@ export const routes = [
  * title and a real 404 status rather than this component's rendered one.
  */
 const seoLandingRoutes = ['/:a', '/:a/:b', '/:a/:b/:c', '/:a/:b/:c/:d'].map((path) => ({
-  path, component: SeoLanding, layout: true, protected: false,
+  path, component: SeoLanding, layout: true, protected: false, commercial: true,
 }));
 
 routes.push(...seoLandingRoutes);

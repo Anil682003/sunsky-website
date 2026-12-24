@@ -149,8 +149,37 @@ beforeEach(() => {
   headerError = null;
 });
 
-describe('with no settings the bar is the bar it always was', () => {
-  beforeEach(() => { headerConfig = null; });
+// Only published content (23 Dec 2026): before the settings answer, and while they cannot be loaded,
+// the bar has no menu, link, rating or announcement of its own.
+describe.each([['still loading', null], ['cannot be loaded', new Error('down')]])('header settings that are %s', (_n, err) => {
+  beforeEach(() => { headerConfig = null; headerError = err; });
+
+  it('no menus, no support link and no rating; signing in still works', () => {
+    renderNavbar('/faq');
+    expect(screen.queryAllByRole('button').filter((b) => b.getAttribute('aria-haspopup') === 'menu')).toHaveLength(0);
+    expect(screen.queryByRole('link', { name: 'Klantendienst' })).toBeNull();
+    expect(document.querySelector('a[href*="trustpilot"]')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Mededeling' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Inloggen' })).toHaveAttribute('href', '/login');
+  });
+
+  it('no built-in rows in the phone menu', async () => {
+    renderNavbar();
+    const d = await openDrawer();
+    for (const name of [/^Hotels$/, /^Transfers$/, /^Vakanties$/]) expect(within(d).queryByRole('button', { name })).toBeNull();
+    expect(within(d).getByRole('button', { name: 'Registreren, het gaat snel!' })).toBeInTheDocument();
+  });
+
+  it('a header kept by an earlier visit is not used', () => {
+    localStorage.setItem('sunsky.headerConfig.v1', JSON.stringify({ logoUrl: '/uploads/header/old.png', siteHeader: v2() }));
+    renderNavbar();
+    expect(document.querySelector('img[src*="old.png"]')).toBeNull();
+    expect(screen.queryAllByRole('button').filter((b) => b.getAttribute('aria-haspopup') === 'menu')).toHaveLength(0);
+  });
+});
+
+describe('a header row from before the settings existed', () => {
+  beforeEach(() => { headerConfig = {}; });
 
   it('draws both browse menus, in their old order, from the homepage and the type list', async () => {
     renderNavbar();
@@ -749,36 +778,12 @@ describe('no flash of the old logo on refresh (Levent 24 Oct)', () => {
     expect(screen.queryByText('Sky')).toBeNull();
   });
 
-  it('refresh: the settings this browser saw last are used at once', () => {
-    localStorage.setItem('sunsky.headerConfig.v1', JSON.stringify({ logoUrl: '/uploads/header/new-logo.png', siteHeader: { ...v2(), wordmark: { url: '/uploads/header/wm.png', alt: 'WM' } } }));
-    headerConfig = null;   // the live answer has not arrived
-    renderNavbar();
-    expect(logoImg().getAttribute('src')).toMatch(/new-logo.png$/);
-    loadLogo();
-    expect(screen.getByAltText('WM')).toBeInTheDocument();
-  });
-
-  it('refresh: no "SunSky" text beside the logo while it loads, none once it is a wordmark (26 Nov 2026)', () => {
-    localStorage.setItem('sunsky.headerConfig.v1', JSON.stringify({ logoUrl: '/uploads/header/logo.svg', siteHeader: v2() }));
-    headerConfig = null;
-    renderNavbar();
-    expect(screen.queryByText('Sky')).toBeNull();
-    loadLogo(1343, 531);
-    expect(screen.queryByText('Sky')).toBeNull();
-  });
-
-  it('settings cannot be loaded at all: the bundled logo, never an empty bar', () => {
+  it('settings cannot be loaded at all: the approved logo that ships with the site', () => {
     headerConfig = null;
     headerError = new Error('down');
     renderNavbar();
     expect(logoImg().getAttribute('src')).toBeTruthy();
     expect(logoImg().style.visibility).toBe('');
-  });
-
-  it('the live settings are remembered for the next visit', () => {
-    headerConfig = { logoUrl: '/uploads/header/live.png', siteHeader: v2() };
-    renderNavbar();
-    expect(JSON.parse(localStorage.getItem('sunsky.headerConfig.v1')).logoUrl).toBe('/uploads/header/live.png');
   });
 });
 

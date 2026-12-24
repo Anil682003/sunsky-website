@@ -81,38 +81,8 @@ export default function Login() {
             <Trans i18nKey="auth:login.brandTitle" t={t}>Welcome back,<br /><em>traveller</em></Trans>
           </h2>
           <p className={styles.brandSub}>
-            {t('auth:login.brandSub', 'Your next unforgettable journey is just a sign-in away. Thousands of destinations, one seamless experience.')}
+            {t('auth:login.brandSub', 'Your next unforgettable journey is just a sign-in away.')}
           </p>
-        </div>
-
-        <div className={styles.statsRow}>
-          <div className={styles.statItem}>
-            <span className={`${styles.statIcon} ${styles.statBlue}`}><GlobeIcon size={22} /></span>
-            <span className={styles.statText}>
-              <span className={styles.statNum}>500+</span>
-              <span className={styles.statLabel}>{t('auth:login.statDestinations', 'Destinations')}</span>
-            </span>
-          </div>
-          <span className={styles.statDivider} aria-hidden="true" />
-          <div className={styles.statItem}>
-            <span className={`${styles.statIcon} ${styles.statOrange}`}>
-              <Icon size={22}><path d="M3 18v-6a9 9 0 0118 0v6" /><path d="M21 19a2 2 0 01-2 2h-1a2 2 0 01-2-2v-3a2 2 0 012-2h3zM3 19a2 2 0 002 2h1a2 2 0 002-2v-3a2 2 0 00-2-2H3z" /></Icon>
-            </span>
-            <span className={styles.statText}>
-              <span className={styles.statNum}>24/7</span>
-              <span className={styles.statLabel}>{t('auth:login.statSupport', 'Support')}</span>
-            </span>
-          </div>
-          <span className={styles.statDivider} aria-hidden="true" />
-          <div className={styles.statItem}>
-            <span className={`${styles.statIcon} ${styles.statGreen}`}>
-              <Icon size={22}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="M9 12l2 2 4-4" /></Icon>
-            </span>
-            <span className={styles.statText}>
-              <span className={styles.statNum}>100%</span>
-              <span className={styles.statLabel}>{t('auth:login.statSecure', 'Secure')}</span>
-            </span>
-          </div>
         </div>
 
         <p className={styles.quote}>

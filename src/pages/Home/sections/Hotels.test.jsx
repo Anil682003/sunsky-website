@@ -9,6 +9,7 @@ import { fetchPackages } from '../../../api/filters';
 vi.mock('../../../api/filters', () => ({ fetchPackages: vi.fn() }));
 const PKG = {
   hotelCode: '32243', destination: 'AYT', sunskyPayableTotal: 1100.4, sunskyPayableTotalRounded: 1101, pricePerPerson: 551,
+  components: { flight: 424, hotel: 552.25, margin: 147.63 },
   stay: { checkin: '2026-11-10', checkout: '2026-11-17', nights: 7 }, departureAirport: 'BRU',
 };
 beforeEach(() => {
@@ -85,7 +86,8 @@ describe('a CMS-picked hotel card', () => {
   it('renders the CMS content the card was configured with (its price is the live one)', async () => {
     renderSection(cms([HOTEL]));
     const card = cardFor('Rixos Premium Belek');
-    expect(within(card).getByText('🇹🇷 Antalya, Turkey')).toBeInTheDocument();
+    // The flag goes and the place reads normally (utils/hotelLocation).
+    expect(within(card).getByText('Antalya, Turkey')).toBeInTheDocument();
     expect(within(card).getByText('9.2')).toBeInTheDocument();
     await waitFor(() => expect(card.textContent).toMatch(/€\s551/));
     expect(card.textContent).not.toMatch(/€899/);
@@ -105,10 +107,15 @@ describe('a card that cannot be linked', () => {
     expect(within(card).getByRole('button', { name: /bekijk deal/i })).toBeDisabled();
   });
 
-  it('leaves the built-in demo cards unlinked', () => {
-    renderSection({});   // no CMS hotels at all
-    expect(screen.queryAllByRole('link')).toHaveLength(0);
-    for (const b of screen.getAllByRole('button', { name: /bekijk deal/i })) expect(b).toBeDisabled();
+  it('no hotel published: no section, never sample hotels', () => {
+    renderSection({ sectionHeaders: { hotels: { title: 'Onze hoteltips' } } });
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
+    expect(screen.queryByRole('heading')).toBeNull();
+  });
+
+  it('a hotel without a star rating in the CMS shows no stars', () => {
+    renderSection(cms([{ ...HOTEL, stars: null }]));
+    expect(cardFor('Rixos Premium Belek').querySelectorAll('[class*="stars"] svg')).toHaveLength(0);
   });
 });
 
@@ -124,10 +131,9 @@ describe('section content', () => {
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Our best stays');
   });
 
-  it('falls back to the default headings', () => {
+  it('has no heading of its own when the CMS has none', () => {
     renderSection({ popularHotels: [HOTEL] });
-    expect(screen.getByRole('heading', { level: 2 }).textContent)
-      .toBe('Populair bij onze vakantiegangers');
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
   });
 
   it('a hotel without a package shows no price (never the CMS figure), the hotel link stays', async () => {
@@ -158,6 +164,28 @@ describe('the from-price', () => {
     await waitFor(() => expect(card.textContent).toMatch(/551/));
     const q = new URLSearchParams(within(card).getByRole('link', { name: /bekijk de deal/i }).getAttribute('href').split('?')[1]);
     expect([q.get('checkIn'), q.get('checkOut'), q.get('nights'), q.get('origin')]).toEqual(['2026-11-10', '2026-11-17', '7', 'BRU']);
+  });
+
+  it('says what the price covers, from the package it came from', async () => {
+    renderSection(cms([HOTEL]));
+    const card = cardFor('Rixos Premium Belek');
+    await waitFor(() => expect(card.textContent).toMatch(/551/));
+    expect(within(card).getByText('Vlucht + hotel vanaf')).toBeInTheDocument();
+    expect(within(card).queryByText('Vanaf')).not.toBeInTheDocument();
+    expect(card.textContent).toMatch(/p\.p\./);
+  });
+
+  it('says hotel only when the package paid for no flight', async () => {
+    fetchPackages.mockResolvedValue({ hotels: [{ ...PKG, components: { flight: 0, hotel: 552.25 } }] });
+    renderSection(cms([HOTEL]));
+    const card = cardFor('Rixos Premium Belek');
+    await waitFor(() => expect(card.textContent).toMatch(/551/));
+    expect(within(card).getByText('Alleen hotel vanaf')).toBeInTheDocument();
+  });
+
+  it('shows the place without its flag or its shouting', () => {
+    renderSection(cms([{ ...HOTEL, location: '🇪🇸 PLAYA DE MURO, Spanje', countryCode: 'ES' }]));
+    expect(within(cardFor('Rixos Premium Belek')).getByText('Playa de Muro, Spanje')).toBeInTheDocument();
   });
 
   it('the package search failing shows no price, never the CMS one', async () => {

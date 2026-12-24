@@ -40,6 +40,9 @@ vi.mock('../../api/filters', () => ({
   // The Where filter's ScopePicker resolves zones on mount; a factory that omits an export the
   // tree imports throws at render, not at import, so every test in the file fails at once.
   fetchZones: vi.fn(() => Promise.resolve([])),
+  // The week an undated Hotel Only search prices (null = keep the default week, which is
+  // what every test here asserts against).
+  fetchUndatedStay: vi.fn(() => Promise.resolve(null)),
   fetchDestinationCountries: vi.fn(() => Promise.resolve([])),
   fetchArrivalAirports: vi.fn(() => Promise.resolve([])),
   fetchThemes: vi.fn(() => Promise.resolve([])),
@@ -388,10 +391,10 @@ describe('result card', () => {
     // The headline uses the display symbol (€, not the ISO code) — mixing "€100.00" with
     // "EUR 33.33" on one stub read as two currencies.
     expect(card.textContent).toMatch(/€/);
-    // The figure is the traveller's own share, "p.p." at its side: never a nightly rate nobody
-    // books, never the party's total or its head-count (the sidebar states the party).
-    expect(card.textContent).toMatch(/p\.p\./);
-    expect(card.textContent).not.toMatch(/\/ night|volwassen/);
+    // Hotel Only: the total for the whole stay (Levent, 23 Dec 2026), never a nightly or
+    // per-person price, and no head-count (the sidebar states the party).
+    expect(card.textContent).toMatch(/totaal verblijf/);
+    expect(card.textContent).not.toMatch(/p\.p\.|\/ night|volwassen/);
     // …and the stay is stated in DAYS, matching the Travel-time filter beside it.
     expect(card.textContent).toMatch(/\(\d+ dagen\)/);
     expect(card.textContent).not.toMatch(/\d+ nachten/);

@@ -1,0 +1,12 @@
+.wrap { max-width: 1280px; margin: 0 auto; padding: 56px 24px 72px; }
+.block + .block { margin-top: 64px; }
+.heading, .media, .line { display: block; background: #E9EEF5; animation: pulse 1.6s ease-in-out infinite; }
+.heading { width: min(360px, 70%); height: 30px; border-radius: 10px; margin-bottom: 28px; }
+.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
+.card { min-width: 0; }
+.media { aspect-ratio: 4 / 3; border-radius: 18px; }
+.line { height: 14px; border-radius: 7px; margin-top: 14px; width: 80%; }
+.short { width: 50%; }
+@keyframes pulse { 50% { opacity: 0.55; } }
+@media (max-width: 900px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: reduce) { .heading, .media, .line { animation: none; } }

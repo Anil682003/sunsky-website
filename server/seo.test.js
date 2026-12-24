@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import {
   APP_ROUTES, isKnownRoute, robotsTxt, sitemapXml, STATIC_SITEMAP_PATHS,
   organizationJsonLd, organizationScript, siteVerificationTag, holidayLandingRedirect,
-  seoBodyHtml, withRootContent,
+  seoBodyHtml, withRootContent, staticPageHeadTags, placeholderRedirect, seoPageForHotel, canonicalForHotel,
 } from './seo.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -162,7 +162,7 @@ describe('sitemapXml (SEO Master §12)', () => {
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
     expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
     expect(xml).toContain(`<loc>${ORIGIN}/</loc>`);
-    expect(xml).toContain(`<loc>${ORIGIN}/about</loc>`);
+    expect(xml).toContain(`<loc>${ORIGIN}/faq</loc>`);
   });
 
   /**
@@ -261,7 +261,7 @@ describe('organizationJsonLd (SEO Master §15)', () => {
   it('points url and logo at this site, not at the agency site', () => {
     // The Organization is being described ON holidaybooking.be; sunsky.be is a sameAs.
     expect(org.url).toBe(`${ORIGIN}/`);
-    expect(org.logo).toBe(`${ORIGIN}/sunsky-icon.png`);
+    expect(org.logo).toBe(`${ORIGIN}/sunsky-favicon.png`);
     expect(org.sameAs).toContain('https://www.sunsky.be');
   });
 
@@ -374,6 +374,13 @@ describe('seoBodyHtml', () => {
     expect(html).toContain('<p>Ontdek &lt;Turkije&gt;.</p>');
     expect(html).toContain('<article><h2>Waarom</h2><p>Omdat het kan.</p></article>');
   });
+  it('writes bullet lists and links as real HTML, escaped, an unsafe link as text', () => {
+    const html = seoBodyHtml({ authored: true, content: 'Zie [Bodrum](/all-inclusive/turkije/bodrum) & meer:\n- [Site](https://x.be/"a")\n- [Nee](javascript:alert(1))' }, esc);
+    expect(html).toContain('<p>Zie <a href="/all-inclusive/turkije/bodrum">Bodrum</a> &amp; meer:</p>');
+    expect(html).toContain('<li><a href="https://x.be/&quot;a&quot;" target="_blank" rel="noopener noreferrer">Site</a></li>');
+    expect(html).toContain('<li>[Nee](javascript:alert(1))</li>');
+    expect(html).not.toContain('href="javascript');
+  });
   it('writes nothing for a page without published text', () => {
     expect(seoBodyHtml({ authored: false, h1: 'Auto' }, esc)).toBe('');
     expect(seoBodyHtml(null, esc)).toBe('');
@@ -383,5 +390,87 @@ describe('seoBodyHtml', () => {
     expect(withRootContent(shell, '<h1>x</h1>')).toBe('<body><div id="root"><h1>x</h1></div><script></script></body>');
     expect(withRootContent(shell, '')).toBe(shell);
     expect(withRootContent(shell, '$& $1')).toContain('<div id="root">$& $1</div>');
+  });
+});
+
+/**
+ * 08.21.09 V1.0: /hotel/:hotelCode must carry the same authored text as the readable URL, and
+ * one request has to answer both what the canonical is and what the words are.
+ */
+describe('seoPageForHotel (the code form of a hotel URL)', () => {
+  const page = {
+    status: 'OK',
+    canonicalPath: '/hotel/turkije/antalya/senza-the-inn-resort-spa',
+    authored: true,
+    intro: 'Ontdek Senza.',
+    content: '## Op vakantie naar Senza\n\nVergelijk de vakanties.',
+  };
+
+  it('returns the whole page, and canonicalForHotel the path out of the same answer', async () => {
+    let calls = 0;
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async () => { calls += 1; return { ok: true, status: 200, json: async () => ({ data: page }) }; };
+    try {
+      // A code of its own per test: the lookup caches by code for the life of the process.
+      const got = await seoPageForHotel('http://admin.test/api', '770001');
+      expect(got.canonicalPath).toBe(page.canonicalPath);
+      expect(got.intro).toBe('Ontdek Senza.');
+      // The second call is served from that cache, so a crawl does not ask twice.
+      expect(await canonicalForHotel('http://admin.test/api', '770001')).toBe(page.canonicalPath);
+      expect(calls).toBe(1);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  it('answers null for a hotel the resolver does not know, and for a code that is not one', async () => {
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) });
+    try {
+      expect(await seoPageForHotel('http://admin.test/api', '770002')).toBe(null);
+      expect(await canonicalForHotel('http://admin.test/api', '770002')).toBe(null);
+      expect(await seoPageForHotel('http://admin.test/api', 'senza')).toBe(null);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+});
+
+describe('staticPageHeadTags: the sitemap pages name their own domain', () => {
+  const id = (s) => s;
+  it('gives /faq on sunsky.nl a self canonical and the reciprocal hreflang trio', () => {
+    const tags = staticPageHeadTags('/faq', 'https://www.sunsky.nl', id);
+    expect(tags).toContain('<link rel="canonical" href="https://www.sunsky.nl/faq" />');
+    expect(tags).toContain('hreflang="nl-BE" href="https://www.sunsky.be/faq"');
+    expect(tags).toContain('hreflang="nl-NL" href="https://www.sunsky.nl/faq"');
+    expect(tags).toContain('hreflang="x-default" href="https://www.sunsky.be/faq"');
+  });
+  it('gives the same page on sunsky.be its own canonical', () => {
+    expect(staticPageHeadTags('/faq', 'https://www.sunsky.be', id))
+      .toContain('<link rel="canonical" href="https://www.sunsky.be/faq" />');
+  });
+  it('covers every sitemap page except the homepage, which has its own branch', () => {
+    for (const p of STATIC_SITEMAP_PATHS.filter((x) => x !== '/')) {
+      expect(staticPageHeadTags(p, 'https://www.sunsky.nl', id)).toContain(`https://www.sunsky.nl${p}"`);
+    }
+    expect(staticPageHeadTags('/', 'https://www.sunsky.nl', id)).toBe('');
+  });
+  it('drops a trailing slash and leaves other app pages alone', () => {
+    expect(staticPageHeadTags('/transfers/', 'https://www.sunsky.nl', id)).toContain('href="https://www.sunsky.nl/transfers" />');
+    for (const p of ['/results', '/checkout', '/account', '/hotel/123', '/login']) expect(staticPageHeadTags(p, 'https://www.sunsky.nl', id)).toBe('');
+  });
+});
+
+describe('placeholderRedirect: an address without a page of its own opens the published one', () => {
+  it('sends the four of them on, with or without a trailing slash, and leaves every other path alone', () => {
+    expect(placeholderRedirect('/about')).toBe('/p/about-sunsky');
+    expect(placeholderRedirect('/contact/')).toBe('/p/about-sunsky#contact');
+    expect(placeholderRedirect('/hotels')).toBe('/alleen-hotel-boeken');
+    expect(placeholderRedirect('/packages')).toBe('/');
+    for (const p of ['/', '/faq', '/flights', '/hotels-antalya', '/hotel/123', '/about/x', '//']) expect(placeholderRedirect(p)).toBeNull();
+  });
+
+  it('none of them is in the sitemap', () => {
+    for (const p of STATIC_SITEMAP_PATHS) expect(placeholderRedirect(p)).toBeNull();
   });
 });

@@ -8,7 +8,7 @@ import {
 import { useBrandLogo } from '../../hooks/useBrandLogo';
 import styles from './Register.module.css';
 import LanguageMenu from './LanguageMenu';
-import { useRegister, sendRegistrationCode, guestTarget, prefillEmail } from '../../api';
+import { useRegister, sendRegistrationCode, guestTarget, prefillEmail, useHomepageConfig } from '../../api';
 import { useToast } from '../../context/ToastContext';
 import { countryName } from '../../utils/countryName';
 import { flagUrl } from '../../utils/countryFlag';
@@ -16,6 +16,9 @@ import i18n from '../../i18n';
 import RegisterVerify from './RegisterVerify';
 import SelectMenu from '../../components/SelectMenu/SelectMenu';
 import CalendarPopover from '../../components/DateInput/CalendarPopover';
+
+// One mark per promise, in the CMS order: price, experience, safe payment.
+const TRUST_ICONS = [Tag, Users, Shield];
 
 /* The option lists below are the dashboard's lists, verbatim. Registrations
    land in the same tables agents type into, so the values have to match or a
@@ -490,6 +493,8 @@ function CompanyToggle({ checked, onChange }) {
 export default function Register() {
   // The logo the dashboard sets, with the bundled one showing until it lands.
   const brandLogo = useBrandLogo();
+  const { data: homepage } = useHomepageConfig();
+  const trustRows = (homepage?.trustItems ?? []).filter((r) => r?.title).slice(0, TRUST_ICONS.length);
   const { t } = useTranslation('auth');
   const navigate = useNavigate();
   // Whatever sent them here ({ from, resume }) goes with them to sign in and back, and comes
@@ -671,31 +676,23 @@ export default function Register() {
           <Trans i18nKey="auth:register.brandTitle" t={t}>Start your next<br /><em>adventure</em> today</Trans>
         </h2>
         <p className={styles.brandSub}>
-          {t('auth:register.brandSub', 'Join thousands of travellers who trust SunSky for unforgettable holidays at guaranteed best prices.')}
+          {t('auth:register.brandSub', 'Create your account and find your bookings and documents in one place.')}
         </p>
 
+        {/* The first three promises SUNSKY publishes (CMS → Homepage → Trust); nothing built in. */}
         <ul className={styles.trustList}>
-          <li className={styles.trustItem}>
-            <span className={styles.trustIcon}><Shield aria-hidden="true" /></span>
-            <span className={styles.trustText}>
-              <strong>{t('auth:register.trustSecure', 'Secure & GDPR-compliant')}</strong>
-              <span>{t('auth:register.trustSecureSub', 'Your data is always protected')}</span>
-            </span>
-          </li>
-          <li className={styles.trustItem}>
-            <span className={styles.trustIcon}><Tag aria-hidden="true" /></span>
-            <span className={styles.trustText}>
-              <strong>{t('auth:register.trustBestPrice', 'Best price guarantee')}</strong>
-              <span>{t('auth:register.trustBestPriceSub', 'Unbeatable deals on top destinations')}</span>
-            </span>
-          </li>
-          <li className={styles.trustItem}>
-            <span className={styles.trustIcon}><Users aria-hidden="true" /></span>
-            <span className={styles.trustText}>
-              <strong>{t('auth:register.trustHappyCustomers', 'Happy customers worldwide')}</strong>
-              <span>{t('auth:register.trustHappyCustomersSub', 'Trusted by 500+ travel destinations')}</span>
-            </span>
-          </li>
+          {trustRows.map((row, i) => {
+            const TrustIcon = TRUST_ICONS[i];
+            return (
+              <li key={row.title} className={styles.trustItem}>
+                <span className={styles.trustIcon}><TrustIcon aria-hidden="true" /></span>
+                <span className={styles.trustText}>
+                  <strong>{row.title}</strong>
+                  <span>{row.description}</span>
+                </span>
+              </li>
+            );
+          })}
         </ul>
 
         <p className={styles.quote}>

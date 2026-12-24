@@ -401,3 +401,101 @@ describe('reliability (Tracking Master §25)', () => {
     expect(Array.isArray(window.dataLayer)).toBe(true);
   });
 });
+
+/* ══════════ marketing consent granted after the page has loaded ══════════ */
+
+/**
+ * A Consent Mode update unblocks an advertising tag; it does not fire one. A tag whose
+ * trigger is "All Pages" has already had its chance by the time the container is running, so
+ * a visitor who accepts analytics first and marketing later leaves the Meta Pixel unblocked
+ * and untriggered for the rest of the visit. The site gives the container something to listen
+ * for — but only when All Pages cannot cover it, or the page is measured twice.
+ */
+describe('marketing consent granted after the page has loaded', () => {
+  const MARKETING_EVENT = 'marketing_consent_granted';
+
+  /** Render the real provider with a probe that hands the consent API back out. */
+  const harness = async () => {
+    const { render, act } = await import('@testing-library/react');
+    const { ConsentProvider, useConsent } = await import('../context/ConsentContext');
+    const { default: Analytics } = await import('./Analytics');
+    let api = null;
+    const Probe = () => { api = useConsent(); return null; };
+    render(<ConsentProvider><Analytics /><Probe /></ConsentProvider>);
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    return { get api() { return api; }, act };
+  };
+
+  /** What `isGtmLoaded()` reads: the container runtime, present once it has booted. */
+  const containerIsRunning = () => { window.google_tag_manager = { 'GTM-TEST123': {} }; };
+
+  const marketingEvents = () => events().filter((e) => e.event === MARKETING_EVENT);
+
+  beforeEach(() => {
+    document.cookie = 'sunsky_consent=; max-age=0; path=/';
+    delete window.google_tag_manager;
+  });
+
+  it('announces the grant when the container is already on the page', async () => {
+    const h = await harness();
+
+    // Analytics only: the container loads and fires its own triggers for THIS page view.
+    await h.act(async () => { h.api.setCategories({ analytics: true, marketing: false, external_media: false }); });
+    containerIsRunning();
+    expect(marketingEvents()).toHaveLength(0);
+
+    // Marketing arrives a minute later. Nothing in the container will fire on its own now.
+    await h.act(async () => { h.api.setCategories({ analytics: true, marketing: true, external_media: false }); });
+    expect(marketingEvents()).toHaveLength(1);
+    expect(marketingEvents()[0]).toMatchObject({ marketing_consent: 'granted', tracking_environment: 'uat' });
+  });
+
+  it('stays quiet when the container has not booted yet, which is the ordinary acceptance', async () => {
+    const h = await harness();
+
+    // Nothing was granted before, so loading the container is what happens next and its own
+    // All Pages trigger fires the Pixel. A second announcement here is a duplicate PageView.
+    await h.act(async () => { h.api.setCategories({ analytics: true, marketing: true, external_media: false }); });
+    expect(marketingEvents()).toHaveLength(0);
+  });
+
+  it('does not announce again when the notice is reopened and the same answer is saved', async () => {
+    const h = await harness();
+    await h.act(async () => { h.api.setCategories({ analytics: true, marketing: false, external_media: false }); });
+    containerIsRunning();
+    await h.act(async () => { h.api.setCategories({ analytics: true, marketing: true, external_media: false }); });
+    expect(marketingEvents()).toHaveLength(1);
+
+    await h.act(async () => { h.api.setCategories({ analytics: true, marketing: true, external_media: true }); });
+    expect(marketingEvents()).toHaveLength(1);
+  });
+
+  it('is never announced for a visitor who refuses marketing', async () => {
+    const h = await harness();
+    containerIsRunning();
+    await h.act(async () => { h.api.setCategories({ analytics: true, marketing: false, external_media: false }); });
+    expect(marketingEvents()).toHaveLength(0);
+  });
+
+  /**
+   * Withdrawal has to stop Meta in this tab, not at the next page load. A third party already
+   * running cannot be called back, so the provider reloads: the new page has denied defaults
+   * and never loads the container at all.
+   */
+  it('reloads the page when marketing is withdrawn, which is what actually stops Meta', async () => {
+    const reload = vi.fn();
+    const original = window.location;
+    delete window.location;
+    window.location = { ...original, protocol: 'http:', reload };
+
+    const h = await harness();
+    await h.act(async () => { h.api.setCategories({ analytics: true, marketing: true, external_media: false }); });
+    expect(reload).not.toHaveBeenCalled();
+
+    await h.act(async () => { h.api.setCategories({ analytics: true, marketing: false, external_media: false }); });
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(A.isCollectionAllowed()).toBe(true); // analytics is still on; only Meta stopped
+
+    window.location = original;
+  });
+});

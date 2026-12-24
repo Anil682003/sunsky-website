@@ -19,12 +19,13 @@ export default function SectionHead({
   const words = String(title ?? '').trim().split(/\s+/).filter(Boolean);
   const last = accent ? words.pop() : null;
   const lead = words.join(' ');
+  if (!lead && !last && !eyebrow && !subtitle && !action) return null;
 
   return (
     <header className={`${styles.head} ${align === 'center' ? styles.center : ''}`}>
       <div className={styles.text}>
         {eyebrow && <p className={`${styles.eyebrow} ${rule ? styles.eyebrowRule : ''}`}>{eyebrow}</p>}
-        <h2 id={id} className={styles.title}>
+        {(lead || last) && <h2 id={id} className={styles.title}>
           {lead}
           {last && (
             <>
@@ -39,7 +40,7 @@ export default function SectionHead({
               </span>
             </>
           )}
-        </h2>
+        </h2>}
         {subtitle && <p className={styles.sub}>{cmsText(subtitle)}</p>}
       </div>
       {action && <div className={styles.action}>{action}</div>}

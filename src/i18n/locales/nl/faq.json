@@ -50,5 +50,9 @@
   "subs": {
     "all": "Alle",
     "filter": "Filter {{category}}"
+  },
+  "unavailable": {
+    "title": "De vragen kunnen even niet getoond worden",
+    "text": "Probeer het zo meteen opnieuw, of neem contact op met ons team."
   }
 }

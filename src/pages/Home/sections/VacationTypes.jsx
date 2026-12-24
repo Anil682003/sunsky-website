@@ -22,7 +22,6 @@ const boardUrl = (code, label) => {
   qs.set('transport', 'package');   // homepage links open Flight + Hotel (utils/cmsDestinations)
   return `/results?${qs.toString()}`;
 };
-const searchUrl = (params) => `/results?${new URLSearchParams({ ...params, transport: 'package' }).toString()}`;
 
 // A dashboard card can carry a list of filter criteria instead of a single board code. Each is
 // { filterKey, value, label }; criteria sharing a filterKey OR together, which is exactly how the
@@ -77,12 +76,6 @@ export const criteriaUrl = (criteria, cardTitle, { match, min, excludeAdultsOnly
   qs.set('transport', 'package');
   return `/results?${qs.toString()}`;
 };
-
-const FALLBACK_TYPES = [
-  { key:'allInclusive', label:'Worry-Free',    title:'All Inclusive',    desc:'Everything taken care of. Just relax and enjoy.',     img:'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=800&q=80', href: boardUrl('AI', 'All Inclusive') },
-  { key:'adultsOnly', label:'Premium Escape',title:'Adults Only',      desc:'Tranquil retreats for couples and friends.',           img:'https://images.unsplash.com/photo-1540541338287-41700207dee6?w=800&q=80', href: searchUrl({ adultsOnly: '1' }) },
-  { key:'family', label:'Family Fun',    title:'Family Friendly',  desc:"Fun for the whole family with kids' activities.",      img:'https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?w=800&q=80', href: searchUrl({ kids: '340' }) },
-];
 
 const ArrowIcon = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -159,16 +152,15 @@ export default function VacationTypes({ cms }) {
   const { t } = useTranslation('home');
   const { data: holidayTypes } = useHolidayTypes();
   const sh = cms?.sectionHeaders?.vacationTypes;
-  const tag      = sh?.tag      || t('vacationTypes.tag', 'Curated');
-  const title    = sh?.title    || t('vacationTypes.title', 'Your favorite type of vacation');
-  const subtitle = sh?.subtitle || t('vacationTypes.subtitle', 'Curated experiences designed around how you love to travel.');
+  const tag      = sh?.tag || '';
+  const title    = sh?.title || '';
+  const subtitle = sh?.subtitle || '';
 
   // "Display on Sunsky website" (CMS → Homepage → Theme Holidays, 18 Nov 2026): an unticked card
   // stays in the CMS but is not shown. A card saved before the box existed is shown.
-  const hasCmsCards = cms?.vacationTypes?.length > 0;
-  const shownCards = hasCmsCards ? cms.vacationTypes.filter((v) => v && v.showOnWebsite !== false) : [];
-  const types = hasCmsCards
-    ? shownCards.map((v) => {
+  const types = (cms?.vacationTypes ?? [])
+    .filter((v) => v && v.showOnWebsite !== false)
+    .map((v) => {
         const search = cardSearch(v, holidayTypes);
         const criteria = uniqueCriteria(Array.isArray(search?.criteria) ? search.criteria : []);
         // Criteria win over boardCode, which the dashboard keeps mirrored so a stale bundle that
@@ -202,16 +194,9 @@ export default function VacationTypes({ cms }) {
                       .filter((c) => c.text)
             : [],
         };
-      })
-    : FALLBACK_TYPES.map((v) => ({
-        ...v,
-        label: t(`vacationTypes.types.${v.key}.label`, v.label),
-        title: t(`vacationTypes.types.${v.key}.title`, v.title),
-        desc: t(`vacationTypes.types.${v.key}.desc`, v.desc),
-        buttonText: t('vacationTypes.explore', 'Explore'),
-      }));
+      });
 
-  // Every CMS card switched off: no section at all (never the built-in sample cards).
+  // No card published, or every one switched off: no section at all.
   if (types.length === 0) return null;
 
   return (
@@ -225,7 +210,7 @@ export default function VacationTypes({ cms }) {
             return (
             <article key={i} className={styles.card}>
               <div className={styles.media}>
-                <img src={vac.img} alt={vac.title} loading="lazy" />
+                {vac.img && <img src={vac.img} alt={vac.title} loading="lazy" />}
                 {showBadge && <span className={styles.label}>{vac.label}</span>}
               </div>
               <div className={styles.body}>

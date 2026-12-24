@@ -41,6 +41,9 @@ vi.mock('../../api/filters', () => ({
   fetchCountries: vi.fn(() => Promise.resolve([{ code: 'TR', name: 'Turkije' }, { code: 'MV', isoCode: 'MV', name: 'Malediven' }])),
   fetchDestinations: vi.fn(() => Promise.resolve([])),
   fetchZones: vi.fn(() => Promise.resolve([])),
+  // The week an undated Hotel Only search prices (null = keep the default week, which is
+  // what every test here asserts against).
+  fetchUndatedStay: vi.fn(() => Promise.resolve(null)),
   fetchDestinationCountries: vi.fn(() => Promise.resolve([])),
   fetchArrivalAirports: vi.fn(() => Promise.resolve([])),
   fetchDepartureAirports: vi.fn(() => Promise.resolve({ airports: [], filtered: null, cacheHasData: false })),
@@ -301,7 +304,7 @@ describe('the Flight + Hotel card', () => {
 });
 
 describe('the Hotel Only card', () => {
-  it('the check-in date and stay length, "Hotel vanaf", the centred p.p. price, and nothing about flights', async () => {
+  it('the check-in date and stay length, "Hotel vanaf", the centred total of the stay, and nothing about flights', async () => {
     ROWS = [row('201', 501)];
     renderAt(HOTEL_ONLY);
     const card = await cardOf('201');
@@ -309,9 +312,10 @@ describe('the Hotel Only card', () => {
     expect(text).toMatch(/15 dec 2026/);                 // the searched check-in
     expect(text).toMatch(/\(8 dagen\)/);                 // 7 nights, counted in days like the filter beside it
     expect(text).toMatch(/Hotel vanaf/);
-    expect(text).toMatch(/€251p\.p\./);                  // 501 for two
+    // The total for the whole stay, never per person (Levent, 23 Dec 2026).
+    expect(text).toMatch(/€501totaal verblijf/);
     expect(within(card).getByRole('link', { name: /bekijk vakantie/i })).toHaveAttribute('href', expect.stringContaining('/hotel/201'));
-    expect(text).not.toMatch(/Vanaf [A-Z]|Rechtstreeks|bagage|Vlucht|volwassen|per persoon|501/i);
+    expect(text).not.toMatch(/Vanaf [A-Z]|Rechtstreeks|bagage|Vlucht|volwassen|per persoon|p\.p\.|251/i);
     expect(card.querySelector('[class*="rcDirectPill"]')).toBeNull();
     expect(card.querySelector('[class*="rcBags"]')).toBeNull();
   });

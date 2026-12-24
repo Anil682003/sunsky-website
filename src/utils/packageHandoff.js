@@ -14,10 +14,33 @@
 //   pkgDays           the trip length in days
 // The stay is `checkIn` / `checkOut`, as before.
 
+import { baggageOf } from './flightFilters';
+
 const up = (s) => String(s ?? '').trim().toUpperCase();
 const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v ?? ''));
 const isIata = (v) => /^[A-Z]{3}$/.test(up(v));
 /** Nights between two dates, read off the dates themselves (never a separately stated count). */
+/**
+ * Whether the package's fare carries checked baggage both ways: true, false (both directions
+ * state an allowance and one has none), or null (not stated). The results card prints its
+ * "Ruimbagage inbegrepen" from the same facts, so the hotel page can keep what the card said
+ * (Levent, 20 Dec 2026: the card said included, the live check defaulted to a cheaper fare
+ * without it).
+ */
+export function packageCheckedBag(flight) {
+  const dirs = [flight?.outbound, flight?.inbound];
+  const of = (d) => {
+    const b = d?.baggage;
+    if (!b) return null;
+    if (Number(b.checkedKg) > 0 || Number(b.checkedPieces) > 0) return true;
+    return b.checkedKg != null || b.checkedPieces != null ? false : null;
+  };
+  const v = dirs.map(of);
+  if (v.every((x) => x === true)) return true;
+  if (v.some((x) => x === false)) return false;
+  return null;
+}
+
 const nightsOf = (ci, co) => (isDate(ci) && isDate(co) ? Math.round((Date.parse(co) - Date.parse(ci)) / 86_400_000) : null);
 /** A leg's local departure to the minute ("2026-12-11T18:35"), or '' when it has none. */
 const minuteOf = (v) => {
@@ -96,6 +119,7 @@ export function packageFromOffer(offer) {
     outLegs: decodeLegs(encodeLegs(outLegs)),
     backLegs: decodeLegs(encodeLegs(backLegs)),
     flightPrice: Number(offer?.components?.flight ?? f?.price),
+    checkedBag: packageCheckedBag(f),
   };
   if (!Number.isFinite(pkg.flightPrice) || pkg.flightPrice <= 0) pkg.flightPrice = null;
   return validPackage(pkg) ? pkg : null;
@@ -114,6 +138,7 @@ export function packageParams(offer) {
   };
   if (p.flightPrice != null) out.pkgFlight = String(p.flightPrice);
   if (p.travelDays) out.pkgDays = String(p.travelDays);
+  if (p.checkedBag != null) out.pkgBag = p.checkedBag ? '1' : '0';
   return out;
 }
 
@@ -131,6 +156,7 @@ export function packageFromParams(get) {
     travelDays: Number(g('pkgDays')) || null,
     outLegs: decodeLegs(g('pkgOut')), backLegs: decodeLegs(g('pkgBack')),
     flightPrice: Number(g('pkgFlight')) > 0 ? Number(g('pkgFlight')) : null,
+    checkedBag: g('pkgBag') === '1' ? true : g('pkgBag') === '0' ? false : null,
   };
   return validPackage(pkg) ? pkg : null;
 }
@@ -161,6 +187,9 @@ export function confirmBody(pkg, party) {
     adults: party.adults, children: party.children, infants: party.infants,
     outbound: { legs: legs(pkg.outLegs) }, inbound: { legs: legs(pkg.backLegs) },
     ...(pkg.flightPrice != null ? { totalPrice: pkg.flightPrice } : {}),
+    // The card's fare had checked baggage: the confirm keeps a fare with it when one is sold, not
+    // a cheaper one of the same flights without (DUS-LIS EW 9602/9603, Levent 22 Dec 2026).
+    ...(pkg.checkedBag === true ? { checkedBag: true } : {}),
     // API Settings: the package's flight, checked against the Flight + Hotel supplier rules.
     productType: 'FLIGHT_HOTEL',
   };
@@ -190,7 +219,10 @@ export function mergePackageFlight(flights, confirmed, pkg, sigOf, confirmStatus
   const list = [...flights, ...confirmed.filter((f) => flightIsPackage(f, pkg))]
     .sort((a, b) => a.totalPrice - b.totalPrice)
     .filter((f) => { const s = sigOf(f); if (seen.has(s)) return false; seen.add(s); return true; });
-  const hit = list.find((f) => flightIsPackage(f, pkg));
+  // The same flights can come back as several fares. When the card's fare had checked baggage,
+  // the package flight is the cheapest of them WITH it (Levent, 22 Dec 2026); else the cheapest.
+  const hits = list.filter((f) => flightIsPackage(f, pkg));
+  const hit = (pkg?.checkedBag === true && hits.find((f) => baggageOf(f) === 'included')) || hits[0];
   const status = hit ? PACKAGE_FLIGHT.CONFIRMED
     : confirmStatus === 'NOT_AVAILABLE' ? PACKAGE_FLIGHT.NOT_AVAILABLE
       : PACKAGE_FLIGHT.UNKNOWN;

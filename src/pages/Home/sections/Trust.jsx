@@ -1,19 +1,15 @@
 import styles from './Trust.module.css';
-import { INSURANCE_MARKS } from '../../../utils/insuranceMarks';
 import { resolveCmsImageUrl } from '../../../utils/cmsImage';
 import { cmsText } from '../../../utils/cmsText';
 import CmsLink from '../../../components/CmsLink/CmsLink';
 import { useTranslation } from 'react-i18next';
 
-const FALLBACK_ITEMS = [
-  { key:'bestPrice', title:'Best Price Guarantee', desc:"Found it cheaper? We'll match and beat it.",
-    icon:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82z"/><circle cx="7" cy="7" r="1.5" fill="currentColor"/></svg> },
-  { key:'noFees', title:'No Booking Fees', desc:'What you see is what you pay. Zero hidden charges.',
-    icon:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M19 7.5V6a2 2 0 00-2-2H5.5A2.5 2.5 0 003 6.5v11A2.5 2.5 0 005.5 20H19a2 2 0 002-2v-1.5"/><path d="M3 6.5A2.5 2.5 0 005.5 9H20a1 1 0 011 1v2.5h-4.2a2 2 0 100 4H21"/></svg> },
-  { key:'securePayment', title:'Secure Payment', desc:'256-bit SSL encryption on every transaction.',
-    icon:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="4.5" width="20" height="15" rx="3"/><path d="M2 9.5h20"/><path d="M6 15h4"/></svg> },
-  { key:'trustedPartners', title:'Trusted Partners', desc:'Only verified hotels and airlines.',
-    icon:<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg> },
+// The mark on a promise that has no picture of its own, by position.
+const ICONS = [
+  <svg key="tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82z"/><circle cx="7" cy="7" r="1.5" fill="currentColor"/></svg>,
+  <svg key="wallet" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M19 7.5V6a2 2 0 00-2-2H5.5A2.5 2.5 0 003 6.5v11A2.5 2.5 0 005.5 20H19a2 2 0 002-2v-1.5"/><path d="M3 6.5A2.5 2.5 0 005.5 9H20a1 1 0 011 1v2.5h-4.2a2 2 0 100 4H21"/></svg>,
+  <svg key="card" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="4.5" width="20" height="15" rx="3"/><path d="M2 9.5h20"/><path d="M6 15h4"/></svg>,
+  <svg key="people" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>,
 ];
 
 /**
@@ -39,36 +35,20 @@ const ARROW = (
 );
 
 /**
- * The guarantee seal for a slot the dashboard left EMPTY.
- *
- * Position alone is not enough. The seals live at indices 4 and 5 because that is where the
- * dashboard's two blank entries sit today, but the moment anyone adds or reorders a promise in
- * the dashboard, index 4 is a different card — and stamping "Verzekerd tegen Insolventie" onto
- * whatever marketing line happens to land there would be the site asserting insolvency cover
- * over unrelated copy. So a seal is only ever placed where the agency wrote nothing at all,
- * which is exactly the slot they left for it. Reorder the list and the seals simply stop
- * appearing, which is visible and harmless; the alternative is quietly wrong.
+ * The picture uploaded on this trust row in the CMS, or null. There is no built-in seal: a guarantee
+ * mark carries a year and an insurer's name, so only the one SUNSKY published may show.
  */
-const markFor = (item, i) => {
-  // An uploaded logo is an explicit instruction: show THIS picture on THIS row. It wins over
-  // everything below, and it may carry words, because the person who uploaded it also wrote
-  // them and nothing is being asserted on their behalf.
+const markFor = (item) => {
   const uploaded = resolveCmsImageUrl(item?.imageUrl);
-  if (uploaded) {
-    return { img: uploaded, alt: item?.imageAlt || item?.title || '' };
-  }
-
-  const hasWords = Boolean(item?.title || item?.description || item?.desc);
-  if (hasWords) return null;
-  return INSURANCE_MARKS[i - INSURANCE_MARKS.offset] || null;
+  return uploaded ? { img: uploaded, alt: item?.imageAlt || item?.title || '' } : null;
 };
 
 export default function Trust({ cms }) {
   const { t } = useTranslation('home');
   const sh = cms?.sectionHeaders?.trust;
-  const tag      = sh?.tag      || t('trust.tag', 'Trust');
-  const title    = sh?.title    || t('trust.title', 'Why book with Sunsky?');
-  const subtitle = sh?.subtitle || t('trust.subtitle', 'Thousands of travellers trust us for stress-free holidays.');
+  const tag      = sh?.tag || '';
+  const title    = sh?.title || '';
+  const subtitle = sh?.subtitle || '';
 
   // The heading is written out here instead of coming from SectionHead: this section runs at
   // its own scale over the photograph, and its last word is picked out in brand blue rather
@@ -77,32 +57,20 @@ export default function Trust({ cms }) {
   const lastWord = words.pop();
   const leadWords = words.join(' ');
 
-  // A card is a PROMISE (icon + words, written in the dashboard) or a SEAL (a guarantee mark
-  // we hold, drawn from the assets). The dashboard's own text still wins on a seal card, so the
-  // client can word the cover however their insurer requires without a release; where they have
-  // written nothing, the seal stands on its own rather than being captioned with a claim about
-  // financial protection that nobody has approved.
-  const items = (cms?.trustItems?.length > 0)
-    ? cms.trustItems.map((row, i) => {
-        const mark = markFor(row, i);
-        return {
-          title: row.title || mark?.title || '',
-          desc: row.description || row.desc || mark?.desc || '',
-          // Where the dashboard wants this card to go. Read off the same row the words come
-          // from, so the person who writes a seal's caption also sets where it points.
-          url: row.url || row.link || '',
-          mark,
-          icon: mark ? null : FALLBACK_ITEMS[i % FALLBACK_ITEMS.length].icon,
-        };
-      })
-      // An entry with no words and no seal is an empty slot in the dashboard, not a card. It
-      // used to render as a blank dashed rectangle on the live homepage.
-      .filter((it) => it.mark || it.title || it.desc)
-    : FALLBACK_ITEMS.map((it) => ({
-        ...it,
-        title: t(`trust.items.${it.key}.title`, it.title),
-        desc: t(`trust.items.${it.key}.desc`, it.desc),
-      }));
+  // A card is a PROMISE (icon + words) or a SEAL (the picture uploaded on the row), all from the CMS.
+  // A row with neither words nor a picture is an empty slot, not a card.
+  const items = (cms?.trustItems ?? []).map((row, i) => {
+    const mark = markFor(row);
+    return {
+      title: row?.title || '',
+      desc: row?.description || row?.desc || '',
+      // Where the dashboard wants this card to go, off the same row the words come from.
+      url: row?.url || row?.link || '',
+      mark,
+      icon: mark ? null : ICONS[i % ICONS.length],
+    };
+  }).filter((it) => it.mark || it.title || it.desc);
+  if (items.length === 0) return null;
 
   return (
     <section className={styles.section}>

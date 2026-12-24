@@ -30,11 +30,14 @@ import zlib from 'node:zlib';
 import { promisify } from 'node:util';
 import { hotelImage } from '../src/utils/hotelImage.js';
 import { localizedDescription } from '../src/utils/hotelContentLanguage.js';
+import { hotelDescription, hotelPlace, hotelTitle } from '../src/utils/hotelHead.js';
+import { movedTo } from '../src/utils/movedTo.js';
 import {
-  robotsTxt, sitemapXml, isKnownRoute, STATIC_SITEMAP_PATHS, holidayLandingRedirect,
-  resolveSeoPage, seoHeadTags, seoSitemapPaths, canonicalForHotel, organizationScript, siteVerificationTag,
+  robotsTxt, sitemapXml, isKnownRoute, holidayLandingRedirect, placeholderRedirect,
+  seoHotelSitemapPaths, sitemapIndexXml, sitemapFiles, pagesSitemapPaths, PAGES_SITEMAP, hotelSitemapNumber, hotelSitemapChunk,
+  resolveSeoPage, seoHeadTags, seoSitemapPaths, seoPageForHotel, organizationScript, siteVerificationTag, withHotelPageValues,
   seoBodyHtml, withRootContent,
-  siteForHost, hreflangTags,
+  siteForHost, hreflangTags, staticPageHeadTags,
 } from './seo.js';
 import { countryOfIp, clientIp } from './geo.js';
 import { startPricingRounding, withRoundingMeta } from './pricingRounding.js';
@@ -202,9 +205,8 @@ const dayMonth = (iso) => {
 
 function hotelPreview(code, rec, qs) {
   const name = rec?.name?.trim() || qs.get('name')?.trim() || `Hotel ${code}`;
-  const city = rec?.cityName || rec?.city || qs.get('loc') || '';
-  const zone = rec?.zoneName && rec.zoneName.toLowerCase() !== String(city).toLowerCase() ? rec.zoneName : '';
-  const place = [zone, city].filter(Boolean).join(', ');
+  // The same place, title and description the hotel page writes in the tab (src/utils/hotelHead.js).
+  const place = hotelPlace({ zoneName: rec?.zoneName, city: rec?.cityName || rec?.city || qs.get('loc') || '' });
   const stars = Number(rec?.stars) || Number(qs.get('stars')) || 0;
 
   // Master image first — the admin's visualOrder is what the gallery honours, so the
@@ -233,22 +235,15 @@ function hotelPreview(code, rec, qs) {
   ].filter(Boolean).join(' · ');
 
   // The Dutch description row when the backfill has one for this hotel, English otherwise.
-  const blurb = localizedDescription(rec, 'nl').replace(/\s+/g, ' ').trim();
-  const lead = [
-    stars ? `${stars}-sterren` : '',
-    place ? `in ${place}` : '',
-  ].filter(Boolean).join(' ');
-
-  let description = [lead ? `${lead[0].toUpperCase()}${lead.slice(1)}.` : '', stay ? `${stay}.` : '', blurb]
-    .filter(Boolean).join(' ');
-  if (description.length > 200) description = `${description.slice(0, 197).trimEnd()}…`;
+  const blurb = localizedDescription(rec, 'nl');
+  const description = hotelDescription({ name, stars, place, stay, blurb });
   // No price in the card on purpose: a preview is cached by the platform for a long time
   // and the fare in the link is a search-time figure — a stale price on a permanent card
   // is a promise the booking flow can't keep.
 
   return {
-    title: place ? `${name} — ${place} | Sunsky` : `${name} | Sunsky`,
-    description: description || `Boek ${name} bij Sunsky. Veilig betalen, geen boekingskosten, directe bevestiging.`,
+    title: hotelTitle(name, place),
+    description,
     image,
     imageSize: sized ? { w: 800, h: 533 } : null,
   };
@@ -432,16 +427,49 @@ const server = http.createServer(async (req, res) => {
         'text/plain; charset=utf-8', 3600);
       return;
     }
+    /* The sitemap index and the files it names (08.21 §1). Every file is this domain's
+       own: www.sunsky.be lists sunsky.be URLs, www.sunsky.nl its own. */
     if (pathname === '/sitemap.xml') {
-      // The eight hand-written routes plus every permanent SEO page the resolver will
-      // actually serve. §12: only PUBLISHED + INDEX + HTTP 200 canonical pages, which is
-      // what /seo/urls already filters for, so nothing here can list a 404.
-      const seoPaths = await seoSitemapPaths(ADMIN_API);
-      sendText(res, sitemapXml(site.origin, [...STATIC_SITEMAP_PATHS, ...seoPaths]),
+      const hotelPaths = await seoHotelSitemapPaths(ADMIN_API);
+      sendText(res, sitemapIndexXml(site.origin, sitemapFiles(hotelPaths.length)),
         req.method, 'application/xml; charset=utf-8', 3600);
       return;
     }
+    if (pathname === PAGES_SITEMAP) {
+      // The eight hand-written routes plus every permanent SEO page the resolver will
+      // actually serve. §12: only PUBLISHED + INDEX + HTTP 200 canonical pages, which is
+      // what /seo/urls already filters for, so nothing here can list a 404. Hotels are in
+      // the hotel sitemaps, so not here as well.
+      const [seoPaths, hotelPaths] = await Promise.all([seoSitemapPaths(ADMIN_API), seoHotelSitemapPaths(ADMIN_API)]);
+      sendText(res, sitemapXml(site.origin, pagesSitemapPaths(seoPaths, hotelPaths)),
+        req.method, 'application/xml; charset=utf-8', 3600);
+      return;
+    }
+    // The old logo's address, still in shared links and search results, and the icon browsers ask for
+    // by themselves: both answer with the approved icon (23 Dec 2026).
+    if (pathname === '/sunsky-icon.png' || pathname === '/favicon.ico') {
+      res.writeHead(301, { Location: '/sunsky-favicon.png', 'Cache-Control': 'no-cache' });
+      res.end();
+      return;
+    }
 
+    const hotelSitemap = hotelSitemapNumber(pathname);
+    if (hotelSitemap) {
+      const chunk = hotelSitemapChunk(await seoHotelSitemapPaths(ADMIN_API), hotelSitemap);
+      if (chunk) {
+        sendText(res, sitemapXml(site.origin, chunk), req.method, 'application/xml; charset=utf-8', 3600);
+        return;
+      }
+    }
+
+    /* /about, /contact, /hotels and /packages have no page of their own yet: the published one opens. */
+    const published = placeholderRedirect(pathname);
+    if (published) {
+      const [to, hash] = published.split('#');
+      res.writeHead(302, { Location: `${to}${url.search}${hash ? `#${hash}` : ''}`, 'Cache-Control': 'no-cache' });
+      res.end();
+      return;
+    }
     /* A holiday type has ONE landing page, /<slug> (Levent, 9 Dec 2026): the destination
        cards with the SEO page's text in them. The old /holidays/<slug> answers a permanent
        redirect so links, bookmarks and Google all end up on that one URL. Only a plain slug
@@ -464,17 +492,26 @@ const server = http.createServer(async (req, res) => {
       // the same record on mount anyway, so nothing is lost but the tab title.
       const usable = rec || (cached && Date.now() - cached.at < TTL_MS ? cached.rec : null);
       if (usable || isCrawler) {
-        const shared = `${site.origin}${pathname}${url.search}`;
         /* The canonical points at the READABLE URL when the hotel has one.
            §8 allows one canonical page per Hotelbeds code, and
            /hotel/turkije/antalya/monart-city now serves the same page as /hotel/1672. This
            tells Google which of the two to keep without redirecting the code URLs already
            sitting in shares, favourites and emails. Falls back to self-canonical whenever
            the readable URL cannot be built or the admin API has no answer. */
-        const readable = await canonicalForHotel(ADMIN_API, code);
+        const seoPage = await seoPageForHotel(ADMIN_API, code);
+        const readable = seoPage?.canonicalPath || null;
         const canonical = `${site.origin}${readable || pathname}`;
-        const preview = hotelPreview(code, usable, url.searchParams);
-        await sendHtml(req, res, stamp(html, preview, shared, canonical, { locale: site.locale, canonicalPath: readable || pathname }), req.method);
+        // The permanent page's title, description and image where its author set them, as the
+        // tab shows once the page starts (useHotelHead): one page under one name (08.21 §3, §6).
+        const preview = withHotelPageValues(hotelPreview(code, usable, url.searchParams), seoPage);
+        // A share card links to the PERMANENT URL (08.21 §7), still with the shared dates.
+        const shared = `${site.origin}${readable || pathname}${url.search}`;
+        /* The authored Intro and Main Content in the HTML, as on the readable URL
+           (08.21.09 V1.0: the complete content in the initial page HTML). The same answer
+           that gave the canonical above carries them, so this costs no second request, and
+           React replaces the block with the same words when the page starts. */
+        const shell = withRootContent(html, seoBodyHtml(seoPage, esc));
+        await sendHtml(req, res, stamp(shell, preview, shared, canonical, { locale: site.locale, canonicalPath: readable || pathname }), req.method);
         return;
       }
     }
@@ -487,10 +524,40 @@ const server = http.createServer(async (req, res) => {
     if (!isKnownRoute(pathname)) {
       const page = await resolveSeoPage(ADMIN_API, pathname);
 
-      if (page?.status === 'MOVED' && page.redirectTo) {
-        // §8, §12: an old slug 301s to the current URL rather than serving two of them.
-        res.writeHead(301, { Location: page.redirectTo, 'Cache-Control': 'no-cache' });
+      const moved = page?.status === 'MOVED' ? movedTo(page.redirectTo, url.search) : null;
+      if (moved) {
+        // §8, §12: an old slug 301s to the current URL rather than serving two of them, and
+        // keeps the visitor's travel selection (08.21 §2: dates, passengers, airports...).
+        res.writeHead(301, { Location: moved, 'Cache-Control': 'no-cache' });
         res.end();
+        return;
+      }
+
+      /* A HOTEL's permanent URL (08.21 §6, §7): the automatic description and the hotel's own
+         share card (name, description, permanent URL, master photo), built from the hotel's
+         record exactly as the code URL builds them, with the CMS's values on top. It used
+         to carry the site's generic card: "Sunsky — Waar ga jij de zon achterna?", the
+         homepage URL and the logo. A crawler waits for the record; a visitor with none
+         cached yet gets the card from what the resolver knows, and the page fills in. */
+      const hotelCode = page?.status === 'OK' && page.pageType === 'HOTEL' ? String(page.search?.hotelCode ?? '') : '';
+      if (/^\d+$/.test(hotelCode) && page.canonicalPath) {
+        const isCrawler = CRAWLER_RE.test(req.headers['user-agent'] || '');
+        const rec = await hotelRecord(hotelCode, { wait: isCrawler });
+        const cached = records.get(hotelCode);
+        const usable = rec || (cached && Date.now() - cached.at < TTL_MS ? cached.rec : null)
+          || { name: page.search?.hotelName || page.h1 || '' };
+        const preview = withHotelPageValues(hotelPreview(hotelCode, usable, url.searchParams), page);
+        const canonical = `${site.origin}${page.canonicalPath}`;
+        const indexable = !/noindex/i.test(String(page.robots || ''));
+        const shell = withRootContent(html, seoBodyHtml(page, esc));
+        const head = stamp(shell, preview, `${canonical}${url.search}`, canonical, {
+          locale: site.locale,
+          // hreflang only for an indexable page, as seoHeadTags does.
+          canonicalPath: indexable ? page.canonicalPath : null,
+        });
+        // The robots tag and the hotel-code hint, without a second description or canonical.
+        const rest = seoHeadTags({ ...page, metaDescription: null, canonicalPath: null }, site.origin, esc);
+        await sendHtml(req, res, rest ? head.replace(/[ \t]*<\/head>/i, `${rest}\n  </head>`) : head, req.method, 200);
         return;
       }
 
@@ -533,6 +600,13 @@ const server = http.createServer(async (req, res) => {
       const home = withHomepageSeo(html).replace(CANONICAL_RE, '').replace(/[ \t]*<\/head>/i,
         `    <link rel="canonical" href="${esc(`${site.origin}/`)}" />\n${hreflangTags('/', esc)}\n  </head>`);
       await sendHtml(req, res, home, req.method, 200);
+      return;
+    }
+    // The other pages the sitemap lists (/about, /faq ...): the same canonical + hreflang pair.
+    const staticTags = staticPageHeadTags(pathname, site.origin, esc);
+    if (staticTags) {
+      const page = html.replace(CANONICAL_RE, '').replace(/[ \t]*<\/head>/i, `${staticTags}\n  </head>`);
+      await sendHtml(req, res, page, req.method, 200);
       return;
     }
     await sendHtml(req, res, html, req.method, 200);

@@ -183,9 +183,8 @@ describe('Most popular destinations', () => {
     expect(within(card('Ideas')).queryByRole('link', { name: /View all/ })).toBeNull();
   });
 
-  it('shows four ready-made cards while the dashboard has none', () => {
+  it('draws nothing while the dashboard has no groups', () => {
     renderSection(null);
-    expect(screen.getAllByRole('article')).toHaveLength(4);
-    expect(headerIcon(card('Distant Destinations'))).toBe('island');
+    expect(screen.queryAllByRole('article')).toHaveLength(0);
   });
 });

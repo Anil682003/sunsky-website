@@ -188,10 +188,14 @@ export const fetchFavouriteCodes = async () => {
   }
 };
 
+// CMS content has no built-in stand-in: until it answers the page shows a neutral state, and a
+// failed call is asked again quietly (hooks/useApi retryMs).
+const CMS_RETRY_MS = 15_000;
 export const useHomepageConfig = () =>
   useApi(ENDPOINTS.homepageConfig, {
     immediate: true,
     shared: true,
+    retryMs: CMS_RETRY_MS,
     transformResponse: (res) => (res?.success ? res.data.homepageConfig : null),
   });
 
@@ -222,6 +226,7 @@ export const useHeaderConfig = () =>
   useApi(ENDPOINTS.headerConfig, {
     immediate: true,
     shared: true,
+    retryMs: CMS_RETRY_MS,
     transformResponse: (res) => (res?.success ? res.data?.headerConfig ?? res.data : null),
   });
 
@@ -231,6 +236,7 @@ export const useFooterConfig = () =>
   useApi(ENDPOINTS.footerConfig, {
     immediate: true,
     shared: true,
+    retryMs: CMS_RETRY_MS,
     transformResponse: (res) => (res?.success ? res.data?.footerConfig ?? res.data : null),
   });
 
@@ -305,6 +311,7 @@ export const useHolidayTypes = () =>
   useApi(ENDPOINTS.holidayTypes, {
     immediate: true,
     shared: true,
+    retryMs: CMS_RETRY_MS,
     transformResponse: (res) => res?.data ?? [],
     errorMessage: 'Could not load holiday types',
   });

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { hotelDetailHref, defaultSearchContext } from '../../../utils/searchDefaults';
+import { permanentHotelHref, useHotelPaths } from '../../../utils/hotelPaths';
 import { fetchPackages } from '../../../api/filters';
 import { packageParams } from '../../../utils/packageHandoff';
 import { formatReview } from '../../../utils/reviewBadge';
@@ -9,7 +10,8 @@ import styles from './Hotels.module.css';
 import SectionHead from './SectionHead';
 import { useTranslation } from 'react-i18next';
 import { moneyCompact } from '../../../utils/money';
-import { fullCountryInLocation } from '../../../utils/hotelLocation';
+import { readableLocation } from '../../../utils/hotelLocation';
+import { priceCovers } from './priceCovers';
 
 // The CMS-picked cards carry the hotel's real identity (hotelCode + destinationCode), so each
 // one links to that hotel's own live-priced detail page.
@@ -18,17 +20,7 @@ import { fullCountryInLocation } from '../../../utils/hotelLocation';
 // package in the precalculated default search (every departure airport, the next 30 days, 7
 // nights — a cache read), and the card opens the hotel page on that package's own stay. The
 // price typed in the CMS is never shown: a figure the customer then does not find on the hotel
-// page is exactly what the pricing rules forbid. No package → no price. The demo fallbacks below have no
-// hotelCode and stay non-clickable — a card that goes nowhere is better than one that opens an
-// empty search for a hotel that isn't in the inventory.
-const FALLBACK_HOTELS = [
-  { name:'Rixos Premium Belek',    loc:'🇹🇷 Antalya, Turkey',     score:'9.2', stars:5, img:'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=600&q=80' },
-  { name:'Atlantica Mare Village', loc:'🇨🇾 Ayia Napa, Cyprus',   score:'8.8', stars:5, img:'https://images.unsplash.com/photo-1582719508461-905c673771fd?w=600&q=80' },
-  { name:'Iberostar Selection',    loc:'🇪🇸 Mallorca, Spain',      score:'9.0', stars:5, img:'https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=600&q=80' },
-  { name:'Steigenberger Aldau',    loc:'🇪🇬 Hurghada, Egypt',      score:'8.6', stars:5, img:'https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?w=600&q=80' },
-  { name:'Secrets Lanzarote',      loc:'🇪🇸 Lanzarote, Spain',    score:'9.1', stars:5, img:'https://images.unsplash.com/photo-1571003123894-1f0594d2b5d9?w=600&q=80' },
-];
-
+// page is exactly what the pricing rules forbid. No package → no price.
 const Star = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>;
 const Heart = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"/></svg>;
 const Chevron = ({ dir }) => (
@@ -110,27 +102,29 @@ function usePackageFromPrices(cards) {
 export default function Hotels({ cms }) {
   const { t, i18n } = useTranslation('home');
   const sh = cms?.sectionHeaders?.hotels;
-  const tag      = sh?.tag      || t('hotels.tag', 'Top Rated');
-  const title    = sh?.title    || t('hotels.title', 'Popular with our holidaymakers');
-  const subtitle = sh?.subtitle || t('hotels.subtitle', 'Top-rated hotels loved by thousands of happy travelers.');
+  const tag      = sh?.tag || '';
+  const title    = sh?.title || '';
+  const subtitle = sh?.subtitle || '';
 
   const picked = cms?.popularHotels?.length > 0 ? cms.popularHotels : [];
   const packages = usePackageFromPrices(picked);
+  // Each card links to the hotel's permanent URL, with the package's stay and flights (08.21 §2).
+  const paths = useHotelPaths(picked.map((h) => h.hotelCode));
   // Card price: the compact SUNSKY notation (utils/money.js), € 647; same amount as before.
   const euros = (n) => moneyCompact(Math.round(Number(n)));
-  const hotels = picked.length > 0
-    ? picked.map((h) => {
+  const hotels = picked.map((h) => {
         // The real stored TripAdvisor rating (/10) wins over the manual marketing "score" — the
         // spec wants the homepage to show the stored rating. `rev` is null when the hotel has no
         // fresh rating, and the card then falls back to the CMS score.
         const rev = formatReview(h.review);
         const card = {
           name:  h.name,
-          // A country saved as a bare code ("ANTALYA, TR") shows its full name (Levent, 11 Dec 2026).
-          loc:   fullCountryInLocation(h.location || h.loc, i18n.language),
+          // A country saved as a bare code ("ANTALYA, TR") shows its full name (Levent, 11 Dec
+          // 2026); the flag and the database's shouting go (Levent, 13 Dec 2026).
+          loc:   readableLocation(h.location || h.loc, i18n.language, h.countryCode),
           score:      rev ? rev.score : h.score,
           scoreLabel: rev ? rev.label : t('hotels.guestScore', 'Guest score'),
-          stars: h.stars || 5,
+          stars: Number(h.stars) || 0,
           img:   h.imageUrl || h.img,
           hotelCode:       h.hotelCode ?? null,
           destinationCode: h.destinationCode ?? null,
@@ -145,14 +139,16 @@ export default function Hotels({ cms }) {
         return {
           ...card,
           price: pkg ? euros(pkg.pricePerPerson) : null,
+          // What that price paid for, so the label over it matches the sum behind it.
+          covers: priceCovers(pkg),
           priceLoading: packages == null && !!(card.hotelCode && card.destinationCode),
-          href,
+          href: permanentHotelHref(href, paths),
         };
-      })
-    : FALLBACK_HOTELS.map((h) => ({ ...h, href: null, scoreLabel: t('hotels.guestScore', 'Guest score') }));
+      });
 
   const railRef = useRef(null);
   const { edges, step } = useRail(railRef);
+  if (hotels.length === 0) return null;   // none published
   const controls = (
     <div className={styles.railNav}>
       <button
@@ -212,7 +208,7 @@ export default function Hotels({ cms }) {
               </div>
 
               <div className={styles.body}>
-                <div className={styles.stars}>{Array(h.stars || 5).fill(0).map((_, j) => <Star key={j} />)}</div>
+                <div className={styles.stars}>{Array(h.stars).fill(0).map((_, j) => <Star key={j} />)}</div>
                 <div className={styles.name}>{h.name}</div>
                 <div className={styles.loc}>{h.loc}</div>
 
@@ -220,7 +216,13 @@ export default function Hotels({ cms }) {
                   <div className={styles.foot}>
                     {h.price ? (
                       <div className={styles.priceBlock}>
-                        <div className={styles.from}>{t('hotels.from', 'From')}</div>
+                        <div className={styles.from}>
+                          {h.covers === 'flightHotel'
+                            ? t('hotels.fromFlightHotel', 'Flight + hotel from')
+                            : h.covers === 'hotelOnly'
+                              ? t('hotels.fromHotelOnly', 'Hotel only from')
+                              : t('hotels.from', 'From')}
+                        </div>
                         <div className={styles.price}>{h.price} <span className={styles.pp}>{t('hotels.perPerson', 'p.p.')}</span></div>
                       </div>
                     ) : h.priceLoading ? (

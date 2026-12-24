@@ -74,6 +74,12 @@ describe('landing pages', () => {
     expect(q.get('transport')).toBe('package');
     expect(landingBaseQuery({ search: {} })).toBeNull();
   });
+
+  it('the Cheap Holiday page without a country: Flight + Hotel for every destination (Levent, 16 Dec 2026)', () => {
+    expect(landingBaseQuery({ pageType: 'CHEAP_HOLIDAY', search: {} })).toBe('transport=package');
+    const q = new URLSearchParams(landingBaseQuery({ pageType: 'CHEAP_HOLIDAY', search: { countryCode: 'TR', countryName: 'Turkije' } }));
+    expect(q.get('countries')).toBe('TR');
+  });
 });
 
 describe('allInclusiveOnly', () => {

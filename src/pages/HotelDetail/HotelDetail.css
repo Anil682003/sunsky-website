@@ -2266,6 +2266,14 @@
 /* Commit bar. The dialog used to apply a flight the instant a card was clicked; the click
    now arms it and this bar commits it, so the list stays put while the traveller decides. */
 .sd .modal-foot { display:flex; align-items:center; gap:14px; padding:15px 26px; border-top:1px solid var(--border-light); background:var(--white); }
+/* What the live check on Save found, above the bar that asks for the traveller's yes. */
+.sd .modal-save-check { padding:14px 26px; border-top:1px solid var(--border-light); background:#FFF8EC; font-size:var(--fs-small); color:var(--text); }
+.sd .modal-save-check strong { display:block; margin-bottom:6px; font-size:var(--fs-control); }
+.sd .modal-save-check ul { margin:0; padding:0; list-style:none; display:grid; gap:4px; }
+.sd .modal-save-check s { color:var(--text-sec); }
+.sd .modal-foot-note.warn { color:#B4321F; }
+.sd .modal-foot-cancel, .sd .modal-foot-save { white-space:nowrap; }
+.sd .modal-foot-note .live-spin { margin-right:8px; vertical-align:-2px; }
 .sd .modal-foot-note { margin-right:auto; font-size:var(--fs-small); font-weight:600; color:var(--text-sec); }
 .sd .modal-foot-cancel { padding:11px 20px; border-radius:var(--r-full); border:1.5px solid var(--border); background:var(--white); font-family:inherit; font-size:var(--fs-control); font-weight:var(--fw-button); color:var(--text); cursor:pointer; transition:all .25s var(--ease); }
 .sd .modal-foot-cancel:hover { border-color:var(--blue-soft); background:var(--blue-pale); }
@@ -2275,6 +2283,7 @@
 .sd .modal-foot-save svg { width:16px; height:16px; }
 @media (max-width:640px) {
   .sd .modal-foot { flex-wrap:wrap; padding:13px 16px; gap:10px; }
+  .sd .modal-save-check { padding:12px 16px; }
   .sd .modal-foot-note { flex-basis:100%; margin-right:0; }
   .sd .modal-foot-cancel, .sd .modal-foot-save { flex:1 1 0; justify-content:center; }
   /* At the 16px button size "Vlucht opslaan" needs the wider half: Cancel sizes to its word. */
@@ -2435,6 +2444,9 @@
   font-variant-numeric:tabular-nums lining-nums;
 }
 .sd .mf-range-value.on { color:var(--blue); }
+/* Which airport the time is local to: the outbound and return times sit side by side on
+   every card, so a slider must say which one it filters. */
+.sd .mf-range-from { margin:-4px 0 6px; font-size:var(--fs-small); color:var(--text-light); }
 
 /* Foot of the rail: what the current filters leave, and (on a phone) the way out of
    the filter sheet. The list filters as you tick, so this confirms — it does not apply. */
@@ -3691,6 +3703,36 @@
   transition: gap .3s var(--ease);
 }
 .sd .hi-link:hover { gap: 9px; }
+
+/* ── The authored SEO text (08.21.09 V1.0) ──
+   One card under the About block: the Intro on screen, the Main Content behind "Meer lezen".
+   It borrows the About card's type and spacing rather than introducing a second look, and
+   the body is in the page whether it is open or not, so a crawler reads all of it. */
+.sd .hi-seo-intro {
+  margin: 0;
+  font-size: var(--fs-body); line-height: 1.85; color: var(--text-sec);
+}
+.sd .hi-seo-body { margin-top: 14px; }
+.sd .hi-seo-article > *:first-child { margin-top: 0; }
+.sd .hi-seo-article p {
+  margin: 0 0 12px;
+  font-size: var(--fs-body); line-height: 1.85; color: var(--text-sec);
+}
+.sd .hi-seo-article h2, .sd .hi-seo-article h3 {
+  font-family: 'Sora', sans-serif; color: var(--dark); letter-spacing: -.2px;
+  margin: 20px 0 8px;
+}
+.sd .hi-seo-article h2 { font-size: var(--fs-small); font-weight: 700; }
+.sd .hi-seo-article h3 { font-size: var(--fs-small); font-weight: 600; }
+.sd .hi-seo-article ul { margin: 0 0 12px; padding-left: 20px; }
+.sd .hi-seo-article li {
+  margin-bottom: 6px;
+  font-size: var(--fs-body); line-height: 1.7; color: var(--text-sec);
+}
+.sd .hi-seo-article a { color: var(--blue); font-weight: 600; text-decoration: underline; }
+/* The chevron points down once the text is open, so the control says which way it goes. */
+.sd .hi-seo-chev { transition: transform .25s var(--ease); }
+.sd .hi-seo-chev-open { transform: rotate(90deg); }
 
 .sd .hi-gallery { display: flex; flex-direction: column; gap: 8px; }
 .sd .hi-gallery-hero {

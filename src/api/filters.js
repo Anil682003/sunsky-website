@@ -81,6 +81,29 @@ export async function fetchDestinationCountries(destinationCodes) {
 }
 
 /**
+ * The week an undated HOTEL ONLY search should price for these destinations, or null to keep the
+ * page's own default (a week, 30 days out).
+ *
+ * Flight + Hotel without a date is answered from the admin's 12-month search, so it finds a
+ * summer destination's season by itself. Hotel Only has no such search: it prices the default
+ * week, and in winter that is the two or three hotels a summer destination keeps open (Bodrum
+ * All Inclusive: one result in December, twenty-eight for the same party in June, Levent 14 Dec
+ * 2026). The admin answers from the months its stored package winners sit in, and answers null
+ * whenever the near dates are good enough, so a year-round destination is left exactly as it is.
+ *
+ * Shared and cached like the other public lookups: one request per scope per minute.
+ *
+ * @returns {Promise<{ checkIn:string, checkOut:string }|null>}
+ */
+export async function fetchUndatedStay(destinationCodes) {
+  const codes = [...new Set((Array.isArray(destinationCodes) ? destinationCodes : [destinationCodes])
+    .filter(Boolean).map((c) => String(c).trim().toUpperCase()))].sort();
+  if (!codes.length) return null;
+  const data = await sharedGet('/flight-availability/season', { params: { destinations: codes.join(',') } });
+  const stay = data?.stay;
+  return stay?.checkIn && stay?.checkOut ? { checkIn: stay.checkIn, checkOut: stay.checkOut } : null;
+}
+/**
  * Zones inside the given destinations that have hotels. Cascade level 3.
  * @returns {Promise<{zoneCode,name,destinationCode,destinationName}[]>}
  */

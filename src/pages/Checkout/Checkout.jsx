@@ -17,6 +17,7 @@ import { ENDPOINTS } from '../../api/endpoints';
 import { ageAtCheckIn } from '../../utils/childDob';
 import { cancellationState, parseRateKey, boardInfo } from '../../utils/rateDetails';
 import { splitBookedLegs, stayOfFlight } from '../../utils/packageHandoff';
+import { flightDirections, transferFlightTimes } from './flightDirections';
 import { DEFAULT_PRICING, priceInsurance, priceBasisLabel, insuredDays, insuredTripDays, computeDeposit, depositKind, tripStartDate } from '../../utils/checkoutPricing';
 import { useCheckoutConfig } from '../../api';
 import { countryName } from '../../utils/countryName';
@@ -55,7 +56,7 @@ import {
 import './Checkout.css';
 import DateInput from '../../components/DateInput/DateInput';
 import SelectMenu from '../../components/SelectMenu/SelectMenu';
-import { fetchMargins, packageMarginOf, hotelOnlyMarginOf } from '../../utils/margins';
+import { fetchMargins, packageMarginOf, packageTransferPrice, hotelOnlyMarginOf } from '../../utils/margins';
 
 const STRIPE_PK = import.meta.env.VITE_STRIPE_PUBLIC_KEY;
 const stripePromise = (STRIPE_PK && !STRIPE_PK.includes('REPLACE')) ? loadStripe(STRIPE_PK) : null;
@@ -1053,6 +1054,8 @@ function CheckoutContent({ stripe, elements }) {
   const srch = booking.search || {};
   const [quote, setQuote] = useState(() => ({
     hotel: Number(booking.api?.hotel?.price) || 0,
+    // The room before the margin: what a package's transfer margin is worked out on.
+    hotelNet: Number(booking.api?.hotel?.cost) || Number(booking.api?.hotel?.price) || 0,
     flight: Number(booking.api?.flight?.price) || 0,
     rateKey: booking.api?.hotel?.rateKey || null,
     // Hotelbeds, rooms of different shapes: every room's rate (utils/hotelOffer).
@@ -1213,6 +1216,7 @@ function CheckoutContent({ stripe, elements }) {
         : hotelOnlyMarginOf(margins, roomNet);
       const nextQuote = {
         hotel: roomMargin > 0 ? Math.round((roomNet + roomMargin) * 100) / 100 : roomNet,
+        hotelNet: roomNet,
         flight: flight.price,
         rateKey: match.rateKey, roomCode: match.roomCode, boardCode: match.boardCode,
         rateKeys: match.rateKeys, parts: match.parts,
@@ -1501,17 +1505,22 @@ function CheckoutContent({ stripe, elements }) {
       .map((o) => {
         const legs = [o.arrival, o.departure].filter(Boolean);
         const lead = o.arrival || o.departure;
+        const net = legs.reduce((n, l) => n + (Number(l.price) || 0), 0);
         return {
           ...o,
           legs,
           lead,
           roundTrip: legs.length > 1,
-          price: legs.reduce((n, l) => n + (Number(l.price) || 0), 0),
+          // With a flight + hotel package the transfer's cost is inside the one package margin
+          // (Levent, 23 Dec 2026); the server prices it with the same rule.
+          price: booking.api?.flight && booking.api?.hotel
+            ? packageTransferPrice(transfers?.margins, { flightNet: quote.flight, hotelNet: quote.hotelNet, transferNet: net }).selling
+            : net,
         };
       })
       .filter((o) => o.lead)
       .sort((a, b) => a.price - b.price);
-  }, [transfers]);
+  }, [transfers, booking.api?.flight, booking.api?.hotel, quote.flight, quote.hotelNet]);
   const pickedOption = transferPick >= 0 ? transferOptions[transferPick] || null : null;
   const pickedTransfer = pickedOption?.lead || null;
   useEffect(() => {
@@ -1798,31 +1807,28 @@ function CheckoutContent({ stripe, elements }) {
    * The hotel page now hands these over directly, but a booking that was already in flight when
    * that shipped carries only the resolved NAME, and the voucher/booking pages read the same
    * summary object. So this falls back to the legs on the raw API payload, which have always
-   * carried `airline`. Round trips are split down the middle exactly as `arrivalISO` splits
-   * them, so the return direction reports its own carrier rather than the outbound's.
+   * carried `airline`. Each direction is read from its own legs (flightDirections), so the
+   * return reports its own carrier rather than the outbound's.
    */
-  const airlineCodes = useMemo(() => {
-    const legs = booking.api?.flight?.legs || [];
-    const half = booking.api?.flight?.tripType === 'roundtrip' ? Math.ceil(legs.length / 2) : legs.length;
-    return {
-      out: booking.flight?.outAirlineCode || legs[0]?.airline || null,
-      ret: booking.flight?.retAirlineCode || legs[half]?.airline || null,
-    };
-  }, [booking.api?.flight, booking.flight?.outAirlineCode, booking.flight?.retAirlineCode]);
+  // The booked flight's legs per direction, from the hotel page's `outCount` (Levent, 17 Dec 2026):
+  // never split down the middle, which is wrong when out and back have a different number of legs.
+  const legDirs = useMemo(() => flightDirections(booking.api?.flight), [booking.api?.flight]);
+  const airlineCodes = useMemo(() => ({
+    out: booking.flight?.outAirlineCode || legDirs.out[0]?.airline || null,
+    ret: booking.flight?.retAirlineCode || legDirs.ret[0]?.airline || null,
+  }), [legDirs, booking.flight?.outAirlineCode, booking.flight?.retAirlineCode]);
   // The cart names each direction by its flight, "EY408" (Levent, batch 5): airline code and
   // number, no airline name or logo. The first flight of the direction, as the hotel page's
   // flight card shows it; the code alone when the supplier sent no number.
   const cartFlightNo = useMemo(() => {
-    const legs = booking.api?.flight?.legs || [];
-    const half = booking.api?.flight?.tripType === 'roundtrip' ? Math.ceil(legs.length / 2) : legs.length;
     const no = (leg, fallbackCode) => {
       const code = String(leg?.airline || fallbackCode || '').trim().toUpperCase();
       const num = String(leg?.flightNumber || '').replace(/\s+/g, '').toUpperCase();
       if (!num) return code || null;
       return code && !num.startsWith(code) ? `${code}${num}` : num;
     };
-    return { out: no(legs[0], airlineCodes.out), ret: no(legs[half], airlineCodes.ret) };
-  }, [booking.api?.flight, airlineCodes]);
+    return { out: no(legDirs.out[0], airlineCodes.out), ret: no(legDirs.ret[0], airlineCodes.ret) };
+  }, [legDirs, airlineCodes]);
   /* ── what the final read needs that nothing else assembles ──────────────────
      The summary card shows a running total; the review page shows the BOOKING, and those
      need different shapes. Days, never nights: a traveller counts the days they are away,
@@ -1853,9 +1859,7 @@ function CheckoutContent({ stripe, elements }) {
   const reviewFlights = useMemo(() => {
     const f = booking.flight;
     if (!f) return [];
-    const legs = booking.api?.flight?.legs || [];
-    const half = booking.api?.flight?.tripType === 'roundtrip' ? Math.ceil(legs.length / 2) : legs.length;
-    const halves = { out: legs.slice(0, half), ret: legs.slice(half) };
+    const halves = { out: legDirs.out, ret: legDirs.ret };
     // Calendar days between take-off and landing, so an overnight says "+1" beside the time.
     const dayGap = (ls) => {
       const dep = ls[0]?.departure; const arr = ls[ls.length - 1]?.arrival;
@@ -1891,7 +1895,7 @@ function CheckoutContent({ stripe, elements }) {
       one('out', t('checkout:flight.outbound', 'Outbound')),
       one('ret', t('checkout:flight.return', 'Return')),
     ].filter(Boolean);
-  }, [booking.flight, booking.api?.flight, airlineCodes, t]);
+  }, [booking.flight, legDirs, airlineCodes, t]);
   const directions = booking.api?.flight?.tripType === 'roundtrip'
     ? [{ key: 'out', label: t('checkout:flight.outbound', 'Outbound'), icon: ICON.planeOut }, { key: 'ret', label: t('checkout:flight.return', 'Return'), icon: ICON.planeIn }]
     : [{ key: 'out', label: t('checkout:flight.outbound', 'Outbound'), icon: ICON.planeOut }];
@@ -2137,27 +2141,15 @@ function CheckoutContent({ stripe, elements }) {
      Not on mount: a traveller who never reaches step 2 costs the supplier nothing. The pickup
      datetime is the ARRIVAL of the last outbound leg — the rateKey encodes it as the booked
      pickup time, so a transfer bought here is timed to the flight in the same booking. With
-     no flight (hotel only, or own transport) there is nothing to meet and no call is made. */
-  const arrivalISO = (() => {
-    const legs = booking.api?.flight?.legs || [];
-    const outLegs = booking.api?.flight?.tripType === 'roundtrip' ? legs.slice(0, Math.ceil(legs.length / 2)) : legs;
-    const arr = outLegs.length ? outLegs[outLegs.length - 1]?.arrival : null;
-    return arr && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(arr)) ? `${String(arr).slice(0, 16)}:00` : null;
-  })();
-  /* The ride BACK. A transfer is sold as a return by default — a traveller dropped at a
-     hotel has to get to the airport again, and quoting only the arrival leg gave a price
-     for half the journey. The pickup is timed off the return flight when there is one;
-     without it, the morning of check-out is the honest guess, and the supplier returns a
-     window rather than a promise either way. */
-  const returnISO = (() => {
-    const legs = booking.api?.flight?.legs || [];
-    if (booking.api?.flight?.tripType !== 'roundtrip' || legs.length < 2) return null;
-    const back = legs.slice(Math.ceil(legs.length / 2));
-    const dep = back[0]?.departure;
-    return dep && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(dep)) ? `${String(dep).slice(0, 16)}:00` : null;
-  })();
+     no flight (hotel only, or own transport) there is nothing to meet and no call is made.
+     The ride BACK is timed off the first leg of the return flight. Never a guessed time
+     (Levent, 17 Dec 2026): without the flight times the trip needs, no transfer is offered. */
+  const transferTimes = transferFlightTimes(booking.api?.flight);
+  const arrivalISO = transferTimes.arrival;
+  const returnISO = transferTimes.departure;
   const wantsTransfer = !isTransfer && !isFlight && srch.transport !== 'hotel_only'
-    && !!srch.destination && !!(booking.api?.hotel?.hotelCode || booking.hotelCode);
+    && !!srch.destination && !!(booking.api?.hotel?.hotelCode || booking.hotelCode)
+    && transferTimes.ok;
   // Nothing to choose for this trip: no transfer is sold with it (hotel only, no destination),
   // or the search came back empty or failed. The extras step then says so in one fixed text.
   const transferUnavailable = !isTransfer && !isFlight && (
@@ -2168,29 +2160,28 @@ function CheckoutContent({ stripe, elements }) {
   // Where the plane lands (SAW), not the destination's code (IST): see transferAirport.
   const transferFrom = transferAirport({
     outTo: booking.flight?.outTo,
-    legs: booking.api?.flight?.legs,
-    tripType: booking.api?.flight?.tripType,
+    outLegs: legDirs.out,
     destination: srch.destination,
   });
   useEffect(() => {
     if (step !== STEP.ADDONS || !wantsTransfer || transfers) return;
     const checkin = srch.checkin || booking.api?.hotel?.checkin;
-    if (!checkin) return;
-    const outbound = arrivalISO || `${checkin}T12:00:00`;
-    const checkout = srch.checkout || booking.api?.hotel?.checkout;
-    const inbound = returnISO || (checkout ? `${checkout}T09:00:00` : null);
+    if (!checkin || !arrivalISO) return;
+    const outbound = arrivalISO;
+    const inbound = returnISO;
     // Kept with the answer, like the pickup time: the booking must ask the server for the
     // transfer from the same airport the shown prices came from.
     const fromCode = transferFrom;
     setTransfers({ loading: true });
-    axiosInstance.post('/transfer-availability/search', {
+    Promise.all([axiosInstance.post('/transfer-availability/search', {
       fromType: 'IATA', fromCode,
       toType: 'ATLAS', toCode: String(booking.api?.hotel?.hotelCode || booking.hotelCode),
       outbound,
       ...(inbound ? { inbound } : {}),
       adults: Number(srch.adults) || pax, children: Number(srch.children) || 0, infants: 0,
-    })
-      .then(({ data }) => setTransfers({ services: data?.results?.hotelbeds?.services || [], pickupISO: outbound, returnISO: inbound, fromCode }))
+      // The margins come with the options, so no price is shown before it is complete.
+    }), fetchMargins()])
+      .then(([{ data }, margins]) => setTransfers({ services: data?.results?.hotelbeds?.services || [], margins, pickupISO: outbound, returnISO: inbound, fromCode }))
       .catch((e) => setTransfers({ error: friendlyReprice(e), pickupISO: outbound, fromCode }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, wantsTransfer]);
@@ -2551,19 +2542,16 @@ function CheckoutContent({ stripe, elements }) {
       // Transfer price is per vehicle — fixed regardless of the traveller count. The backend
       // independently re-prices it by re-running availability with these same params, which
       // is also how it gets a fresh (unexpired) rateKey for the reservation. The flight
-      // number and airline come off the arrival leg: the supplier needs them to know which
-      // plane the driver is meeting.
-      const outLegs = api.flight?.legs || [];
-      const arrivalLeg = outLegs.length
-        ? outLegs[(api.flight?.tripType === 'roundtrip' ? Math.ceil(outLegs.length / 2) : outLegs.length) - 1]
-        : null;
+      // number and airline come off the last leg out, and the return ride's off the first leg
+      // back: the supplier needs them to know which plane the driver is meeting.
+      const { arrivalLeg, departureLeg } = transferFlightTimes(api.flight);
       const transferPayload = pickedTransfer
         ? {
             fromType: 'IATA', fromCode: transfers?.fromCode || transferFrom,
             toType: 'ATLAS', toCode: String(api.hotel?.hotelCode || booking.hotelCode),
             // The EXACT datetime the shown price was fetched with — the rateKey encodes it
             // as the booked pickup time.
-            outbound: transfers?.pickupISO || `${srch.checkin}T12:00:00`,
+            outbound: transfers?.pickupISO,
             // Both directions when the supplier offered both. `roundTrip` is the flag the
             // booking controller reads to reserve one leg per direction; the flat fields
             // below stay as they were, so a one-way transfer books exactly as before.
@@ -2585,6 +2573,7 @@ function CheckoutContent({ stripe, elements }) {
               vehicle: pickedOption.departure.vehicle, vehicleCode: pickedOption.departure.vehicleCode,
               from: pickedOption.departure.pickup?.from, to: pickedOption.departure.pickup?.to,
                 outbound: transfers?.returnISO || undefined,
+                flightFlightNumber: (departureLeg?.flightNumber || '').slice(0, 7) || undefined,
               },
             } : {}),
             price: pickedOption.price, currency: 'EUR',
@@ -3240,6 +3229,13 @@ function CheckoutContent({ stripe, elements }) {
         <section>
           <h3 className="hd">{t('checkout:terms.localCostsTitle', 'Ter plaatse te betalen')}</h3>
           <LocalCosts cost={quote.localCost} />
+        </section>
+      )}
+      {/* Check-in (Levent, 17 Dec 2026): the same text as on the hotel voucher. */}
+      {!isFlight && !isTransfer && (
+        <section>
+          <h3 className="hd">{t('checkout:terms.checkInTitle', 'Inchecken')}</h3>
+          <p>{t('checkout:terms.checkInText', 'Let op: de kamer is beschikbaar vanaf de officiële inchecktijd van het hotel. Bij een vroege aankomst is onmiddellijke toegang tot de kamer niet gegarandeerd.')}</p>
         </section>
       )}
       <section>
@@ -4787,6 +4783,9 @@ function CheckoutContent({ stripe, elements }) {
                 <div className="ck-sum-rows">
                   {isTransfer
                     ? <div className="ck-sum-row"><span>{t('checkout:summary.transferUpToPax', { count: booking.maxPax || pax, defaultValue: 'Transfer (per vehicle, up to {{count}} pax)' })}</span><b>{money(base)}</b></div>
+                    // Hotel Only: the total of the stay, never a per-person sum (Levent, 23 Dec 2026).
+                    : booking.api?.hotel && !booking.api?.flight
+                    ? <div className="ck-sum-row"><span>{t('checkout:summary.hotelStayTotal', 'Hotel, total stay')}</span><b>{money(base + baseUplift)}</b></div>
                     : <div className="ck-sum-row"><span>{t('checkout:summary.paxTimesPrice', { count: pax, price: money(baseUplift ? cents((base + baseUplift) / Math.max(1, pax)) : booking.ppPrice), defaultValue: '{{count}} × {{price}} p.p.' })}</span><b>{money(base + baseUplift)}</b></div>}
                   {roomExtraTotal > 0 && <div className="ck-sum-row"><span>{t('checkout:summary.roomUpgrade', 'Room upgrade')}</span><b>{money(roomExtraTotal)}</b></div>}
                   {transferTotal > 0 && <div className="ck-sum-row"><span>{t('checkout:summary.airportTransfer', 'Airport transfer (per vehicle)')}</span><b>{money(transferTotal)}</b></div>}

@@ -1,7 +1,7 @@
 // The favicon uploaded in the admin (CMS → Header → Logo → Favicon, Levent 11 Dec 2026, 03H.10B),
 // kept current on this server and written into every page's <head> on sunsky.be and sunsky.nl.
 //
-// The built page carries the default icon (/sunsky-icon.png). When a favicon is uploaded its
+// The built page carries the default icon (/sunsky-favicon.png). When a favicon is uploaded its
 // address replaces that one in the icon and apple-touch-icon tags. Every upload gets a new file
 // name, so a replaced favicon is a new address: browsers fetch it instead of keeping the old one.
 // None uploaded, never answered, or a failed read: the page keeps the default icon (a failed read

@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Temporary mobile-audit probe (04B.7.5), not part of the app
+public/__mobile-audit.js

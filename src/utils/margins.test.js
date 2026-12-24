@@ -19,7 +19,15 @@ describe('the Margin Menu on live prices — the same euros as the admin', () =>
     const pk = withRoomMargins(live, CFG, { isPackage: true, flightNet: 1000 });
     expect(pk.rooms.map((r) => [r.price, r.supplierPrice, r.margin])).toEqual([[640, 500, 140], [1064, 900, 164]]);
     const ho = withRoomMargins(live, CFG, { isPackage: false });
-    expect(ho.rooms.map((r) => r.price)).toEqual([565, 1017]);   // €500 is in the 500–999.99 tier: 13%
+    expect(ho.rooms.map((r) => r.price)).toEqual([574.99, 1017]);   // 13% from €500 on, never below the €574.99 the tier below ends on
+  });
+  it('Hotel Only: the selling price never drops when the supplier cost rises (Levent, 23 Dec 2026)', () => {
+    let before = 0;
+    for (let c = 1; c <= 8000; c++) {
+      const price = withRoomMargins({ rooms: [{ price: c }] }, CFG).rooms[0].price;
+      expect(price).toBeGreaterThanOrEqual(before);
+      before = price;
+    }
   });
   it('nothing switched on: the very same object, supplier prices untouched', () => {
     const live = { rooms: [{ price: 500 }] };

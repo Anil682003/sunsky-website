@@ -1,7 +1,7 @@
 // The package a results card priced, carried to the hotel page (7 Oct 2026).
 import { describe, it, expect } from 'vitest';
 import {
-  flightNumberKey, encodeLegs, decodeLegs, legsMatch, packageFromOffer, packageParams, packageFromParams,
+  packageCheckedBag, flightNumberKey, encodeLegs, decodeLegs, legsMatch, packageFromOffer, packageParams, packageFromParams,
   packageApplies, flightQuestion, flightIsPackage, confirmBody, mergePackageFlight, matrixDays, PACKAGE_FLIGHT,
 } from './packageHandoff';
 
@@ -57,7 +57,7 @@ describe('the package between the card and the hotel page', () => {
   it('a /packages hotel: flight dates, arrival airport, legs, flight price, trip length', () => {
     expect(packageFromOffer(offer)).toEqual({
       from: 'FRA', to: 'AYT', depdate: '2026-12-11', retdate: '2026-12-18', checkin: '2026-12-12', checkout: '2026-12-18',
-      nights: 6, travelDays: 8, flightPrice: 402.5,
+      nights: 6, travelDays: 8, flightPrice: 402.5, checkedBag: null,
       outLegs: [{ airline: 'XQ', flightNumber: '141', departure: '2026-12-11T23:35' }],
       backLegs: [{ airline: 'XQ', flightNumber: '140', departure: '2026-12-18T09:15' }],
     });
@@ -67,6 +67,20 @@ describe('the package between the card and the hotel page', () => {
     const qs = packageParams(offer);
     expect(qs).toEqual({ pkgOut: 'XQ|141|2026-12-11T23:35', pkgBack: 'XQ|140|2026-12-18T09:15', pkgDep: '2026-12-11', pkgRet: '2026-12-18', pkgFrom: 'FRA', pkgTo: 'AYT', pkgFlight: '402.5', pkgDays: '8' });
     expect(packageFromParams(params(qs))).toEqual(packageFromOffer(offer));
+  });
+
+  it('carries whether the card\'s fare had checked baggage (Levent, 20 Dec 2026)', () => {
+    const bag = (kg) => ({ checkedKg: kg, checkedPieces: null });
+    const withBags = { ...offer, flight: { ...offer.flight, outbound: { ...offer.flight.outbound, baggage: bag(20) }, inbound: { ...offer.flight.inbound, baggage: bag(20) } } };
+    const oneWayOnly = { ...offer, flight: { ...offer.flight, outbound: { ...offer.flight.outbound, baggage: bag(20) }, inbound: { ...offer.flight.inbound, baggage: bag(0) } } };
+    expect(packageCheckedBag(withBags.flight)).toBe(true);
+    expect(packageCheckedBag(oneWayOnly.flight)).toBe(false);
+    expect(packageCheckedBag(offer.flight)).toBeNull();
+    expect(packageParams(withBags).pkgBag).toBe('1');
+    expect(packageParams(oneWayOnly).pkgBag).toBe('0');
+    expect(packageParams(offer).pkgBag).toBeUndefined();
+    expect(packageFromParams(params(packageParams(withBags))).checkedBag).toBe(true);
+    expect(packageFromParams(params(packageParams(oneWayOnly))).checkedBag).toBe(false);
   });
 
   it('nothing is carried for an offer without a complete round trip', () => {
@@ -151,6 +165,26 @@ describe('the package flight in the live list', () => {
     expect(mergePackageFlight([fl(300, '7')], [], pkg, sig, 'SOURCE_ERROR').status).toBe(PACKAGE_FLIGHT.UNKNOWN);
     expect(mergePackageFlight([fl(300, '7')], [], pkg, sig, null).status).toBe(PACKAGE_FLIGHT.UNKNOWN);
     expect(mergePackageFlight([], [], pkg, sig, 'NOT_AVAILABLE').flights).toEqual([]);
+  });
+
+  it('the card had checked baggage: the package flight is its fare WITH it, not a cheaper one without (Levent, 22 Dec 2026)', () => {
+    const bagSig = (f) => `${sig(f)}|${f.baggage?.checkedKg}`;
+    const bag = (f, kg) => ({ ...f, baggage: { checkedKg: kg, checkedPieces: 0, handKg: 0 } });
+    const basic = bag(fl(204), 0);
+    const low = bag(fl(307), 23);
+    const withBag = mergePackageFlight([basic, low], [], { ...pkg, checkedBag: true }, bagSig, 'PRICE_CHANGED');
+    expect(withBag.flights.map((f) => f.totalPrice)).toEqual([204, 307]);
+    expect(withBag.pkgSig).toBe(bagSig(low));
+    // Not promised: the cheapest, as before. Nothing with baggage: the cheapest too.
+    expect(mergePackageFlight([basic, low], [], pkg, bagSig, null).pkgSig).toBe(bagSig(basic));
+    expect(mergePackageFlight([basic], [], { ...pkg, checkedBag: true }, bagSig, null).pkgSig).toBe(bagSig(basic));
+  });
+
+  it('the confirm is told when the card had checked baggage', () => {
+    const party = { adults: 2, children: 0, infants: 0 };
+    expect(confirmBody({ ...pkg, checkedBag: true }, party).checkedBag).toBe(true);
+    expect(confirmBody({ ...pkg, checkedBag: false }, party).checkedBag).toBeUndefined();
+    expect(confirmBody(pkg, party).checkedBag).toBeUndefined();
   });
 });
 

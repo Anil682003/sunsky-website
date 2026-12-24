@@ -86,6 +86,17 @@
   margin: 0 0 18px;
 }
 .body p:last-child { margin-bottom: 0; }
+/* Bullets and links in the SEO text (the site resets ul to no bullets). */
+.body ul {
+  list-style: disc;
+  padding-left: 1.3em;
+  font-size: var(--fs-body);
+  line-height: 1.75;
+  color: #35425a;
+  margin: 0 0 18px;
+}
+.body ul:last-child { margin-bottom: 0; }
+.body a { color: inherit; text-decoration: underline; text-underline-offset: 2px; font-weight: 600; }
 .body h2 {
   font-size: 22px;
   line-height: 1.3;

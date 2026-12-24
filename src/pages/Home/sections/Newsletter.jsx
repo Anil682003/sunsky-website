@@ -14,11 +14,13 @@ export default function Newsletter({ cms }) {
   const { t } = useTranslation('home');
   const [email, setEmail] = useState('');
 
+  // The CMS wording only; without a title there is no newsletter block.
   const nl = cms?.newsletter;
-  const title       = nl?.title            || t('newsletter.title', 'Get exclusive holiday deals');
-  const subtitle    = nl?.subtitle         || t('newsletter.subtitle', 'Subscribe for last-minute offers, travel inspiration, and member-only prices.');
+  const title       = nl?.title || '';
+  const subtitle    = nl?.subtitle || '';
   const placeholder = nl?.inputPlaceholder || t('newsletter.placeholder', 'Enter your email address');
   const btnText     = nl?.buttonText       || t('newsletter.button', 'Subscribe');
+  if (!title.trim()) return null;
 
   // The last word of the title carries the section's one handwritten accent.
   const words  = String(title).trim().split(/\s+/);

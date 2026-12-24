@@ -28,12 +28,12 @@ describe('the favicon from CMS → Header → Logo (03H.10B)', () => {
     const out = withFavicon(PAGE, url);
     expect(out).toContain(`<link rel="icon" type="image/png" href="${url}" />`);
     expect(out).toContain(`<link rel="apple-touch-icon" href="${url}" />`);
-    expect(out).not.toMatch(/rel="(icon|apple-touch-icon)"[^>]*sunsky-icon\.png/);
+    expect(out).not.toMatch(/rel="(icon|apple-touch-icon)"[^>]*sunsky-favicon\.png/);
   });
 
   it('an ICO replaces the tab icon only (iPhones need a PNG for the home screen)', () => {
     const out = withFavicon(PAGE, 'https://admin.holidaybooking.be/uploads/header/logo-18.ico');
     expect(out).toContain('<link rel="icon" type="image/x-icon" href="https://admin.holidaybooking.be/uploads/header/logo-18.ico" />');
-    expect(out).toContain('<link rel="apple-touch-icon" href="/sunsky-icon.png" />');
+    expect(out).toContain('<link rel="apple-touch-icon" href="/sunsky-favicon.png" />');
   });
 });

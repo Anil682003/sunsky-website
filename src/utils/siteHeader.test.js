@@ -83,7 +83,7 @@ describe('normalizeSiteHeader: version 1 (production today)', () => {
   it('keeps the server-resolved holiday types, labels read as both languages', () => {
     const [r] = normalizeSiteHeader(v1).menus.holidayTypes.resolved;
     expect(r).toEqual({
-      id: 13, name: 'All Inclusive', slug: 'all-inclusive',
+      id: 13, name: 'All Inclusive', slug: 'all-inclusive', url: '',
       label: { nl: 'All-in', en: 'All-in' }, sub: { nl: '', en: '' }, icon: '',
     });
   });
@@ -247,5 +247,27 @@ describe('trustpilot score (same rule as the backend normaliser)', () => {
     expect(score(8.8)).toBeNull();
     expect(score('')).toBeNull();
     expect(score(undefined)).toBeNull();
+  });
+});
+
+describe('Alle vakanties menu: a plain link row (03H.6)', () => {
+  it('keeps a link row with its own path next to the holiday types', () => {
+    const s = normalizeSiteHeader({ siteHeader: {
+      version: 2,
+      menus: {
+        holidayTypes: {
+          enabled: true,
+          resolved: [
+            { id: 1, name: 'Zonvakanties', slug: 'zonvakanties', label: { nl: 'Zonvakanties', en: 'Sun' } },
+            { id: null, name: 'Vliegtickets', slug: '', url: '/vliegtickets', label: { nl: 'Vliegtickets', en: 'Flights' } },
+            { id: null, name: 'Elsewhere', url: '//evil.example' },   // not a path of this site
+          ],
+        },
+      },
+    } });
+    const r = s.menus.holidayTypes.resolved;
+    expect(r.map((x) => x.slug || x.url)).toEqual(['zonvakanties', '/vliegtickets', 'elsewhere']);
+    expect(r[1].slug).toBe('');
+    expect(r[2].url).toBe('');
   });
 });

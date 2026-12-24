@@ -38,7 +38,6 @@ const ICON = {
   seat: <S><path d="M6 19v-7a6 6 0 0112 0v7" /><rect x="4" y="19" width="16" height="2" rx="1" /></S>,
   board: <S><path d="M18 8h1a4 4 0 010 8h-1" /><path d="M2 8h16v9a4 4 0 01-4 4H6a4 4 0 01-4-4V8z" /></S>,
 };
-const FLIGHT_IMG = 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?w=900&q=80';
 
 const shiftDate = (iso, days) => {
   if (!iso) return iso;
@@ -234,7 +233,6 @@ export default function FlightDetail() {
         ? [legs[0].fromCity, ...legs.map((l) => l.toCity)].join(' → ')
         : `${flight.out.fromCity} → ${flight.out.toCity}`,
       loc: [tripLabel, cabinLabel(flight.cabin)].filter(Boolean).join(' · '),
-      img: FLIGHT_IMG,
       stars: 0,
       currency: '€',
       nights,

@@ -70,6 +70,9 @@ vi.mock('../../api/filters', () => ({
   // The Where filter's ScopePicker resolves zones on mount; a factory that omits an export the
   // tree imports throws at render, not at import, so every test in the file fails at once.
   fetchZones: vi.fn(() => Promise.resolve([])),
+  // The week an undated Hotel Only search prices (null = keep the default week, which is
+  // what every test here asserts against).
+  fetchUndatedStay: vi.fn(() => Promise.resolve(null)),
   fetchDestinationCountries: vi.fn(() => Promise.resolve([])),
   // "Flying to" options, shaped exactly like the admin endpoint's rows. AYT serves one
   // destination, DLM serves two — the many-to-many case is the one worth guarding.
@@ -383,11 +386,11 @@ describe('board filter', () => {
     await waitFor(() => expect(cards()).toHaveLength(3));
 
     // Resort Alpha's cheapest rate overall is RO @700, but its AI rate is 800.
-    // Under an AI filter the winning rate must be the AI one. The card headline shows the
-    // PER-PERSON fare (2 adults), so AI reads €400 (800/2), never €350 (the RO 700/2).
+    // Under an AI filter the winning rate must be the AI one. The Hotel Only card shows the total
+    // of the stay (Levent, 23 Dec 2026), so AI reads €800, never €700 (RO).
     const alpha = cards().find((c) => within(c).queryByText('Resort Alpha'));
-    expect(within(alpha).getByText(/400/)).toBeInTheDocument();
-    expect(within(alpha).queryByText(/350/)).not.toBeInTheDocument();
+    expect(within(alpha).getByText(/800/)).toBeInTheDocument();
+    expect(within(alpha).queryByText(/700|400|350/)).not.toBeInTheDocument();
   });
 
   it('CSVs multiple boards', async () => {

@@ -15,7 +15,7 @@ import { moneyFull } from './money';
 
 export const DEFAULT_PRICING = {
   insurance: {
-    cancellation: { id: 'cancel', enabled: true, provider: 'Allianz', label: 'Allianz cancellation insurance', description: 'Cancellation insurance for all travellers', mode: 'percent', value: 6, scope: 'party' },
+    cancellation: { id: 'cancel', enabled: true, provider: 'Allianz', label: 'Allianz cancellation insurance', description: 'Cancellation insurance for all travellers', mode: 'percent', value: 7, minPerPerson: 30, scope: 'party' },
     travel: { id: 'travel', enabled: true, provider: 'Allianz', label: 'Allianz travel insurance', description: 'Travel insurance, per traveller per day', mode: 'perPersonPerDay', value: 4, scope: 'traveller' },
     allin: { id: 'allin', enabled: true, provider: 'Allianz', label: 'All-in protection', description: 'Cancellation and travel insurance combined', mode: 'percent', value: 8.5, scope: 'party' },
   },
@@ -96,7 +96,13 @@ export const priceInsurance = (option, { pax = 1, nights = 1, baseSubtotal = 0 }
     case 'perPerson':       return Math.max(0, Math.round(value * p));
     case 'fixed':           return Math.max(0, Math.round(value));
     case 'percent':
-    default:                return Math.max(0, Math.round((Number(baseSubtotal) || 0) * (value / 100)));
+    default:                return Math.max(
+      0,
+      Math.round((Number(baseSubtotal) || 0) * (value / 100)),
+      // The minimum is per insured person, for the whole party (Levent, 23 Dec 2026: 7%, at least
+      // € 30 per insured person; both numbers come from the Margin Menu).
+      Math.round((Number(option.minPerPerson) || 0) * p),
+    );
   }
 };
 

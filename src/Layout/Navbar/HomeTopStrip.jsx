@@ -21,11 +21,16 @@ import { readDismissed, writeDismissed } from './dismissedAnnouncement';
 // rating has no room, the language switch is in the menu), so there closing removes the strip.
 const PHONE_QUERY = '(max-width: 900px)';
 const STRIP_H = 54;
-const PHONE_H = 36;
+// Two lines of announcement on a phone (HomeTopStrip.module.css clamps it there), so the band
+// is taller than the single line it used to hold. Still a constant: the height never depends on
+// how long the editor's sentence is, which is what --announce-h promises every page.
+const PHONE_H = 52;
 
 const isPhone = () => (typeof window.matchMedia === 'function' ? window.matchMedia(PHONE_QUERY).matches : false);
 
-export default function HomeTopStrip({ announcement, trustpilot, language }) {
+// `loading`: the header CMS has not answered. The band keeps its place on a wide screen, so the bar
+// does not jump, and carries only the language switch.
+export default function HomeTopStrip({ announcement, trustpilot, language, loading = false }) {
   const { t, i18n } = useTranslation('common');
   const lang = i18n.resolvedLanguage || i18n.language;
   const [phone, setPhone] = useState(isPhone);
@@ -44,7 +49,7 @@ export default function HomeTopStrip({ announcement, trustpilot, language }) {
   const announceHere = Boolean(announcement?.live) && shows(announcement.showOn) && dismissedKey !== key;
   const trustHere = !phone && trustpilot?.enabled && shows(trustpilot.showOn);
   const langHere = !phone && language?.enabled && shows(language.showOn);
-  const height = phone ? (announceHere ? PHONE_H : 0) : (announceHere || trustHere || langHere ? STRIP_H : 0);
+  const height = phone ? (announceHere ? PHONE_H : 0) : (announceHere || trustHere || langHere || loading ? STRIP_H : 0);
 
   // Layout, not effect: the bar must move in the same frame the strip appears.
   useLayoutEffect(() => {

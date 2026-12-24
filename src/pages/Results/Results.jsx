@@ -7,12 +7,13 @@ import { facetName } from '../../utils/facetName';
 import { useSelector } from 'react-redux';
 import { fetchFavouriteCodes, addFavourite, removeFavourite } from '../../api';
 import useApi from '../../hooks/useApi';
+import useIsPhone from '../../hooks/useIsPhone';
 import { ENDPOINTS } from '../../api/endpoints';
 // The admin through the site's own client (VITE_API_URL): utils/ip's BASE_URL is localhost in the
 // committed copy, so a fetch on it failed on the live site (23 Oct).
 import axiosInstance from '../../services/axiosInstance';
 import { withHolidayThemes, themeRulesOf } from '../../utils/holidayThemes';
-import { fetchFacets, fetchCountries, fetchDestinations, fetchZones, fetchArrivalAirports, fetchPackages, fetchDestinationCountries } from '../../api/filters';
+import { fetchFacets, fetchCountries, fetchDestinations, fetchZones, fetchArrivalAirports, fetchPackages, fetchDestinationCountries, fetchUndatedStay } from '../../api/filters';
 import {
   packageBody, chunkDestinations, chunkSizeFor, mapPackage, mergePackages, groupsToExtend, unknownDestinations, mergeBoardFacets, mergePromoFacets, mergeAirportFacets, mergeDestinationCounts, PACKAGE_CONCURRENCY, isoAddDays,
   packageTotal, cheapestPackage,
@@ -66,6 +67,7 @@ import { sortHotels } from '../../utils/resultSort';
 import styles from './Results.module.css';
 import { defaultSearchContext } from '../../utils/searchDefaults';
 import { packageParams } from '../../utils/packageHandoff';
+import { hotelGallery } from '../HotelDetail/hotelGallery';
 import { EMPTY_SEARCH_FALLBACK_MS } from './emptySearchFallback';
 import { countState, CALCULATING } from './resultCount';
 import { entryOf, appliedSummary, allInclusiveOnly, LAST_MINUTE, ALL_INCLUSIVE } from '../../utils/entryRules';
@@ -74,6 +76,7 @@ import { withBaseQuery } from '../../utils/landingQuery';
 import SeoText from '../../components/SeoText/SeoText';
 import { resultSeed } from '../../utils/resultSeed';
 import { priceScale, priceFloorOf } from './priceScale';
+import { permanentHotelHref, useHotelPaths } from '../../utils/hotelPaths';
 
 const CONTRACTS_API = import.meta.env.VITE_CACHE_API_URL || 'https://cache.holidaybooking.be';
 const PAGE_SIZE = 20;
@@ -114,23 +117,20 @@ const NO_GEO = { key: '', list: [] };
 // missing — many Hotelbeds images lack the larger variants (`xl` 403s), which is what left
 // gallery frames blank. The card box is ~360px (720 on a 2x screen); the lightbox is full.
 //
-// Sort key = the admin's `visualOrder` (the MASTER image the admin promoted has the lowest
-// value, so it sorts FIRST). `order` mirrors it; both fall back to 999 so images with no order
-// sink to the end without disturbing the master.
-const imgOrder = (im) => im?.visualOrder ?? im?.order ?? 999;
-const bestImg = (images, fallback) => {
-  if (!Array.isArray(images) || images.length === 0) return fallback;
-  const sorted = [...images].sort((a, b) => imgOrder(a) - imgOrder(b));
-  return sorted[0]?.url || fallback;
-};
-
-// All of a hotel's photo URLs, master-first — feeds the inline card slider and the lightbox.
-const allImgs = (images) => {
-  if (!Array.isArray(images) || images.length === 0) return [];
-  return [...images]
-    .sort((a, b) => imgOrder(a) - imgOrder(b))
-    .map((im) => im?.url)
-    .filter(Boolean);
+// A card's photo URLs, for its slider, its counter and the lightbox: the hotel page's own gallery
+// (hotelGallery: at most 40 photos, one per room type, no duplicates, master image first), so the
+// card never announces another number of photos than the page it opens. Worked out once per hotel
+// record, not on every render of the list.
+const NO_PHOTOS = [];
+const cardPhotoCache = new WeakMap();
+const cardPhotos = (images) => {
+  if (!Array.isArray(images) || images.length === 0) return NO_PHOTOS;
+  let urls = cardPhotoCache.get(images);
+  if (!urls) {
+    urls = hotelGallery(images).photos.map((im) => im.url);
+    cardPhotoCache.set(images, urls);
+  }
+  return urls;
 };
 
 // The empty search (no place chosen) searches EVERY destination with inventory (spec I.1 §2:
@@ -654,6 +654,9 @@ function AirportList({ rows, selected, onPick, multiple, name, language, unavail
  */
 export default function Results({ baseQuery = null, seo = null } = {}) {
   const { t, i18n: i18nInstance } = useTranslation('results');
+  // A hotel card opens a second tab on a desktop and navigates in place on a phone: see the
+  // card's CTA below for why.
+  const phone = useIsPhone();
   // Admin overrides for the results heading (Homepage Settings → Results page headings).
   // Same shared call as useHomepageConfig (api/index), made through useApi directly.
   const { data: cmsConfig } = useApi(ENDPOINTS.homepageConfig, {
@@ -688,6 +691,9 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
   const transportOptions = TRANSPORT_OPTIONS.map((o) => ({ ...o, label: t(`transport.${o.value}`, o.label) }));
   const [urlParams] = useSearchParams();
   const params = useMemo(() => withBaseQuery(baseQuery, urlParams), [baseQuery, urlParams]);
+  // The sort a landing page opens on: Lowest price on a Cheap Holiday page (/goedkope-vakanties,
+  // Levent 16 Dec 2026), the normal Recommended everywhere else.
+  const pageSort = seo?.pageType === 'CHEAP_HOLIDAY' ? 'price_asc' : null;
   // A theme's informational amenities (`?show=70:574,…`, doc §3 / §9): named on the cards of
   // hotels that have them. Deliberately NOT a filter: kept out of `filters`, so no search, count
   // or cache request ever reads it.
@@ -1014,6 +1020,12 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
   // compare by identity: a string "5" in `stars` still narrows the search but leaves the 5-star
   // box unticked — a half-applied filter the traveller can neither see nor undo.
   const seedFilters = () => {
+    // A Cheap Holiday landing page opens on "Lowest price" (Levent, 16 Dec 2026); the visitor can
+    // still change it. Every other page keeps Recommended.
+    if (pageSort) return { ...seedFilterValues(), sortBy: pageSort };
+    return seedFilterValues();
+  };
+  const seedFilterValues = () => {
     const nums = (name) => csv(params.get(name) || '').map((n) => Number(n)).filter((n) => Number.isFinite(n));
     // Distances are single-valued, and 0 metres is indistinguishable from "no bound".
     const metres = (name) => {
@@ -1345,6 +1357,19 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
   }, [scopeCityKey, scopeZoneKey]);
   const scopeCities = cityList.key === scopeCountryKey ? cityList.list : NO_GEO.list;
   const scopeZones  = zoneList.key === scopeCityKey    ? zoneList.list : NO_GEO.list;
+  // Destinations without package prices because their flight data is incomplete, that the
+  // traveller PICKED themselves, by name (Levent, 16 Dec 2026). One reached through a country, a
+  // holiday type or the default search is not named: the other results answer that search. Never
+  // a code: a destination picked alone is named by the search's own label, and one whose name is
+  // not loaded makes the message general ("your chosen destination").
+  const askedUnknown = useMemo(
+    () => pkgUnknown.filter((d) => pickedScope.destinations.includes(d)),
+    [pkgUnknown, pickedScope]
+  );
+  const askedUnknownNames = useMemo(() => askedUnknown
+    .map((d) => scopeCities.find((c) => c.code === d)?.name
+      || (pickedScope.destinations.length === 1 && !urlHolidayType ? urlLabel : ''))
+    .filter(Boolean), [askedUnknown, pickedScope, scopeCities, urlLabel, urlHolidayType]);
   // WHAT IS SEARCHED: a city picked inside a country NARROWS that country (Turkey + Istanbul =
   // Istanbul), as the heading already reads it (utils/scopeLeaves). The admin adds countries and
   // cities together, so sent as they are, "Istanbul" priced all of Turkey (Levent 23 Oct: Fethiye
@@ -1740,6 +1765,46 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
   useEffect(() => { childDobsRef.current   = childDobs; },   [childDobs]);
   useEffect(() => { appliedRef.current     = applied; },     [applied]);
   useEffect(() => { priceScopeRef.current  = priceScope; },  [priceScope]);
+  // NO DATE CHOSEN. The search runs on the default window (30 days out, a week), but that window
+  // is not the traveller's choice: the summary says "Any date" and no date or length shows as
+  // picked. Worked out once here because three things need the same answer: the package body
+  // (which then asks the admin for its 12-month search), the Hotel Only week below, and the chips.
+  const undatedSearch = !params.get('checkIn') && fetchParams.checkIn === defaultCheckIn && fetchParams.checkOut === defaultCheckOut;
+
+  // HOTEL ONLY WITHOUT A DATE: price the destination's season, not the default week.
+  //
+  // Flight + Hotel asks the admin, which answers an undated search from its 12-month search and
+  // so finds the season by itself. Hotel Only goes straight to the price cache for one named
+  // week, and in winter that week is the two or three hotels a summer destination keeps open:
+  // Bodrum All Inclusive showed ONE hotel in December and twenty-eight for the same party in
+  // June (Levent, 14 Dec 2026). The admin names the week from the months its stored package
+  // answers sit in, and names none at all whenever the near dates are good enough, so a
+  // year-round destination keeps today's dates and the cheap week that comes with them.
+  //
+  // Only the REQUEST moves. `fetchParams` keeps the default dates, so the summary still says
+  // "Any date", nothing shows as chosen, and each card still shows the stay it was priced for.
+  const seasonKey = undatedSearch && applied.transport !== 'package'
+    ? [...(priceScope?.destinations ?? [])].sort().join(',')
+    : '';
+  const [season, setSeason] = useState({ key: '', stay: null });
+  useEffect(() => {
+    if (!seasonKey) { setSeason({ key: '', stay: null }); return undefined; }
+    let live = true;
+    fetchUndatedStay(seasonKey.split(','))
+      .then((stay) => { if (live) setSeason({ key: seasonKey, stay }); })
+      .catch(() => { if (live) setSeason({ key: seasonKey, stay: null }); });   // keep the default week
+    return () => { live = false; };
+  }, [seasonKey]);
+  // `undefined` while the answer is on its way: the page-1 fetch waits for it rather than
+  // searching the default week and then searching again.
+  const undatedStay = season.key === seasonKey ? season.stay : undefined;
+  const undatedStayKey = undatedStay === undefined ? '?' : (undatedStay?.checkIn ?? '');
+  // What every cache request is built from. The only difference from `fetchParams` is the week.
+  const searchParams = undatedStay
+    ? { ...fetchParams, checkIn: undatedStay.checkIn, checkOut: undatedStay.checkOut }
+    : fetchParams;
+  const searchParamsRef = useRef(searchParams);
+  useEffect(() => { searchParamsRef.current = searchParams; }, [fetchParams, undatedStayKey]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Only ever *raise* the slider ceiling, and only from a price-unfiltered response.
   const growCeiling = (amounts) => {
@@ -2100,7 +2165,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
         if (answers.some((a) => !Array.isArray(a?.resultHotelCodes))) return;   // incomplete: keep what is shown
         codes = [...new Set(answers.flatMap((a) => a.resultHotelCodes))];
       } else {
-        const { url, opts } = buildRequest(fetchParams, { ...priceScope, destinations: dests, hotelCodes }, childAges, 1, sel, { noFacetHotels: true });
+        const { url, opts } = buildRequest(searchParams, { ...priceScope, destinations: dests, hotelCodes }, childAges, 1, sel, { noFacetHotels: true });
         const res = await fetch(url, { ...opts, signal: ctrl.signal });
         const data = await res.json();
         if (!Array.isArray(data?.resultHotelCodes)) return;
@@ -2259,6 +2324,10 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
       return;
     }
 
+    // Hotel Only without a date: which week to price is still being asked (undatedStay above).
+    // Waiting here keeps this to ONE search, instead of the default week and then the season.
+    if (undatedStayKey === '?') return;
+
     const isNewSearch = prevSearchKeyRef.current !== searchKey;
     prevSearchKeyRef.current = searchKey;
 
@@ -2282,7 +2351,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
     setCacheTotal(null);
 
     const reqId = ++reqIdRef.current;
-    const { url, opts } = buildRequest(fetchParams, priceScope, childAges, 1, applied);
+    const { url, opts } = buildRequest(searchParams, priceScope, childAges, 1, applied);
     console.log('[Results] Page 1 fetch:', opts.method || 'GET', url);
 
     // GA4 `search` (Tracking Master §9). On the request, not the response: the traveller
@@ -2304,7 +2373,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
       const arrDests = arrivalDestRef.current;
       const dests = arrDests ? priceScope.destinations.filter((d) => arrDests.includes(d)) : priceScope.destinations;
       // A search without dates of its own (a homepage link) asks the precalculated default.
-      const undated = !params.get('checkIn') && fetchParams.checkIn === defaultCheckIn && fetchParams.checkOut === defaultCheckOut;
+      const undated = undatedSearch;
       const body = packageBody({
         fp: fetchParams, childAges, filters: applied, origins: applied.origins || [],
         hotelCodes: Array.isArray(priceScope.hotelCodes) ? priceScope.hotelCodes : null,
@@ -2404,7 +2473,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
     // arrival seeded from the URL resolves to its destinations only AFTER `applied` has
     // settled. Without it, a shared link with an arrival airport would render the unfiltered
     // search and never correct itself.
-  }, [scopeKey, fetchParams, applied, priceScopeKey, arrivalKey, retryTick]);
+  }, [scopeKey, fetchParams, applied, priceScopeKey, arrivalKey, retryTick, undatedStayKey]);
 
   // TRAVEL-TIME COUNTS. For each day option in the band, price the same scope at that stay length
   // (in the background) and record how many hotels come back — the number shown next to each
@@ -2434,8 +2503,8 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
     let live = true;
     setDurationCounts({});
     dayOptions.forEach((n) => {
-      const { url, opts } = buildRequest(fetchParams, priceScope, childAges, 1, applied, {
-        checkOut: checkOutForNights(fetchParams.checkIn, n), pageSize: 100,
+      const { url, opts } = buildRequest(searchParams, priceScope, childAges, 1, applied, {
+        checkOut: checkOutForNights(searchParams.checkIn, n), pageSize: 100,
       });
       fetch(url, opts)
         .then((r) => (r.ok ? r.json() : null))
@@ -2458,7 +2527,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
     setFetchingMore(true);
     setMoreError(null);
 
-    const fp  = fetchParamsRef.current;
+    const fp  = searchParamsRef.current;
     const ca  = childAgesRef.current;
     const f   = appliedRef.current;
     const reqId = reqIdRef.current;
@@ -2531,29 +2600,6 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
     loading, filtering, transport: applied.transport, pkgLoadingGroups,
     shownTotal, loadedCount: hotels.length, hasMore,
   });
-  const countPending = count.kind === CALCULATING;
-  const countValue = count.value ?? 0;
-  const countApprox = count.approx;
-  const countPhrase = useMemo(() => {
-    const phrase = scopeOnePlace
-      ? t('common:listing.countIn', { count: countValue, place: scopeOnePlace, defaultValue_one: '{{count}} holiday in {{place}}', defaultValue_other: '{{count}} holidays in {{place}}' })
-      : t('common:listing.count', { count: countValue, defaultValue_one: '{{count}} holiday found', defaultValue_other: '{{count}} holidays found' });
-    // The number sits INSIDE the sentence so the plural agrees with it in languages that
-    // inflect, which rules out rendering it separately and prepending it. It is split back out
-    // to be emphasised — and found by index rather than assumed to come first, since word order
-    // is exactly the thing a translation is free to change. Not found: the sentence still reads,
-    // just without the emphasis.
-    const token = String(countValue);
-    const at = phrase.indexOf(token);
-    if (at < 0) return phrase;
-    return (
-      <>
-        {phrase.slice(0, at)}
-        <strong>{token}{countApprox ? '+' : ''}</strong>
-        {phrase.slice(at + token.length)}
-      </>
-    );
-  }, [scopeOnePlace, countValue, countApprox, t]);
 
   // ── Hotels with no cached price, still sellable at World2Meet ──────────────
   // Asked for ONCE per search, when the priced list has ended: the traveller has seen everything
@@ -2643,7 +2689,58 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
 
   // What the list actually renders: priced hotels first, then the on-request ones. They stay at
   // the end under every sort — they have no price to sort by and are a different offer.
-  const displayHotels = useMemo(() => (onRequest.length ? [...hotels, ...onRequest] : hotels), [hotels, onRequest]);
+  //
+  // A hotel searched BY NAME that nothing could price still gets its card, with "Price on
+  // request" and the live check behind it. The price protection (20 Dec 2026) leaves a hotel
+  // out of the cache's answer when its only price is far beyond its category (Mirage Park:
+  // EUR 19,559 cached, EUR 532 live); Levent: no unrealistic price, the live check instead,
+  // never "no results" for a hotel we sell. Destination searches are unchanged.
+  const namedOnRequest = useMemo(() => {
+    if (!urlHotelCode || loading || hasMore || onRequestBusy) return null;
+    if (hotels.length || onRequest.length) return null;
+    if (applied.minPrice !== '' || applied.maxPrice !== ''
+      || applied.boards.length || applied.promos.length || applied.roomFeatures?.length) return null;
+    const code = String(urlHotelCode);
+    return {
+      id: code, hotelCode: code, name: `Hotel ${code}`, stars: null,
+      boardCode: '', board: '', boardTags: [], roomLabel: '', nightlyBreakdown: [],
+      loc: scopeLabel, onRequest: true,
+      // A package keeps its date strip on the hotel page: there "Check price" stands in for
+      // each day, and the live check prices the flight with the hotel.
+      keepStrip: applied.transport === 'package',
+    };
+  }, [urlHotelCode, loading, hasMore, onRequestBusy, hotels.length, onRequest.length, applied.minPrice,
+    applied.maxPrice, applied.boards, applied.promos, applied.roomFeatures, applied.transport, scopeLabel]);
+  const displayHotels = useMemo(() => {
+    const extra = namedOnRequest ? [namedOnRequest] : onRequest;
+    return extra.length ? [...hotels, ...extra] : hotels;
+  }, [hotels, onRequest, namedOnRequest]);
+
+  const countPending = count.kind === CALCULATING;
+  // The "Price on request" cards are holidays on the list too: a search for one hotel by name
+  // that shows its card must not say "0 holidays" above it.
+  const countValue = (count.value ?? 0) + (displayHotels.length - hotels.length);
+  const countApprox = count.approx;
+  const countPhrase = useMemo(() => {
+    const phrase = scopeOnePlace
+      ? t('common:listing.countIn', { count: countValue, place: scopeOnePlace, defaultValue_one: '{{count}} holiday in {{place}}', defaultValue_other: '{{count}} holidays in {{place}}' })
+      : t('common:listing.count', { count: countValue, defaultValue_one: '{{count}} holiday found', defaultValue_other: '{{count}} holidays found' });
+    // The number sits INSIDE the sentence so the plural agrees with it in languages that
+    // inflect, which rules out rendering it separately and prepending it. It is split back out
+    // to be emphasised — and found by index rather than assumed to come first, since word order
+    // is exactly the thing a translation is free to change. Not found: the sentence still reads,
+    // just without the emphasis.
+    const token = String(countValue);
+    const at = phrase.indexOf(token);
+    if (at < 0) return phrase;
+    return (
+      <>
+        {phrase.slice(0, at)}
+        <strong>{token}{countApprox ? '+' : ''}</strong>
+        {phrase.slice(at + token.length)}
+      </>
+    );
+  }, [scopeOnePlace, countValue, countApprox, t]);
 
   // Lazily load real hotel info (name/images/stars) for all visible hotels. A failed request is
   // tried once more; hotels still without a record after that are marked, so their card shows a
@@ -2699,6 +2796,10 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
   // tab can't receive react-router's in-memory `state` — so the whole search context rides
   // in the URL instead. HotelDetail reads these as its fallback and refetches the hotel
   // content itself, which also makes the detail page shareable/bookmarkable.
+  // The permanent URL of each hotel on screen, so a card links to it rather than to
+  // /hotel/<code> (08.21 §2). The query string below travels unchanged either way.
+  const hotelPaths = useHotelPaths(useMemo(() => displayHotels.map((h) => h.hotelCode), [displayHotels]));
+
   const detailHref = (h, name, starsVal, dest, img, fareOrigin) => {
     // A package opens on ITS stay (the flights decide it), not the searched dates.
     const stay = h.pkg?.stay;
@@ -2724,7 +2825,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
     if (Number.isFinite(Number(h.totalAmount))) qs.set('total', String(h.totalAmount));
     // No cached price behind this card: the hotel page must skip the price strip (every day of
     // which would be a guess) and go straight to the live check.
-    if (h.onRequest) qs.set('live', '1');
+    if (h.onRequest && !h.keepStrip) qs.set('live', '1');
     // The COMMITTED search wins over the URL the page was opened with: a traveller who edited
     // a child's date of birth here and pressed Update Search must open the hotel with that
     // date, not the one the link arrived carrying.
@@ -2767,7 +2868,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
     if (filters.transport === 'package' && h.pkg) {
       for (const [k, v] of Object.entries(packageParams(h.pkg))) qs.set(k, v);
     }
-    return `/hotel/${h.hotelCode}?${qs.toString()}`;
+    return permanentHotelHref(`/hotel/${h.hotelCode}?${qs.toString()}`, hotelPaths);
   };
 
   const toggleLike = (hotelCode, snapshot) => {
@@ -2831,12 +2932,15 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
 
   // The transport and departure airports live in the search bar now, so the sidebar's "Clear
   // all" leaves them as they are: it clears what the sidebar shows.
-  const clearFilters = () => setFilters((f) => ({ ...EMPTY_FILTERS, transport: f.transport, origins: f.origins }));
+  const clearFilters = () => setFilters((f) => ({
+    ...EMPTY_FILTERS, ...(pageSort ? { sortBy: pageSort } : {}), transport: f.transport, origins: f.origins,
+  }));
 
   // ── "APPLIED FROM THIS CARD" ───────────────────────────────────────────────────
   // Which keys the entry URL seeded — every other key still holds its EMPTY_FILTERS value.
   const seededKeys = useMemo(
-    () => Object.keys(EMPTY_FILTERS).filter((k) => (
+    // The sort is the page's, not a card filter (a Cheap Holiday page's Lowest price).
+    () => Object.keys(EMPTY_FILTERS).filter((k) => k !== 'sortBy' && (
       Array.isArray(seeded[k]) ? seeded[k].length > 0 : seeded[k] !== EMPTY_FILTERS[k]
     )),
     [seeded]
@@ -3184,10 +3288,6 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
       : '',
   ].filter(Boolean).join(', ');
 
-  // No date chosen yet: the search runs on the default window (30 days out, a week — the
-  // precalculated one), but that window is not the traveller's choice and every card shows its
-  // own dates. So the summary says "Any date", and no date or length is shown as picked.
-  const undatedSearch = !params.get('checkIn') && fetchParams.checkIn === defaultCheckIn && fetchParams.checkOut === defaultCheckOut;
   // What the door actually applied, or null when the traveller's own choices stood.
   const entrySummary = appliedSummary(entryApplied);
   const heroChips = [];
@@ -4155,14 +4255,19 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
                 </button>
               </div>
             )}
-            {/* "Incl. flight": a destination the flight cache cannot calculate yet is named, not
-                silently left out and never called "no flights" (Levent, 6 Oct 2026). */}
-            {!loading && applied.transport === 'package' && pkgUnknown.length > 0 && (
+            {/* "Incl. flight": a destination the flight cache cannot calculate yet. Named only when
+                the traveller picked that destination themselves, in a short customer message, by
+                its name and never its code; a general search with other results says nothing
+                (Levent, 16 Dec 2026). The admin logs the codes (logUnknownDestinations). */}
+            {/* Without any other result the empty state below says it instead, not twice. */}
+            {!loading && applied.transport === 'package' && askedUnknown.length > 0 && allHotels.length > 0 && (
               <div className={styles.pkgNotice} role="status">
-                {t('pkg.unknownDestinations', {
-                  places: pkgUnknown.map((d) => scopeCities.find((c) => c.code === d)?.name || d).join(', '),
-                  defaultValue: 'Flight + hotel prices for {{places}} cannot be calculated yet: the flight data is still incomplete. These destinations are not left out because there are no flights.',
-                })}
+                {askedUnknownNames.length === askedUnknown.length
+                  ? t('pkg.unknownDestinations', {
+                    places: askedUnknownNames.join(', '),
+                    defaultValue: 'We cannot show flight + hotel prices for {{places}} right now. Try other dates, or choose Hotel only.',
+                  })
+                  : t('pkg.unknownChosen', 'We cannot show flight + hotel prices for your chosen destination right now. Try other dates, or choose Hotel only.')}
               </div>
             )}
             {/* No notice for destinations without flights on these dates (Levent 23 Oct: not wanted). */}
@@ -4259,14 +4364,14 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
                 <h3>{applied.transport === 'package' && pkgFailed.length > 0
                   ? t('pkg.failedTitle', 'We could not load all flight + hotel prices')
                   : applied.transport === 'package' && pkgUnknown.length > 0
-                  ? t('pkg.noneYetTitle', 'Flight + hotel prices cannot be calculated yet')
+                  ? t('pkg.noneYetTitle', 'No flight + hotel prices available right now')
                   : t('empty.noneTitle', 'No results found')}</h3>
                 <p>
                   {/* A failed request is never "no results": the packages may well exist. */}
                   {applied.transport === 'package' && pkgFailed.length > 0
                     ? t('pkg.failedText', 'Some destinations did not answer in time. Try again in a moment.')
                     : applied.transport === 'package' && pkgUnknown.length > 0
-                    ? t('pkg.noneYetText', 'The flight data for this search is still incomplete. Try other dates, or choose Hotel only.')
+                    ? t('pkg.noneYetText', 'We cannot show flight + hotel prices for this search right now. Try other dates, or choose Hotel only.')
                     : activeCount > 0
                     ? t('empty.noneFiltered', 'No stays match your filters. Try relaxing them or widening your price range.')
                     : t('empty.noneWiden', 'Try different dates or a wider area.')}
@@ -4288,12 +4393,12 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
                 // Star (hotel) vs key (apartment) rating. The bulk info record carries the kind;
                 // fall back to a plain star rating from the star count when info isn't in yet.
                 const dispRating = info?.rating || (dispStars > 0 ? { kind: 'star', value: dispStars } : null);
-                const dispImg   = info ? bestImg(info.images, null) : h.img;
+                const gallery   = cardPhotos(info?.images);
+                const dispImg   = info ? (gallery[0] ?? null) : h.img;
                 const infoReady = !!info;
                 // The hotel's OWN destination, from its info record — a country or multi-city
                 // search must not deep-link every card to the first destination in the scope.
                 const hotelDest = info?.destinationCode || attrMap[String(h.hotelCode)]?.destinationCode || priceScope?.destinations?.[0] || '';
-                const gallery   = info ? allImgs(info.images) : [];
                 const imgIdx    = gallery.length ? Math.min(cardIdx[h.hotelCode] || 0, gallery.length - 1) : 0;
                 // A photo that failed in every size (Hotelbeds deleted the file — 22 Oct 2026, ~11 % of
                 // hotels) is skipped: the card shows the next working photo of the gallery instead of
@@ -4301,8 +4406,8 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
                 const curImg    = gallery.length
                   ? ([...gallery.slice(imgIdx), ...gallery.slice(0, imgIdx)].find((u) => !failedPhotos.has(u)) ?? gallery[imgIdx])
                   : dispImg;
-                // Headline price is PER PERSON — that's the figure a traveller compares and the
-                // one that stays meaningful on a package (the total here excludes the live flight).
+                // Headline price: PER PERSON on a package, the figure a traveller compares. Hotel Only
+                // is the TOTAL of the whole stay, never per person or per night (Levent, 23 Dec 2026).
                 // Whole euros (rule 10): the stay rounds up per room, per person is derived from
                 // that and rounded up again. Worked out from the EXACT stay total so the card is
                 // right whichever cache version is answering, and so a package below rounds once.
@@ -4319,7 +4424,8 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
                 const pkg = isPackage ? h.pkg : null;
                 const flightFare = pkg ? { origin: pkg.departureAirport, price: pkg.components?.flight, stops: pkg.flight?.stops ?? 0 } : null;
                 const packagePerPerson = pkg ? pkg.pricePerPerson : null;
-                const shownPerPerson = packagePerPerson != null ? packagePerPerson : perPersonVal;
+                const shownPrice = packagePerPerson != null ? packagePerPerson
+                  : isPackage || !Number.isFinite(perPersonVal) ? perPersonVal : roundHotelStay(exactStay, roomsN);
                 // Is the price on this card a KNOWN total (spec 3.9)? Hotel Only: the cache's
                 // total for the stay. Package: only once a cached flight fare completes it; a
                 // package card without one shows the hotel alone and "+ flight priced on hotel
@@ -4369,10 +4475,10 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
                 // Split into whole + decimals (toFixed FIRST, so 99.999 → 100.00, not 99.00).
                 // Whole euros, rounded UP (spec 2.3): a SUNSKY price never shows cents, and never
                 // shows less than the fare it stands for.
-                const ppMajor = Number.isFinite(shownPerPerson)
+                const ppMajor = Number.isFinite(shownPrice)
                   // The digits in the SUNSKY notation on every language (Price Display brief); the
                   // card sets the € itself. Same amount: the whole euro rounded up.
-                  ? formatAmount(sellingEuros(shownPerPerson), 'compact')
+                  ? formatAmount(sellingEuros(shownPrice), 'compact')
                   : '—';
                 // TripAdvisor rating (/10), from the harvested store on the bulk info record.
                 const rev = formatReview(info?.review);
@@ -4606,8 +4712,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
 
                     {/* The trip, from the same cached offer as the price: the date and its
                         length, then (a package) where it flies from and what the fares include.
-                        Nothing about travellers or the party's total: per person is the
-                        comparable figure, and the sidebar already states the party. */}
+                        Nothing about travellers: the sidebar already states the party. */}
                     <div className={styles.rcTrip}>
                       {tripDate && (
                         <div className={styles.rcTripRow}>
@@ -4677,10 +4782,9 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
                       {/* No "Free cancellation" line. It advertised on the card a term the
                           hotel page no longer states and the sidebar no longer filters by, so
                           the promise was made exactly where it could not be checked. */}
-                      {/* The headline is the PER-PERSON fare — the figure a traveller compares.
-                          Hotel-only: the per-person hotel price. Package (flight fare cached): the
-                          per-person hotel + flight total (§33). The whole-party total is not shown;
-                          per-person is the comparable number. */}
+                      {/* Package (flight fare cached): the per-person hotel + flight price (§33), the
+                          figure a traveller compares. Hotel Only: the total of the whole stay for
+                          everyone (Levent, 23 Dec 2026). */}
                       {/* No cached price for this one: it came from the supplier availability
                           check, which we deliberately ask without prices. The traveller gets a
                           real, live price on the hotel page. */}
@@ -4720,7 +4824,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
                           <div className={styles.rcPriceAmount}>
                             <span className={styles.rcPriceCcy}>{CCY_SYMBOLS[h.currency] || h.currency}</span>
                             {ppMajor}
-                            <span className={styles.rcPricePer}>{t('card.pp', 'p.p.')}</span>
+                            <span className={isPackage ? styles.rcPricePer : `${styles.rcPricePer} ${styles.rcPriceStay}`}>{isPackage ? t('card.pp', 'p.p.') : t('card.stayTotal', 'total stay')}</span>
                           </div>
                         </>
                       )}
@@ -4747,19 +4851,27 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
                       {!h.noFromPrice && !h.onRequest && priceKnown && (
                         <LocalCosts cost={h.localCost} payable={payableTotal} className={styles.rcLocalCosts} />
                       )}
-                      {/* Opens in a NEW TAB, so the search results survive: comparing hotels is
-                          the whole job of this page, and going back used to mean re-running the
-                          search and losing scroll position and any loaded pages.
-                          `rel="noopener"` is not optional — without it the opened tab gets a
-                          window.opener handle back to this one (reverse tabnabbing). "noreferrer"
-                          rides along for older browsers that ignore noopener.
+                      {/* Opens in a NEW TAB on a DESKTOP, so the search results survive:
+                          comparing hotels is the whole job of this page, and going back used to
+                          mean re-running the search and losing scroll position and any loaded
+                          pages.
+                          On a PHONE it navigates in place. A second tab there is not a second
+                          window the traveller can glance at; it is a tab they have to find in
+                          the tab switcher to get back to their results, which breaks the journey
+                          rather than protecting it (SUNSKY mobile audit, FE-006). Back works
+                          instead: ScrollToTop leaves browser-restored positions alone, so it
+                          returns them to the card they left.
+                          `rel="noopener"` is not optional on the desktop path — without it the
+                          opened tab gets a window.opener handle back to this one (reverse
+                          tabnabbing). "noreferrer" rides along for older browsers that ignore
+                          noopener.
                           It stays a real <Link>, so cmd/ctrl/middle-click and "copy link address"
                           all still behave; target only changes the default click. */}
                       <Link
                         className={h.onRequest ? `${styles.rcCta} ${styles.rcCtaLive}` : styles.rcCta}
                         to={detailHref(h, dispName, dispStars, hotelDest, curImg, flightFare?.origin)}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        target={phone ? undefined : '_blank'}
+                        rel={phone ? undefined : 'noopener noreferrer'}
                       >
                         {h.onRequest
                           ? t('card.viewLivePrices', 'Click to view live prices')

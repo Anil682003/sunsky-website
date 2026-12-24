@@ -500,6 +500,7 @@
     "roomAndBoard": "Kamer & verzorging",
     "priceBreakdown": "Prijsopbouw",
     "transferUpToPax": "Transfer (per voertuig, tot {{count}} pers.)",
+    "hotelStayTotal": "Hotel, totaal verblijf",
     "paxTimesPrice": "{{count}} × {{price}} p.p.",
     "roomUpgrade": "Kamerupgrade",
     "airportTransfer": "Luchthaventransfer (per voertuig)",
@@ -790,6 +791,8 @@
     "localCostsTitle": "Ter plaatse te betalen",
     "documentsTitle": "Paspoort, visum en gezondheid",
     "documentsText": "Controleer op tijd welke reisdocumenten, visa en vaccinaties je voor je bestemming nodig hebt. Iedere reiziger heeft een geldig paspoort of een geldige identiteitskaart nodig.",
+    "checkInTitle": "Inchecken",
+    "checkInText": "Let op: de kamer is beschikbaar vanaf de officiële inchecktijd van het hotel. Bij een vroege aankomst is onmiddellijke toegang tot de kamer niet gegarandeerd.",
     "travelAdvice": "Actueel reisadvies",
     "standardInfoBefore": "Voor deze reis geldt:"
   },

@@ -39,6 +39,9 @@ vi.mock('../../api/filters', () => ({
   ])),
   fetchDestinations: vi.fn(() => Promise.resolve(CITIES)),
   fetchZones: vi.fn(() => Promise.resolve(ZONES)),
+  // The week an undated Hotel Only search prices (null = keep the default week, which is
+  // what every test here asserts against).
+  fetchUndatedStay: vi.fn(() => Promise.resolve(null)),
   fetchDestinationCountries: vi.fn(() => Promise.resolve([])),
   // "Flying to" options. Empty = this scope has no linked arrival airports, so the filter
   // doesn't render — the state every test here except the arrival ones expects.

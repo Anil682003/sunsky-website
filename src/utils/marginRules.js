@@ -16,7 +16,8 @@
 // separate engine:
 //
 //   Flight Only             fixed margin per traveller
-//   Hotel Only              supplier-cost tiers + minimum target margin
+//   Hotel Only              supplier-cost tiers + minimum target margin; the selling
+//                           price never drops from one tier to the next
 //   Transfer Only           supplier-cost tiers + minimum target margin
 //   Dynamic Package         base + (cost x variable %) + minimum target margin
 //   Cancellation Insurance  % of trip selling price before insurance, with a floor
@@ -198,13 +199,41 @@ export function flightOnlyMargin(cfg, { adults, children, infants } = {}) {
   };
 }
 
-/** Hotel Only: supplier-cost tier %, floored at the minimum, on the booking total. */
+/**
+ * The highest selling price the tiers BELOW `tier` reach (at their own top cost), or 0 for the
+ * first tier. Within a tier the selling price only rises with the cost, so its top is its highest.
+ */
+const highestSellingBelow = (tiers, tier, min) => {
+  let highest = 0;
+  for (const t of tiers) {
+    if (t.from >= tier.from) break;
+    if (t.to === null) continue;
+    highest = Math.max(highest, round2(t.to + Math.max(round2(t.to * (t.percent / 100)), min)));
+  }
+  return highest;
+};
+
+/**
+ * Hotel Only: supplier-cost tier %, floored at the minimum, on the booking total.
+ *
+ * The selling price never drops when the supplier cost rises (Levent, 23 Dec 2026). A higher tier
+ * has a lower percentage, so just past a boundary the plain percentage would sell a dearer stay for
+ * less (499.99 at 20% = 599.99, 500 at 15% = 575). There the price stays at the highest price of
+ * the tiers below until the tier's own percentage passes it. Tiers, percentages and the minimum
+ * are the menu's own, unchanged. Hotel Only alone: the other products keep their method.
+ */
 export function hotelOnlyMargin(cfg, { supplierCost } = {}) {
-  return tieredMargin(cfg, supplierCost, 'HOTEL_ONLY');
+  const r = tieredMargin(cfg, supplierCost, 'HOTEL_ONLY');
+  if (!r.ok) return r;
+  const { supplierCost: cost, tier, minMargin } = r.detail;
+  const floor = highestSellingBelow(normaliseTiers(cfg.tiers), tier, minMargin);
+  if (!(floor > round2(cost + r.margin))) return r;
+  return { ...r, margin: round2(floor - cost), basis: 'previousTier', detail: { ...r.detail, sellingFloor: floor } };
 }
 
 /**
- * Transfer Only: same method as Hotel Only, its own numbers.
+ * Transfer Only: tiers and a minimum like Hotel Only, its own numbers (plain tiers, no price floor
+ * between them).
  *
  * STANDALONE transfers only. A transfer inside a Dynamic Package must not come
  * through here; its cost belongs in the package total instead. See
@@ -268,8 +297,11 @@ export function dynamicPackageMargin(cfg, { flightCost, hotelCost, transferCost 
  * the whole margin. "Before insurance" means after the product or package margin
  * has been applied but before any insurance is added, so insurance is never priced
  * on top of other insurance.
+ *
+ * The minimum is PER INSURED PERSON (Levent, 23 Dec 2026: 7%, at least € 30 per insured person):
+ * two travellers never pay less than € 60 for the booking.
  */
-export function cancellationInsurancePrice(cfg, { tripSellingPriceBeforeInsurance } = {}) {
+export function cancellationInsurancePrice(cfg, { tripSellingPriceBeforeInsurance, insuredPersons = 1 } = {}) {
   if (!cfg || typeof cfg !== 'object') return fail('MISSING_CONFIG', { product: 'CANCELLATION_INSURANCE' });
 
   const rate = percent(cfg.ratePercent);
@@ -279,13 +311,15 @@ export function cancellationInsurancePrice(cfg, { tripSellingPriceBeforeInsuranc
   const trip = money(tripSellingPriceBeforeInsurance);
   if (trip === null) return fail('INVALID_TRIP_PRICE', { tripSellingPriceBeforeInsurance });
 
+  const persons = Math.max(1, Math.floor(Number(insuredPersons)) || 1);
+  const minimum = round2(min * persons);
   const calculated = round2(trip * (rate / 100));
-  const sellingPrice = round2(Math.max(calculated, min));
+  const sellingPrice = round2(Math.max(calculated, minimum));
   return {
     ok: true,
     sellingPrice,
     basis: sellingPrice > calculated ? 'minimum' : 'percentage',
-    detail: { tripSellingPriceBeforeInsurance: trip, ratePercent: rate, calculated, minSellingPrice: min },
+    detail: { tripSellingPriceBeforeInsurance: trip, ratePercent: rate, calculated, minSellingPrice: min, insuredPersons: persons, minimum },
   };
 }
 

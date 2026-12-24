@@ -28,6 +28,10 @@
 .article h2:first-child,
 .article h3:first-child { margin-top: 0; }
 .article p { margin: 0 0 8px; }
+/* Bullets and links in the SEO text (the site resets ul to no bullets). In the band's own ink. */
+.article ul { list-style: disc; padding-left: 1.3em; margin: 0 0 8px; }
+.article li + li { margin-top: 2px; }
+.article a { color: inherit; text-decoration: underline; text-underline-offset: 2px; font-weight: 600; }
 .toggle {
   display: block;
   margin-top: 4px;

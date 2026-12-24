@@ -6,7 +6,7 @@ import styles from './Faq.module.css';
 import { fetchAllFaqs, fetchFaqCategories } from '../../api';
 import RichText from '../../components/RichText/RichText';
 import { cmsText } from '../../utils/cmsText';
-import { STAGES, stageForTitle, FALLBACK_FAQS } from './faqContent';
+import { STAGES, stageForTitle } from './faqContent';
 
 /* ═══════════════════════════════════════════════════════════════════════════
    SUNSKY — help centre.
@@ -16,9 +16,9 @@ import { STAGES, stageForTitle, FALLBACK_FAQS } from './faqContent';
    has not turned up is in a very different frame of mind from somebody
    comparing board types, and they should not have to read past each other.
 
-   Content comes from the CMS (sunsky-admin → CMS → FAQ) and falls back to the
-   questions shipped in faqContent.js, so the page is never empty and never
-   depends on the admin API being up.
+   Content comes from the CMS (sunsky-admin → CMS → FAQ) and from nowhere else: while it loads the
+   page shows neutral bars, and if it cannot be reached it says so and points at customer service.
+   There are no questions of its own (23 Dec 2026: only published content may show).
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* Reachable people, not a contact form. These are SUNSKY's published details,
@@ -46,11 +46,6 @@ const CONTACT_URL = '/p/about-sunsky#contact';
 /* Likewise /about: another route that still renders a placeholder. The real
    "who we are" copy is the CMS page, which is also what the footer links to. */
 const ABOUT_URL = '/p/about-sunsky';
-
-/* How many questions the CMS must hold before it replaces the shipped set.
-   Four is one per stage of the journey: below that the table is being set up,
-   not published, and the reader is better served by the content in this repo. */
-const MIN_CMS_FAQS = 4;
 
 const norm = (s) => String(s ?? '').toLowerCase();
 
@@ -166,7 +161,7 @@ const buildCategories = (items, cmsCats) => {
     return {
       key: s.key,
       title: fromCms.title || s.title,
-      blurb: fromCms.blurb || s.blurb,
+      blurb: fromCms.blurb,
     };
   });
   out.push(...extras.map(({ key, title, blurb }) => ({ key, title, blurb })));
@@ -345,8 +340,8 @@ export default function Faq() {
   const pendingScroll = useRef(undefined);
   if (pendingScroll.current === undefined) pendingScroll.current = readHashId();
 
-  /* The CMS is the source of truth once it holds anything. Both calls resolve
-     rather than throw, so a failure just leaves the shipped content in place.
+  /* The CMS is the only source. Both calls resolve rather than throw, so a failure ends in the
+     "cannot be shown right now" note.
 
      Re-run on a language change: the questions live in the CMS, so switching the
      header control has to fetch them again. Without this the chrome would flip
@@ -368,18 +363,6 @@ export default function Faq() {
     return () => { alive = false; ac.abort(); };
   }, [language]);
 
-  /**
-   * What the page actually shows.
-   *
-   * The CMS takes over completely once it is genuinely stocked, so a question
-   * retired in the dashboard disappears from the site. Below MIN_CMS_FAQS it is
-   * treated as not yet in use and the shipped questions stand.
-   *
-   * That floor is not defensive programming for its own sake: the live CMS has
-   * held a single row reading "Test 1" since March, and without it the first
-   * deploy of this page would have replaced every real answer with that one
-   * stray. A half-finished table should never be able to empty the help centre.
-   */
   /* Which category each question's category sits inside.
      A question's own category may be a SUBCATEGORY ("Booking" inside "Before
      your trip"). The row itself does not say so — the FAQ endpoint trims the
@@ -395,7 +378,6 @@ export default function Faq() {
 
   const items = useMemo(() => {
     const rows = (cmsFaqs ?? []).map(fromCms).filter((r) => r.question && r.answer);
-    if (rows.length < MIN_CMS_FAQS) return FALLBACK_FAQS;
 
     /* A question filed under a subcategory belongs on its PARENT's card, and
        carries the subcategory as a filter within it. Getting this the other way
@@ -618,7 +600,7 @@ export default function Faq() {
           )}
 
           {/* ── Categories, drawn as the journey they describe ──────────── */}
-          <section className={styles.stages} aria-labelledby="faq-stages">
+          {items.length > 0 && <section className={styles.stages} aria-labelledby="faq-stages">
             <h2 id="faq-stages" className={styles.srOnly}>{t('stages.label', 'Browse by stage of your trip')}</h2>
 
             <div className={styles.stageBar} role="group" aria-label={t('stages.filterLabel', 'Filter questions by stage')}>
@@ -667,10 +649,22 @@ export default function Faq() {
                 })}
               </div>
             </div>
-          </section>
+          </section>}
 
           {/* ── Questions ───────────────────────────────────────────────── */}
-          {groups.length === 0 ? (
+          {items.length === 0 ? (
+            cmsFaqs === null ? (
+              <div className={styles.skeleton} data-testid="faq-skeleton" aria-busy="true"><span /><span /><span /><span /><span /></div>
+            ) : (
+              <div className={styles.empty} role="status">
+                <h2 className={styles.emptyTitle}>{t('unavailable.title', 'The questions cannot be shown right now')}</h2>
+                <p className={styles.emptyText}>{t('unavailable.text', 'Please try again in a moment, or contact our team.')}</p>
+                <div className={styles.emptyActions}>
+                  <Link to={CONTACT_URL} className={styles.emptyCta}>{t('side.contactCta', 'Contact us')}</Link>
+                </div>
+              </div>
+            )
+          ) : groups.length === 0 ? (
             <div className={styles.empty}>
               <span className={styles.emptyIcon} aria-hidden="true">{ICON.search}</span>
               <h2 className={styles.emptyTitle}>{t('empty.title', 'No answer matched that')}</h2>

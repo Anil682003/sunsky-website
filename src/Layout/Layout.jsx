@@ -5,15 +5,28 @@ import Footer from './Footer/Footer';
  * The shell every page in the site sits in.
  *
  * `footer` is opt-OUT rather than opt-in: a page without one is the exception, and the
- * exception should have to say so. The hotel page is that exception — it ends in its own
- * booking decision, and a full sitemap under it only offers a traveller somewhere else to go.
+ * exception should have to say so.
+ *   true          the whole footer
+ *   'commercial'  the commercial block only, no company or legal area. The hotel page is
+ *                 the one page like this: it ends in its own booking decision, so the full
+ *                 sitemap under it was dropped, but the approved V2.0 footer still asks for
+ *                 the search links there.
+ *   false         no footer at all
+ *
+ * `commercial` says whether this page is one a traveller is still choosing on, which is
+ * where the commercial block belongs (handoff 06R.08.07.02 §05).
  */
-export default function Layout({ children, footer = true }) {
+export default function Layout({ children, footer = true, commercial = false }) {
+  const commercialOnly = footer === 'commercial';
+  const showFooter = footer !== false;
+
   return (
     <div style={{ display:'flex', flexDirection:'column', minHeight:'100vh' }}>
       <Navbar />
       <main style={{ flex:1 }}>{children}</main>
-      {footer && <Footer />}
+      {showFooter && (
+        <Footer commercial={commercial || commercialOnly} legal={!commercialOnly} />
+      )}
     </div>
   );
 }
