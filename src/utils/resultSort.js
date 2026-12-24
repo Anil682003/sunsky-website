@@ -1,9 +1,11 @@
 /**
  * The client-side result sorts: name, stars and distance (Ch2 §4, Ch3 §5, UI-17).
  *
- * Price sorts are the cache's job. These three reorder what is already loaded, using hotel
- * content that streams in afterwards, which is what makes them fiddly: the value a row sorts on
- * is often not there yet.
+ * Price sorts are the cache's job. For these three the admin orders the WHOLE search
+ * (/hotel-filters/order, same rules) and the page loads the hotels in that order (04C-D.17).
+ * This client-side version covers a search that is fully loaded already, and the moments before
+ * or without that answer. It works on hotel content that streams in afterwards, which is what
+ * makes it fiddly: the value a row sorts on is often not there yet.
  *
  * Two rules decide everything here.
  *
@@ -111,6 +113,9 @@ export const comparatorFor = (sortBy, maps = {}) => {
       return null;
   }
 };
+
+/** Whether a sort orders on hotel content, which no price search knows (name, stars, distance). */
+export const isContentSort = (sortBy) => comparatorFor(sortBy) !== null;
 
 /**
  * Sort the loaded results. Returns the list unchanged (same reference) when the sort belongs to

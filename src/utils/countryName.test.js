@@ -80,8 +80,9 @@ describe('the name a Geo Data country is given in the destination search', () =>
     expect(geoCountryName('GR', 'en', 'Griekenland')).toBe('Greece');
   });
 
-  it('keeps the stored name in English when the code means nothing to the browser', () => {
-    expect(geoCountryName('NY', 'en', 'Noord-Cyprus')).toBe('Noord-Cyprus');
-    expect(geoCountryName(null, 'en', 'Turkije')).toBe('Turkije');
+  it('uses our English word for the stored name when the code means nothing to the browser (04C-D.07)', () => {
+    expect(geoCountryName('NY', 'en', 'Noord-Cyprus')).toBe('Northern Cyprus');
+    expect(geoCountryName('NY', 'nl', 'Noord-Cyprus')).toBe('Noord-Cyprus');
+    expect(geoCountryName(null, 'en', 'Atlantis')).toBe('Atlantis');
   });
 });

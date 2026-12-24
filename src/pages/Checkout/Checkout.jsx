@@ -20,6 +20,7 @@ import { splitBookedLegs, stayOfFlight } from '../../utils/packageHandoff';
 import { flightDirections, transferFlightTimes } from './flightDirections';
 import { DEFAULT_PRICING, priceInsurance, priceBasisLabel, insuredDays, insuredTripDays, computeDeposit, depositKind, tripStartDate } from '../../utils/checkoutPricing';
 import { useCheckoutConfig } from '../../api';
+import { useTicketTerms } from '../../utils/ticketTerms';
 import { countryName } from '../../utils/countryName';
 import i18n from '../../i18n';
 import Confirmation from './Confirmation';
@@ -40,6 +41,7 @@ import { localCostOfRate } from '../../utils/localCosts';
 import LocalCosts from '../../components/LocalCosts/LocalCosts';
 import HotelInfoBox from '../../components/HotelInfoBox/HotelInfoBox';
 import { useHotelInfo } from '../../hooks/useHotelInfo';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { chargesOfRate } from '../../utils/hotelInfo';
 import { TermsSection, FinalDeclaration, TermsDialog, DocLink } from './CheckoutTerms';
 import {
@@ -50,6 +52,7 @@ import { remarksOfRate } from '../../utils/supplierRemarks';
 import { bookerUnderage } from '../../utils/bookerAge';
 import { roundStayTotal } from '../../utils/priceRounding';
 import { splitFareTypes } from '../../utils/fareTypes';
+import { fareMix, mixKey, recheckFlight } from './flightRecheck';
 import {
   trackBeginCheckout, trackPurchase, contextFromBooking, stashPurchaseContext,
 } from '../../analytics';
@@ -421,35 +424,6 @@ const expiryOk = (v) => {
   return yy > now.getFullYear() || (yy === now.getFullYear() && mm >= now.getMonth() + 1);
 };
 
-/* animated number — eases towards the new value whenever it changes */
-function useCountUp(value, dur = 650) {
-  const [disp, setDisp] = useState(value);
-  const prev = useRef(value);
-  useEffect(() => {
-    const from = prev.current, to = value;
-    if (from === to) return undefined;
-    prev.current = to;
-    // The clock starts at the first frame's own timestamp. A frame's timestamp can lie before a
-    // performance.now() taken when it was requested; a negative progress then drove the cubic
-    // ease far below zero and the total flashed millions (€ 2.537.026,00 in the test browser,
-    // a few euros' overshoot in a real one).
-    let t0 = null;
-    let raf;
-    const tick = (t) => {
-      if (t0 === null) t0 = t;
-      const p = Math.min(1, Math.max(0, (t - t0) / dur));
-      const e = 1 - Math.pow(1 - p, 3);
-      setDisp(from + (to - from) * e);
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [value, dur]);
-  // To the cent, so it lands ON the total (€ 359,61), not on a whole euro beside it (€ 360,00):
-  // prices keep their cents under Pricing Logic's rounding (26 Nov 2026).
-  return Math.round(disp * 100) / 100;
-}
-
 /* ════════ small building blocks ════════ */
 /**
  * `ok` draws the green tick that says "this one is done".
@@ -788,6 +762,7 @@ function CheckoutContent({ stripe, elements }) {
   const { isAuthenticated, user } = useSelector((s) => s.auth);
   const dispatch = useDispatch();
   const { showToast } = useToast();
+  const ticketTerms = useTicketTerms();
   const ccy = booking.currency || '€';
   const paneRef = useRef(null);
 
@@ -1067,6 +1042,7 @@ function CheckoutContent({ stripe, elements }) {
     // non-refundable where the first one wasn't, and the warning has to follow it.
     cancellation: booking.api?.hotel?.cancellation || [],
     flightKeys: booking.api?.flight?.flightKeys || null,
+    baggage: booking.api?.flight?.baggage || null,
     // The rate's mandatory local costs (UI-09), shown under the total and never part of it. A
     // property of the RATE as well, so a re-priced room brings its own.
     localCost: booking.localCost || null,
@@ -1092,13 +1068,28 @@ function CheckoutContent({ stripe, elements }) {
   const currentChildAges = searchedChildren.map((t) => ageAtCheckIn(t.dateOfBirth, srch.checkin));
   const agesReady = currentChildAges.every((a) => a != null);
   const pricedKnown = searchedAges.every((a) => a != null);
-  const agesSignature = agesReady ? currentChildAges.join(',') : null;
+  // A traveller the search called an ADULT whose date of birth is a child's (under 12 on the travel
+  // date) is another fare too (Levent, 23 Dec 2026, point 23), so they are measured as well.
+  const youngAges = travellers.filter((t) => !t.isSearchChild)
+    .map((t) => ageAtCheckIn(t.dateOfBirth, srch.checkin)).filter((a) => a != null && a < 12);
+  const currentAges = [...currentChildAges, ...youngAges];
+  const agesSignature = agesReady ? currentAges.join(',') : null;
   const searchedSignature = pricedKnown ? searchedAges.join(',') : null;
+  // A flight on its own is priced per fare type, so the whole party is compared: adults, children
+  // and infants on the day of departure against what the fare was quoted for.
+  const flightSearch = isFlight ? booking.flightSearch : null;
+  const flightMix = flightSearch ? fareMix(travellers, booking.api?.flight?.depdate) : null;
+  const repriceKey = flightSearch ? mixKey(flightMix) : agesSignature;
   // Only a change of AGE can move a price — every supplier call we make carries ages, never
   // dates. Correcting the day of a birthday inside the same year is therefore free, and
   // asking the supplier about it would be a call whose answer we already know.
-  const needsReprice = !!(srch.checkin && agesSignature && searchedSignature
-    && agesSignature !== searchedSignature);
+  const needsReprice = flightSearch
+    ? !!flightMix && repriceKey !== mixKey(flightSearch)
+    : !!(srch.checkin && agesSignature != null && searchedSignature != null
+      && agesSignature !== searchedSignature);
+  // The quote as it was before a re-check replaced it: back to the searched party means back to
+  // the price of that party.
+  const quoteBefore = useRef(null);
 
   /* The remarks of the rate a re-price landed on. The same rate keeps the ones already verified
      (no supplier call). A different rate brings its own: from the search answer when the
@@ -1116,10 +1107,40 @@ function CheckoutContent({ stripe, elements }) {
     }
   };
 
-  const runReprice = async (ages) => {
+  const takeQuote = (next) => {
+    if (!quoteBefore.current) quoteBefore.current = quote;
+    setQuote(next);
+  };
+
+  /* The flight on its own, for the party in the form. The same outcomes as the holiday below: the
+     same price goes on quietly, another price or less baggage has to be accepted. */
+  const runFlightReprice = async () => {
     const seq = ++repriceSeq.current;
-    const party = splitFareTypes(Number(srch.adults) || 1, ages);
-    setReprice({ status: 'checking' });
+    const ages = repriceKey;
+    setReprice({ status: 'checking', ages });
+    const r = await recheckFlight(flightSearch, flightMix).catch(() => ({ status: 'error' }));
+    if (seq !== repriceSeq.current) return;
+    if (r.status === 'unavailable') { setReprice({ status: 'unavailable', reason: 'flight', ages }); return; }
+    if (r.status !== 'ok') { setReprice({ status: 'error', ages, message: friendlyReprice(null) }); return; }
+    const next = { ...quote, flight: r.price, flightKeys: r.keys, baggage: r.baggage ?? quote.baggage };
+    const was = quote.flight;
+    if (Math.abs(r.price - was) < 1 && !r.lessBaggage) {
+      takeQuote(next);
+      setReprice({ status: 'same', ages });
+    } else {
+      setReprice({ status: 'changed', ages, was, now: r.price, next, lessBaggage: r.lessBaggage });
+    }
+  };
+
+  const runReprice = async (list) => {
+    if (flightSearch) { await runFlightReprice(); return; }
+    const ages = list.join(',');
+    const seq = ++repriceSeq.current;
+    // Adults the search counted whose date of birth is a child's are children in this party.
+    const searchedAdults = Number(srch.adults) || 1;
+    const party = splitFareTypes(searchedAdults - (list.length - searchedChildren.length), list);
+    const pricedParty = splitFareTypes(searchedAdults, searchedAges);
+    setReprice({ status: 'checking', ages });
     try {
       const hotelReq = axiosInstance.post('/hotel-availability/search', {
         hotelCode: String(booking.api?.hotel?.hotelCode || booking.hotelCode),
@@ -1131,7 +1152,7 @@ function CheckoutContent({ stripe, elements }) {
       // The fare is only re-searched when the PASSENGER MIX changed — an 11-year-old
       // turning 12 is a different ticket, an 8-year-old turning 9 is not, and the flight
       // search takes counts, not ages.
-      const mixChanged = party.adults !== (Number(srch.adults) || 1) || party.infants > 0;
+      const mixChanged = mixKey(party) !== mixKey(pricedParty) || party.infants > 0;
       const flightReq = (mixChanged && booking.api?.flight && srch.destination)
         ? axiosInstance.post('/flight-availability/search', {
             // The flight's own question when the hotel page handed it over (a package's flight
@@ -1233,7 +1254,7 @@ function CheckoutContent({ stripe, elements }) {
       // Within a euro is the same price — supplier rounding is not a price change worth
       // stopping a booking for.
       if (Math.abs(now - was) < 1) {
-        setQuote(nextQuote);          // keep the fresh identifiers even when the money matches
+        takeQuote(nextQuote);         // keep the fresh identifiers even when the money matches
         setReprice({ status: 'same', ages });
       } else {
         setReprice({ status: 'changed', ages, was, now, next: nextQuote, room: match });
@@ -1247,16 +1268,21 @@ function CheckoutContent({ stripe, elements }) {
   // Debounced: a date input fires on every keystroke of a typed year, and each one would
   // otherwise be a supplier call for a party that existed for 80 milliseconds.
   useEffect(() => {
-    if (!needsReprice) { if (reprice) setReprice(null); return undefined; }
-    if (reprice && reprice.ages?.join(',') === agesSignature) return undefined;  // already settled
-    const t = setTimeout(() => runReprice(currentChildAges), 700);
+    if (!needsReprice) {
+      repriceSeq.current += 1;          // an answer still under way belongs to a party that is gone
+      if (reprice) setReprice(null);
+      if (quoteBefore.current) { setQuote(quoteBefore.current); quoteBefore.current = null; }
+      return undefined;
+    }
+    if (reprice && reprice.ages === repriceKey) return undefined;  // already settled
+    const t = setTimeout(() => runReprice(currentAges), 700);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [needsReprice, agesSignature]);
+  }, [needsReprice, repriceKey]);
 
   const acceptNewPrice = () => {
     if (reprice?.status !== 'changed') return;
-    setQuote(reprice.next);
+    takeQuote(reprice.next);
     // A different rate means different cancellation terms: whatever was accepted was accepted
     // about the OLD room, so the tick goes back to unticked.
     setNrAccept(false);
@@ -1270,7 +1296,11 @@ function CheckoutContent({ stripe, elements }) {
   };
   // Nothing may be paid while an answer is outstanding, or while a new price is unaccepted,
   // or when the corrected party has no holiday to book.
-  const repriceBlocks = !!reprice && ['checking', 'changed', 'unavailable', 'error'].includes(reprice.status);
+  // Also between the change and the start of its check, and while an answer is for an earlier party.
+  const repriceWaiting = needsReprice && reprice?.ages !== repriceKey;
+  const repriceStatus = repriceWaiting ? 'checking' : reprice?.status;
+  const repriceBlocks = ['checking', 'changed', 'unavailable', 'error'].includes(repriceStatus);
+  const canRestoreDob = travellers.some((t) => t.searchDob && t.dateOfBirth !== t.searchDob);
 
   // The flight's own times against the hotel dates being booked, checked again here (Levent,
   // 3 Dec 2026: "Revalidate the selected flight and hotel dates in checkout"; Frontend Logic
@@ -1302,7 +1332,7 @@ function CheckoutContent({ stripe, elements }) {
   // The rate card the dashboard holds — insurance rates, the booking fee, baggage prices,
   // the deposit rule. Falls back to the shipped defaults (which mirror the server's) so a
   // failed config call quotes the right numbers rather than none.
-  const { data: pricingCfg } = useCheckoutConfig();
+  const { data: pricingCfg, loading: pricingLoading } = useCheckoutConfig();
   const pricing = pricingCfg || DEFAULT_PRICING;
   // `t` in the deps even though buildInsurances doesn't take it: NO_INSURANCE and
   // INSURANCE_PRESENTATION read i18n.t() through getters, invisibly to the linter, and t's
@@ -1468,6 +1498,7 @@ function CheckoutContent({ stripe, elements }) {
   // place in the list: the list is fetched again and re-sorted by price, so position 2 can be
   // a different vehicle the second time. It is matched once the options are in (below).
   const pendingTransferId = useRef(draft?.transferId || null);
+  const [restoringTransfer, setRestoringTransfer] = useState(() => !!draft?.transferId);
   // Free text, free of charge: neither of these touches the price or the availability.
   const [hotelWish, setHotelWish] = useState(() => draft?.hotelWish || '');
   const [noteKind, setNoteKind] = useState(() => draft?.noteKind || 'general');
@@ -1524,12 +1555,13 @@ function CheckoutContent({ stripe, elements }) {
   const pickedOption = transferPick >= 0 ? transferOptions[transferPick] || null : null;
   const pickedTransfer = pickedOption?.lead || null;
   useEffect(() => {
-    if (!pendingTransferId.current || !transferOptions.length) return;
+    if (!pendingTransferId.current || !transfers || transfers.loading) return;
     const idx = transferOptions.findIndex((o) => o.id === pendingTransferId.current);
     pendingTransferId.current = null;
+    setRestoringTransfer(false);
     if (idx >= 0) setTransferPick(idx);
     else showToast(t('checkout:transfer.pickGone', 'The transfer you chose earlier is no longer available. Please choose again.'), 'info');
-  }, [transferOptions]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [transferOptions, transfers]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ── step 3 : payment ──
      Only the CHOICE of method comes back from a draft. Card details never do (the draft
@@ -1682,7 +1714,7 @@ function CheckoutContent({ stripe, elements }) {
   const bagRates = pricing?.baggage || DEFAULT_PRICING.baggage;
   // What the FARE carries, from the supplier. A return trip merges its two options by MIN, so
   // this is the allowance that survives both legs — which is what a traveller has to pack for.
-  const allowance = booking.api?.flight?.baggage || null;
+  const allowance = quote.baggage;
 
   /* ── what the fare carries, and what may be added on top ──
      Three rules, all the client's:
@@ -1968,6 +2000,8 @@ function CheckoutContent({ stripe, elements }) {
   const travelAmount = (travelCount && travelOption)
     ? extraLine(priceInsurance(travelOption, { pax: travelCount, nights: insuranceDays, baseSubtotal: insuranceBase })) : 0;
   const insAmount = cancelAmount + travelAmount;
+  // A re-check's old and new price as the total shows them: a flight alone in whole euros a head.
+  const repriceTotal = (v) => (isFlight ? baseForParty(v, pax) : v) + roomExtraTotal + transferTotal + insAmount;
 
   /* ── Garantie en voorwaarden (checkout T&C spec V1.3) ──
      The server decides which conditions apply to THIS booking (legal booking type, airlines,
@@ -2033,7 +2067,6 @@ function CheckoutContent({ stripe, elements }) {
   const baseUplift = partyRoundingActive() && !isTransfer
     ? cents(baseForParty(travelAfterPromo, pax) - travelAfterPromo) : 0;
   const total = cents(subtotal + insAmount + supportCharge.amount - promoAmount + baseUplift);
-  const animTotal = useCountUp(total);
 
   /* ── deposit ──
      When SUNSKY offers one (admin: Pricing & Rules → Deposit & Payment → Website Deposit), the
@@ -2122,7 +2155,6 @@ function CheckoutContent({ stripe, elements }) {
   const moneyTotal = (n) => (Math.abs((Number(n) || 0) - Math.round(Number(n) || 0)) < 0.005
     ? money(Math.round(Number(n) || 0))
     : moneyFull(Number(n), { currency: ccy }));
-  const totalShown = Math.abs(animTotal - total) < 0.01 ? moneyTotal(total) : money(animTotal);
 
   /* ── scroll to top on step change + reveal anims ── */
   useEffect(() => {
@@ -2157,6 +2189,20 @@ function CheckoutContent({ stripe, elements }) {
     || !(srch.checkin || booking.api?.hotel?.checkin)
     || (!!transfers && !transfers.loading && !transfers.services?.length)
   );
+  // A transfer chosen before a sign-in or a refresh is still being fetched: its price is part of the
+  // total, so it is asked for at once, on whichever step the traveller comes back to.
+  const transferRestoring = restoringTransfer && wantsTransfer && !!(srch.checkin || booking.api?.hotel?.checkin);
+  /* Never an incomplete total as THE total (Levent, 23 Dec 2026, point 11: €974 stood there until
+     the chosen transfer was back and it read €1,025). While a part of the price is still on its
+     way, the page says it is being calculated, and nothing can be paid. */
+  const extrasOnRates = cancelIns || Object.values(travelIns).some(Boolean) || Object.keys(bags).length > 0;
+  const promoAsked = promoQuote.input;
+  const promoWaiting = !!promoInputNow && (!promoAsked
+    || ['eligiblePrice', 'travellers', 'code'].some((k) => promoAsked[k] !== promoInputNow[k]));
+  const totalPending = transferRestoring || !supportLoaded || (pricingLoading && extrasOnRates)
+    || promoWaiting || repriceStatus === 'checking';
+  const calculating = <span className="ck-calc" role="status">{t('checkout:summary.calculating', 'Calculating…')}</span>;
+  const totalShown = totalPending ? calculating : moneyTotal(total);
   // Where the plane lands (SAW), not the destination's code (IST): see transferAirport.
   const transferFrom = transferAirport({
     outTo: booking.flight?.outTo,
@@ -2164,7 +2210,7 @@ function CheckoutContent({ stripe, elements }) {
     destination: srch.destination,
   });
   useEffect(() => {
-    if (step !== STEP.ADDONS || !wantsTransfer || transfers) return;
+    if ((step !== STEP.ADDONS && !transferRestoring) || !wantsTransfer || transfers) return;
     const checkin = srch.checkin || booking.api?.hotel?.checkin;
     if (!checkin || !arrivalISO) return;
     const outbound = arrivalISO;
@@ -2187,13 +2233,13 @@ function CheckoutContent({ stripe, elements }) {
   }, [step, wantsTransfer]);
 
   /* ── review modal: Escape closes it, and the page behind it stops scrolling ── */
+  const reviewRef = useRef(null);
+  useDialogFocus(reviewRef, reviewOpen, { onClose: () => setReviewOpen(false) });
   useEffect(() => {
     if (!reviewOpen) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') setReviewOpen(false); };
-    window.addEventListener('keydown', onKey);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prevOverflow; };
+    return () => { document.body.style.overflow = prevOverflow; };
   }, [reviewOpen]);
 
   /* ── field setters ── */
@@ -2435,13 +2481,14 @@ function CheckoutContent({ stripe, elements }) {
 
   /* Booking flow: create → Stripe PaymentIntent → confirm card → record payment → supplier confirm. */
   const pay = async () => {
+    if (totalPending && !repriceBlocks) return;   // the button is disabled; a stray Enter stops here
     if (stayMismatch) { setErrors({ submit: stayMismatchMsg }); return; }
     // "During this check, the customer must not be able to complete the booking/payment."
     // Belt and braces: the button is already disabled, this is the path a stray Enter takes.
     if (repriceBlocks) {
-      setErrors({ submit: reprice.status === 'checking'
+      setErrors({ submit: repriceStatus === 'checking'
         ? t('checkout:errors.recheckingPrice', 'We are re-checking your price — one moment.')
-        : reprice.status === 'unavailable'
+        : repriceStatus === 'unavailable'
           ? t('checkout:reprice.unavailableTitle', 'This trip is not available for the updated traveller details.')
           : t('checkout:errors.reviewUpdatedPrice', 'Please review the updated price for your booking before paying.') });
       return;
@@ -2536,6 +2583,7 @@ function CheckoutContent({ stripe, elements }) {
         ? {
             ...api.flight,
             flightKeys: quote.flightKeys ?? api.flight.flightKeys,
+            baggage: quote.baggage,
             price: hotelPayload ? (quote.flight || api.flight.price) : (base + roomExtraTotal),
           }
         : null;
@@ -2898,7 +2946,7 @@ function CheckoutContent({ stripe, elements }) {
   );
 
   /* primary CTA per step (shared by bottom bar + mobile bar) */
-  const ctaLabel = repriceBlocks && reprice.status === 'checking' ? t('checkout:cta.rechecking', 'Re-checking your price…')
+  const ctaLabel = (repriceBlocks && repriceStatus === 'checking') || (step === STEP.PAYMENT && totalPending) ? t('checkout:cta.rechecking', 'Re-checking your price…')
     : step === STEP.INFO ? t('checkout:cta.continueToAddons', 'Continue to add-ons')
     : step === STEP.ADDONS ? (showSupportStep ? t('checkout:cta.continueToSupport', 'Continue to support package') : t('checkout:cta.continueToReview', 'Continue to overview'))
     : step === STEP.SUPPORT ? t('checkout:cta.continueToReview', 'Continue to overview')
@@ -2908,7 +2956,7 @@ function CheckoutContent({ stripe, elements }) {
   // One rule for every way forward (button, mobile bar): an outstanding re-check, an
   // unaccepted new price or an unavailable party stops the traveller here, at the panel that
   // explains why, rather than at the payment sheet.
-  const ctaBlocked = paying || repriceBlocks || stayMismatch || (step === STEP.PAYMENT && !agree);
+  const ctaBlocked = paying || repriceBlocks || stayMismatch || (step === STEP.PAYMENT && (!agree || totalPending));
 
   // "Belangrijke informatie van het hotel" (V1.1 + V1.2, 27 Nov 2026): this rate's local charges,
   // the hotel's transfer notice and deposit. Shown only when the admin has switched the box on.
@@ -3008,9 +3056,18 @@ function CheckoutContent({ stripe, elements }) {
     <>
                   {/* the trip itself */}
                   <div className="ck-rv-sec">
-                    <div className="ck-rv-head"><span className="ck-rv-n">{reviewN('trip')}</span>{ICON.bed}
+                    <div className="ck-rv-head"><span className="ck-rv-n">{reviewN('trip')}</span>{isFlight ? ICON.plane : ICON.bed}
                       <h3 className="ck-rv-t hd">{t('checkout:review.tripOverview', 'Travel overview')}</h3></div>
                     <div className="ck-rv-rows">
+                      {/* A flight on its own has a route, no accommodation and no rooms (Levent,
+                          23 Dec 2026, point 09). */}
+                      {isFlight ? (
+                      <div className="ck-rv-row">
+                        <span className="ck-rv-k">{t('checkout:review.route', 'Route')}</span>
+                        <span className="ck-rv-v">{booking.route || booking.hotelName}</span>
+                      </div>
+                      ) : (
+                        <>
                       <div className="ck-rv-row">
                         <span className="ck-rv-k">{t('checkout:overview.accommodation', 'Accommodation')}</span>
                         <span className="ck-rv-v">{booking.hotelName}</span>
@@ -3019,6 +3076,8 @@ function CheckoutContent({ stripe, elements }) {
                         <span className="ck-rv-k">{t('checkout:overview.destination', 'Destination')}</span>
                         <span className="ck-rv-v">{booking.loc || '—'}</span>
                       </div>
+                        </>
+                      )}
                       <div className="ck-rv-row">
                         <span className="ck-rv-k">{t('checkout:review.travelPeriod', 'Travel period')}</span>
                         <span className="ck-rv-v">{tripPeriod}</span>
@@ -3037,10 +3096,12 @@ function CheckoutContent({ stripe, elements }) {
                         <span className="ck-rv-k">{t('checkout:review.party', 'Travel party')}</span>
                         <span className="ck-rv-v">{t('checkout:duration.travellers', { count: pax, defaultValue_one: '{{count}} traveller', defaultValue_other: '{{count}} travellers' })}</span>
                       </div>
+                      {!isFlight && (
                       <div className="ck-rv-row">
                         <span className="ck-rv-k">{t('checkout:overview.rooms', 'Rooms')}</span>
                         <span className="ck-rv-v">{t('checkout:review.roomsCount', { count: Number(srch.rooms) || 1, defaultValue_one: '{{count}} room', defaultValue_other: '{{count}} rooms' })}</span>
                       </div>
+                      )}
                     </div>
                   </div>
 
@@ -3085,6 +3146,7 @@ function CheckoutContent({ stripe, elements }) {
                           </div>
                         </div>
                       ))}
+                      <p className="ck-rv-terms"><b>{t('common:ticketTerms.title', 'Cancelling the flight')}</b> {ticketTerms}</p>
                     </div>
                   )}
 
@@ -3217,6 +3279,12 @@ function CheckoutContent({ stripe, elements }) {
         <section>
           <h3 className="hd">{t('checkout:terms.roleTitle', 'De rol van SUNSKY')}</h3>
           <p>{t('checkout:terms.roleText', { role: terms.legalRoleLabel.charAt(0).toLowerCase() + terms.legalRoleLabel.slice(1), defaultValue: 'Voor deze boeking treedt SUNSKY op als {{role}}.' })}</p>
+        </section>
+      )}
+      {hasFlight && (
+        <section>
+          <h3 className="hd">{t('common:ticketTerms.title', 'Cancelling the flight')}</h3>
+          <p>{ticketTerms}</p>
         </section>
       )}
       {nonRefundable && (
@@ -3658,7 +3726,7 @@ function CheckoutContent({ stripe, elements }) {
                             <span className="ck-spin ck-rp-spin" />
                             <div>
                               <b>{t('checkout:reprice.checking', 'Re-checking price and availability…')}</b>
-                              <span>{t('checkout:reprice.checkingSub', { andAirline: booking.api?.flight ? t('checkout:reprice.andTheAirline', ' and the airline') : '', defaultValue: 'The dates of birth changed, so we are asking the hotel{{andAirline}} again. You can finish the rest of the form meanwhile.' })}</span>
+                              <span>{isFlight ? t('checkout:reprice.flightCheckingSub', 'The dates of birth do not match the travellers this fare was quoted for, so we are asking the airline again. You can finish the rest of the form meanwhile.') : t('checkout:reprice.checkingSub', { andAirline: booking.api?.flight ? t('checkout:reprice.andTheAirline', ' and the airline') : '', defaultValue: 'The dates of birth changed, so we are asking the hotel{{andAirline}} again. You can finish the rest of the form meanwhile.' })}</span>
                             </div>
                           </div>
                         )}
@@ -3676,20 +3744,23 @@ function CheckoutContent({ stripe, elements }) {
                             <div className="ck-rp-row">
                               <span className="ck-rp-warn">{ICON.clock}</span>
                               <div>
-                                <b>{t('checkout:reprice.priceChanged', 'The price for this holiday has changed')}</b>
-                                <span>{t('checkout:reprice.priceChangedSub', 'The updated dates of birth change what the supplier charges. Accept the new price to continue, or put the original date back.')}</span>
+                                <b>{isFlight ? t('checkout:reprice.flightPriceChanged', 'The price or conditions of this flight have changed') : t('checkout:reprice.priceChanged', 'The price for this holiday has changed')}</b>
+                                <span>{canRestoreDob
+                                  ? t('checkout:reprice.priceChangedSub', 'The updated dates of birth change what the supplier charges. Accept the new price to continue, or put the original date back.')
+                                  : t('checkout:reprice.priceChangedCorrectSub', 'The dates of birth change what the supplier charges. Accept the new price to continue, or correct the date of birth above.')}
+                                  {reprice.lessBaggage && ` ${t('checkout:reprice.lessBaggage', 'This fare does not include checked baggage.')}`}</span>
                               </div>
                             </div>
                             <div className="ck-rp-prices">
-                              <span className="ck-rp-was">{money(reprice.was + roomExtraTotal + transferTotal + insAmount)}</span>
+                              <span className="ck-rp-was">{money(repriceTotal(reprice.was))}</span>
                               <span className="ck-rp-arrow">{ICON.arrow}</span>
-                              <span className="ck-rp-now">{money(reprice.now + roomExtraTotal + transferTotal + insAmount)}</span>
+                              <span className="ck-rp-now">{money(repriceTotal(reprice.now))}</span>
                               <span className={`ck-rp-diff${reprice.now > reprice.was ? ' up' : ' down'}`}>
-                                {reprice.now > reprice.was ? '+' : '−'}{money(Math.abs(reprice.now - reprice.was))}
+                                {reprice.now > reprice.was ? '+' : '−'}{money(Math.abs(repriceTotal(reprice.now) - repriceTotal(reprice.was)))}
                               </span>
                             </div>
                             <div className="ck-rp-btns">
-                              <button type="button" className="ck-rp-restore" onClick={restoreSearchDob}>{t('checkout:reprice.keepOriginalDate', 'Keep the original date')}</button>
+                              {canRestoreDob && <button type="button" className="ck-rp-restore" onClick={restoreSearchDob}>{t('checkout:reprice.keepOriginalDate', 'Keep the original date')}</button>}
                               <button type="button" className="ck-rp-accept" onClick={acceptNewPrice}>{t('checkout:reprice.acceptNewPrice', 'Accept the new price')}</button>
                             </div>
                           </>
@@ -3704,13 +3775,15 @@ function CheckoutContent({ stripe, elements }) {
                                   {reprice.reason === 'flight'
                                     ? t('checkout:reprice.noSeats', 'The airline has no seats for this party on these flights.')
                                     : t('checkout:reprice.noRoom', 'The hotel has no room for this party on these dates.')}
-                                  {' '}{t('checkout:reprice.putBackOrChangeDates', 'You can put the original date of birth back, or change your dates on the hotel page.')}
+                                  {' '}{isFlight ? t('checkout:reprice.correctOrOtherFlight', 'Correct the date of birth above, or choose another flight.')
+                                    : canRestoreDob ? t('checkout:reprice.putBackOrChangeDates', 'You can put the original date of birth back, or change your dates on the hotel page.')
+                                      : t('checkout:reprice.correctOrChangeDates', 'Correct the date of birth above, or change your dates on the hotel page.')}
                                 </span>
                               </div>
                             </div>
                             <div className="ck-rp-btns">
-                              <button type="button" className="ck-rp-restore" onClick={restoreSearchDob}>{t('checkout:reprice.putBackOriginalDate', 'Put the original date back')}</button>
-                              <button type="button" className="ck-rp-accept" onClick={() => navigate(-1)}>{t('checkout:reprice.changeDates', 'Change dates')}</button>
+                              {canRestoreDob && <button type="button" className="ck-rp-restore" onClick={restoreSearchDob}>{t('checkout:reprice.putBackOriginalDate', 'Put the original date back')}</button>}
+                              <button type="button" className="ck-rp-accept" onClick={() => navigate(-1)}>{isFlight ? t('checkout:reprice.otherFlight', 'Choose another flight') : t('checkout:reprice.changeDates', 'Change dates')}</button>
                             </div>
                           </>
                         )}
@@ -3724,8 +3797,8 @@ function CheckoutContent({ stripe, elements }) {
                               </div>
                             </div>
                             <div className="ck-rp-btns">
-                              <button type="button" className="ck-rp-restore" onClick={restoreSearchDob}>{t('checkout:reprice.putBackOriginalDate', 'Put the original date back')}</button>
-                              <button type="button" className="ck-rp-accept" onClick={() => runReprice(currentChildAges)}>{t('checkout:reprice.tryAgain', 'Try again')}</button>
+                              {canRestoreDob && <button type="button" className="ck-rp-restore" onClick={restoreSearchDob}>{t('checkout:reprice.putBackOriginalDate', 'Put the original date back')}</button>}
+                              <button type="button" className="ck-rp-accept" onClick={() => runReprice(currentAges)}>{t('checkout:reprice.tryAgain', 'Try again')}</button>
                             </div>
                           </>
                         )}
@@ -4442,7 +4515,7 @@ function CheckoutContent({ stripe, elements }) {
                             <b>{t('checkout:deposit.payFull', 'Pay in full')}</b>
                             <small>{t('checkout:deposit.payFullSub', 'Nothing left to pay later')}</small>
                           </span>
-                          <span className="ck-plan-amt">{money(total)}</span>
+                          <span className="ck-plan-amt">{totalPending ? calculating : money(total)}</span>
                         </button>
                         <button type="button" role="radio" aria-checked={usingDeposit}
                           className={`ck-plan-opt${usingDeposit ? ' act' : ''}`}
@@ -4456,7 +4529,7 @@ function CheckoutContent({ stripe, elements }) {
                                 : t('checkout:deposit.payDepositSubNoDate', { amount: money(depositOffer.balance), defaultValue: '{{amount}} later, before departure' })}
                             </small>
                           </span>
-                          <span className="ck-plan-amt">{money(depositOffer.amount)}<small>{t('checkout:deposit.now', 'now')}</small></span>
+                          <span className="ck-plan-amt">{totalPending ? calculating : money(depositOffer.amount)}<small>{t('checkout:deposit.now', 'now')}</small></span>
                         </button>
                       </div>
                       {usingDeposit && (
@@ -4612,6 +4685,19 @@ function CheckoutContent({ stripe, elements }) {
                       the flight, the transfer and the insurance have their own terms, and
                       telling someone their whole holiday is non-refundable when only the hotel
                       is would be a worse error than saying nothing. */}
+                  {/* The flight ticket's own term, on the last screen before paying (Levent, 23 Dec
+                      2026, point 10): information, like the rest of the flight's conditions. */}
+                  {hasFlight && (
+                    <div className="ck-nr ck-nr-flight">
+                      <div className="ck-nr-head">
+                        <span className="ck-nr-ico">{ICON.plane}</span>
+                        <div>
+                          <b>{t('common:ticketTerms.title', 'Cancelling the flight')}</b>
+                          <p>{ticketTerms}</p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                   {nonRefundable && (
                     <div className={`ck-nr${errors.nrAccept ? ' ck-err' : ''}`}>
                       <div className="ck-nr-head">
@@ -4685,7 +4771,7 @@ function CheckoutContent({ stripe, elements }) {
                   onClick={ctaAction} disabled={ctaBlocked}>
                   {paying
                     ? <><span className="ck-spin" /> {t('checkout:nav.processingPayment', 'Processing payment…')}</>
-                    : repriceBlocks && reprice.status === 'checking'
+                    : repriceBlocks && repriceStatus === 'checking'
                       ? <><span className="ck-spin" /> {ctaLabel}</>
                       : <>{step === STEP.PAYMENT && ICON.lock} {ctaLabel} {step < LAST_STEP && ICON.arrow}</>}
                 </button>
@@ -4877,7 +4963,7 @@ function CheckoutContent({ stripe, elements }) {
                   <div className="ck-sum-split" aria-live="polite">
                     <div className="ck-sum-split-row now">
                       <span>{ICON.card} {t('checkout:deposit.dueNow', 'Deposit, paid now')}</span>
-                      <b>{money(depositOffer.amount)}</b>
+                      <b>{totalPending ? calculating : money(depositOffer.amount)}</b>
                     </div>
                     <div className="ck-sum-split-row">
                       <span>
@@ -4886,7 +4972,7 @@ function CheckoutContent({ stripe, elements }) {
                           ? t('checkout:deposit.balanceBy', { date: dmy(depositOffer.balanceDueDate), defaultValue: 'Balance, by {{date}}' })
                           : t('checkout:deposit.balanceLater', 'Balance, before departure')}
                       </span>
-                      <b>{moneyTotal(depositOffer.balance)}</b>
+                      <b>{totalPending ? calculating : moneyTotal(depositOffer.balance)}</b>
                     </div>
                   </div>
                 )}
@@ -4913,11 +4999,11 @@ function CheckoutContent({ stripe, elements }) {
       <div className="ck-mbar">
         <div className="ck-mbar-price">
           {usingDeposit
-            ? <><small>{t('checkout:deposit.nowShort', 'deposit now')}</small>{money(depositOffer.amount)}</>
+            ? <><small>{t('checkout:deposit.nowShort', 'deposit now')}</small>{totalPending ? calculating : money(depositOffer.amount)}</>
             : <><small>{t('checkout:transfer.total', 'total')}</small>{totalShown}</>}
         </div>
         <button className="ck-mbar-btn" onClick={ctaAction} disabled={ctaBlocked}>
-          {paying || (repriceBlocks && reprice.status === 'checking')
+          {paying || (repriceBlocks && repriceStatus === 'checking')
             ? <span className="ck-spin" />
             : <>{ctaLabel} {ICON.arrow}</>}
         </button>
@@ -4955,7 +5041,7 @@ function CheckoutContent({ stripe, elements }) {
           matters on the right, and the only way forward needs every name ticked. */}
       {reviewOpen && (
         <div className="ck-modal-wrap" onClick={() => setReviewOpen(false)}>
-          <div className="ck-modal" role="dialog" aria-modal="true" aria-labelledby="ck-review-title"
+          <div ref={reviewRef} className="ck-modal" role="dialog" aria-modal="true" aria-labelledby="ck-review-title"
             onClick={(e) => e.stopPropagation()}>
             <div className="ck-modal-head">
               <h2 className="ck-modal-title hd" id="ck-review-title">{t('checkout:review.title', 'Review your details')}</h2>

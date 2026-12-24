@@ -39,7 +39,8 @@
   },
   "price": {
     "perPerson": "per persoon",
-    "total": "totaal"
+    "total": "totaal",
+    "perAdult": "per volwassene"
   },
   "card": {
     "select": "Selecteer"
@@ -90,10 +91,14 @@
     "noMatchTitle": "Geen vluchten voldoen aan je filters",
     "noFlightsMultiBody": "Deze vlucht van de reis heeft geen tarief op die datum. Wijzig de datum of luchthavens in de zoekopdracht hierboven — de rest van de reis blijft ongewijzigd.",
     "noFlightsBody": "We konden geen tarief vinden voor deze zoekopdracht. Probeer een andere datum of een andere vertrekluchthaven.",
-    "noMatchBody": "Verruim je prijsbereik of wis een filter."
+    "noMatchBody": "Verruim je prijsbereik of wis een filter.",
+    "noDirectTitle": "Geen rechtstreekse vluchten voor deze route en datum",
+    "noDirectBody": "Er zijn wel vluchten met een tussenstop. Toon die, of probeer een andere datum of vertrekluchthaven.",
+    "showConnecting": "Toon vluchten met tussenstop"
   },
   "drawer": {
-    "show": "Toon {{count}} vluchten"
+    "show": "Toon {{count}} vluchten",
+    "show_one": "Toon {{count}} vlucht"
   },
   "confirm": {
     "checking": "Beschikbaarheid controleren…",

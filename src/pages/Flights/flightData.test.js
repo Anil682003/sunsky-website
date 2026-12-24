@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { setPartyRoundingForTest } from '../../utils/partyRounding';
 import { buildContext, mapAirtuerkFlight, fareBreakdown, flightTotal, adultFare, generateFlights } from './flightData';
 
 /* Airtürk's `totalPrice` is the PARTY total — airtuerk.service.js `parseOption()` sums
@@ -70,7 +71,12 @@ describe('mapAirtuerkFlight — party total vs per adult', () => {
     const f = mapped(1481.37, ctxFor(2));
     expect(f.totalPrice).toBe(1481.37);
     expect(flightTotal(f)).toBe(1481.37);
-    expect(f.price * f.pax).not.toBe(1481.37);
+    // Under the whole-euro rules the headline is shared out of the charged € 1.482; the exact
+    // supplier total still rides along untouched.
+    setPartyRoundingForTest(true);
+    const r = mapped(1481.37, ctxFor(2));
+    setPartyRoundingForTest(null);
+    expect([r.price, r.totalPrice]).toEqual([741, 1481.37]);
   });
 });
 
@@ -84,7 +90,7 @@ describe('mapAirtuerkFlight — what the detail page reads off a leg', () => {
   });
 
   it('resolves airport and airline codes to names', () => {
-    expect(f.out.fromCity).toBe('Brussels');
+    expect(f.out.fromCity).toBe('Brussel');
     expect(f.out.toCity).toBe('Antalya');
     expect(f.out.airline).toBe('Turkish Airlines');
     expect(f.out.flightNo).toBe('TK 1234');

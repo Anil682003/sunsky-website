@@ -1,3 +1,5 @@
+import { localLabel } from './englishLabel';
+
 // Departure airports the agency sells FROM. These are the §25 Sunsky master airports.
 //
 // The list is now MASTER DATA held in the admin dashboard (`terminals.isDeparture`) and
@@ -207,8 +209,8 @@ export function getDepartureAirports() { return _registry; }
 /** Airport name for a code — falls back to the code itself so an unknown one still prints. */
 export const airportLabel = (code) => _byCode.get(String(code || '').toUpperCase())?.label || code || '';
 
-/** Short name for tight spaces (chips, the collapsed search bar). */
-export const airportCity = (code) => _byCode.get(String(code || '').toUpperCase())?.city || code || '';
+/** Short name for tight spaces (chips, the collapsed search bar), in the language being read. */
+export const airportCity = (code) => localLabel(_byCode.get(String(code || '').toUpperCase())?.city || code || '');
 
 /**
  * Normalise anything arriving from a URL, for a caller that needs ONE concrete airport (the

@@ -136,13 +136,28 @@
 }
 /* The destination picker's own lists float out of their fields, so this panel must not clip. */
 .barPop_scope { width: 420px; overflow: visible; }
-.barPop_date { width: 400px; height: 452px; padding: 16px 8px; }
-.barPop_duration { width: 400px; height: 420px; }
-.barPop_travellers { width: 400px; height: 460px; }
+.barPop_date { width: 400px; height: 496px; padding: 16px 8px; }
+.barPop_date .barPopHead { padding: 0 8px; }
+.barPop_duration { width: 400px; height: 464px; }
+.barPop_travellers { width: 400px; height: 504px; }
 .barPop_transport { width: 340px; }
-.barPop_origins { width: 400px; height: 420px; right: 0; left: auto; }
+.barPop_origins { width: 400px; height: 464px; right: 0; left: auto; }
 /* The travellers' "apply" stays in sight while the rooms scroll under it. */
 .barPop_travellers .applyBtn { position: sticky; bottom: 0; flex-shrink: 0; box-shadow: 0 -10px 14px var(--white); }
+/* The panel's name and its close button; they stay in sight while a long panel scrolls. */
+.barPopHead {
+  position: sticky; top: -16px; z-index: 2; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: -6px; padding-block: 4px;
+  background: var(--white);
+}
+.barPopTitle { font-family: 'Sora', sans-serif; font-size: var(--fs-small); font-weight: 700; color: var(--dark); }
+.barPopClose {
+  display: grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0;
+  border: 0; border-radius: 50%; background: var(--blue-bg, #eef5fd); color: var(--dark); cursor: pointer;
+}
+.barPopClose:hover { background: var(--blue-light); }
+.barPopClose:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 /* Behind the panel, catching the click that closes it. */
 .barScrim {
   position: fixed; inset: 0; z-index: 55;
@@ -427,6 +442,8 @@
    is for roughly, the boxes are for exactly. */
 .priceInputs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0 2px; }
 .priceInput { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.priceInput input[aria-invalid='true'] { border-color: #b42318; }
+.priceError { margin: 6px 0 0; color: #b42318; font-size: var(--fs-small); line-height: 1.4; }
 .priceInput span {
   font-size: var(--fs-small); font-weight: 600; color: var(--text-sec);
 }
@@ -1093,7 +1110,7 @@
   line-height: 1.4;
 }
 .rcFactIco { display: inline-flex; color: var(--blue-deep); flex-shrink: 0; margin-top: 1px; }
-.rcFactLabel { min-width: 0; overflow-wrap: anywhere; }
+.rcFactLabel { min-width: 0; overflow-wrap: break-word; }
 
 /* A theme's informational amenities ("Ook aanwezig: Sauna · Heated pool"), above the amenity row. */
 .rcThemeInfo { margin-top: 10px; min-width: 0; color: var(--text-sec); font-size: var(--fs-small); line-height: 1.4; }

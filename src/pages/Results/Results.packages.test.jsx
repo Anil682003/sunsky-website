@@ -193,13 +193,14 @@ describe('a package request that failed is never "no results"', () => {
     expect(screen.getByRole('button', { name: /opnieuw proberen/i })).toBeInTheDocument();
   });
 
-  it('results from the groups that answered, and the failed destinations named with a retry', async () => {
+  it('results from the groups that answered, and a short message with a retry, never a code', async () => {
     answers.fail = ['AYT'];
     answers.byDest.BJV = { status: 'FEASIBLE', hotels: [pkg('b', 'BJV', 500)] };
     renderAt(COUNTRY);
     await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(1));
     const notice = await screen.findByText(/konden nu niet geladen worden/i);
-    expect(notice.textContent).toMatch(/AYT|Antalya/);
+    // Levent, 23 Dec 2026 (04C-D.25): a long list of codes stood here.
+    expect(notice.textContent).not.toMatch(/AYT/);
     expect(within(notice).getByRole('button', { name: /opnieuw proberen/i })).toBeInTheDocument();
   });
 

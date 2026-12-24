@@ -103,7 +103,8 @@
       "COM": "Common Areas",
       "SAL": "Meeting Rooms",
       "CON": "Conference Rooms"
-    }
+    },
+    "photoCount_one": "{{count}} photo"
   },
   "tabs": {
     "prices": "Prices",
@@ -150,7 +151,12 @@
     "timesLocalNote": "Times are shown in local time. Flight durations include estimated taxi and boarding times.",
     "totalAllTravellers": "Total for all travellers",
     "via": "Via {{places}}",
-    "viewFlightDetails": "View flight details"
+    "viewFlightDetails": "View flight details",
+    "nextDay_one": "+{{count}} day",
+    "nextDay_other": "+{{count}} days",
+    "withCheckedBag": "{{amount}} checked baggage",
+    "noCheckedBag": "No checked baggage",
+    "checkedBagNotStated": "Checked baggage not stated"
   },
   "flightModal": {
     "check": {
@@ -335,7 +341,7 @@
       "moreRoomTypes": "More room types",
       "previousRoomTypes": "Previous room types",
       "title": "Room Types",
-      "viewAllRoomTypes": "View all room types"
+      "viewAllRoomTypes": "View room photos"
     },
     "seePhotos": "See photos ({{count}})",
     "viewAllPhotosOf": "View all {{count}} photos of {{hotelName}}",
@@ -374,7 +380,8 @@
       },
       "uvIndex": "UV index",
       "wind": "Wind"
-    }
+    },
+    "viewAllPhotosOf_one": "View the photo of {{hotelName}}"
   },
   "facilities": {
     "allFacilities": "All facilities",
@@ -645,7 +652,7 @@
     "showFewerRooms": "Show fewer rooms",
     "optionCount_one": "{{count}} option",
     "optionCount_other": "{{count}} options",
-    "showNextRooms": "Show {{n}} more rooms – {{count}} left",
+    "showNextRooms": "Show {{count}} more rooms – {{left}} left",
     "showMoreRooms_one": "Show more rooms · {{count}} more",
     "showMoreRooms_other": "Show more rooms · {{count}} more",
     "vsCheapest": "vs cheapest",
@@ -653,7 +660,8 @@
     "findingYourRooms": "Finding your rooms",
     "knockingOnDoor": "Knocking on the hotel's door",
     "readingRates": "Reading back today's live rates",
-    "sortingBoards": "Sorting the boards, cheapest first"
+    "sortingBoards": "Sorting the boards, cheapest first",
+    "showNextRooms_one": "Show 1 more room"
   },
   "sidebar": {
     "bookNow": "Book Now",
@@ -693,8 +701,15 @@
     "resetToSearch": "Reset to my search",
     "roomsSuffix_one": " · {{count}} room",
     "roomsSuffix_other": " · {{count}} rooms",
-    "travellingCompany": "Travelling company"
+    "travellingCompany": "Travelling company",
+    "yourAirports": "Your departure airports",
+    "otherAirports": "Other departure airports"
   },
   "hotelNameUnavailable": "Hotel",
-  "loadingHotelName": "Loading hotel name"
+  "loadingHotelName": "Loading hotel name",
+  "unavailable": {
+    "title": "This hotel is not available",
+    "body": "It cannot be booked at the moment. Please choose another hotel.",
+    "back": "Back to results"
+  }
 }

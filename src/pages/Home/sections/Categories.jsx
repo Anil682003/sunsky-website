@@ -9,6 +9,7 @@ import { destUrl } from '../../../utils/cmsDestinations';
 import { useFreshDests } from '../../../utils/freshDests';
 import { categoryCards, categoriesShowAllUrl } from '../../../utils/showAllSearches';
 import ShowAllLink from '../../../components/ShowAllLink/ShowAllLink';
+import { localLabel } from '../../../utils/englishLabel';
 import { useTranslation } from 'react-i18next';
 
 const slugify = (s) =>
@@ -39,7 +40,7 @@ const GlobeIcon = () => (
 );
 
 export default function Categories({ cms }) {
-  const { t } = useTranslation('home');
+  const { t, i18n } = useTranslation('home');
   const sh = cms?.sectionHeaders?.categories;
   const tag      = sh?.tag || '';
   const title    = sh?.title || '';
@@ -65,7 +66,7 @@ export default function Categories({ cms }) {
   const cards = (typesData ? categoryCards(cms, types) : []).filter((c) => c.type).map((c) => ({
     key:  c.type.id ?? c.type.name,
     typeId: c.type.id ?? null,
-    name: c.type.name,
+    name: localLabel(c.type.name, i18n.language),
     slug: c.type.slug || slugify(c.type.name),
     // Dashboard uploads are stored as "/uploads/…", which only resolves against the ADMIN origin.
     img:  resolveCmsImageUrl(c.featured?.imageUrl) || null,
@@ -153,7 +154,7 @@ export default function Categories({ cms }) {
                             <span className={styles.destChipIcon}>
                               {d.type === 'country' ? <GlobeIcon /> : <PinIcon />}
                             </span>
-                            <span className={styles.destChipName}>{d.name}</span>
+                            <span className={styles.destChipName}>{localLabel(d.name, i18n.language)}</span>
                             <span className={styles.destChipCode}>{d.code}</span>
                           </Link>
                         ))}

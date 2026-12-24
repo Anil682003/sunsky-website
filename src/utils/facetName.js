@@ -1,4 +1,5 @@
 import i18n from '../i18n';
+import { facilitySpelling } from './facilityDutch';
 
 /**
  * A facility, activity, kids or accommodation-type row from the filter facets (Hotelbeds'
@@ -8,7 +9,10 @@ import i18n from '../i18n';
  * Hotelbeds has no Dutch for stays English. Read at render time, so a renamed or newly filled
  * name shows without a website deploy.
  */
-export const facetName = (row, lang = i18n.language) =>
-  (row && String(lang || '').toLowerCase().startsWith('nl') && row.nameNl ? row.nameNl : row?.name);
+export const facetName = (row, lang = i18n.language) => {
+  if (!row?.name) return row?.name;
+  const dutch = String(lang || '').toLowerCase().startsWith('nl') && row.nameNl;
+  return facilitySpelling(dutch || row.name, dutch ? 'nl' : 'en');
+};
 
 export default facetName;

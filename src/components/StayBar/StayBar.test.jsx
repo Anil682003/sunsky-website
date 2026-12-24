@@ -130,3 +130,20 @@ describe('StayBar exact length', () => {
     expect(onChange).toHaveBeenCalledWith({ nights: 7 });
   });
 });
+
+// Levent, 23 Dec 2026 (04C-D.05): Brussels and Düsseldorf chosen in the search stay at hand here.
+describe('StayBar departure airports', () => {
+  it('lists the airports of the search first, under their own name, and changes to the picked one', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<StayBar {...base} onChange={onChange} origin="DUS" searchedOrigins={['DUS', 'BRU']}
+      originOptions={['DUS', 'BRU', 'AMS']} originNotes={{ BRU: 'Niet beschikbaar' }} />);
+    await user.click(screen.getByRole('button', { name: /vervoer|transport/i }));
+    expect(screen.getByText(/Jouw vertrekluchthavens/i)).toBeInTheDocument();
+    const rows = screen.getAllByRole('button').map((b) => b.textContent).filter((x) => /\((DUS|BRU|AMS)\)/.test(x) && !/→ .*→/.test(x));
+    expect(rows.slice(-3).map((x) => /\((\w{3})\)/.exec(x)[1])).toEqual(['DUS', 'BRU', 'AMS']);
+    expect(rows.find((x) => x.includes('(BRU)'))).toMatch(/Niet beschikbaar/);
+    await user.click(screen.getAllByRole('button').find((b) => /\(BRU\)/.test(b.textContent)));
+    expect(onChange).toHaveBeenCalledWith({ origin: 'BRU' });
+  });
+});

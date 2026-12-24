@@ -27,7 +27,8 @@
     "errorImpossible": "Vul een geldige geboortedatum in.",
     "errorFuture": "Die datum ligt in de toekomst.",
     "ageAtTravel_one": "{{count}} jaar op de reisdatum",
-    "ageAtTravel_other": "{{count}} jaar op de reisdatum"
+    "ageAtTravel_other": "{{count}} jaar op de reisdatum",
+    "errorTooOld": "Deze reiziger is 18 jaar of ouder op de reisdatum. Voeg deze reiziger toe als volwassene."
   },
   "availability": {
     "checking": "Beschikbaarheid controleren…",
@@ -46,7 +47,8 @@
     "notForSelection": "Niet beschikbaar voor jouw selectie",
     "temporarilyUnavailable": "Beschikbaarheid tijdelijk niet op te halen",
     "priceTemporarilyUnavailable": "Prijs tijdelijk niet op te halen",
-    "nonePeriod": "Geen beschikbaar verblijf gevonden binnen de huidige zoekperiode"
+    "nonePeriod": "Geen beschikbaar verblijf gevonden binnen de huidige zoekperiode",
+    "notAvailable": "niet beschikbaar"
   },
   "listing": {
     "count_one": "{{count}} vakantie gevonden",
@@ -312,7 +314,9 @@
     "cityCount_one": "{{count}} stad",
     "cityCount_other": "{{count}} steden",
     "areaCount_one": "{{count}} regio",
-    "areaCount_other": "{{count}} regio’s"
+    "areaCount_other": "{{count}} regio’s",
+    "hotelCount_one": "{{count}} hotel",
+    "hotelCount_other": "{{count}} hotels"
   },
   "offer": {
     "included": "Inbegrepen",
@@ -391,5 +395,67 @@
   "seoText": {
     "readMore": "Lees meer",
     "readLess": "Lees minder"
+  },
+  "ticketTerms": {
+    "title": "Annulering van de vlucht",
+    "short": "Niet terugbetaalbaar",
+    "text": "Vliegtickets zijn 100% niet-terugbetaalbaar. Bij annulering na de definitieve boeking is de volledige ticketprijs verschuldigd, behoudens wettelijk of contractueel terugvorderbare bedragen."
+  },
+  "cookies": {
+    "policy": "Cookiebeleid",
+    "settings": "Cookie-instellingen",
+    "title": "Jouw cookievoorkeuren",
+    "settingsIntro": "Kies welke niet-noodzakelijke cookies SUNSKY mag gebruiken. Noodzakelijke cookies zijn altijd actief omdat de website of een door jou gevraagde functie anders niet correct werkt. Je kunt je keuze later altijd opnieuw wijzigen.",
+    "allow": "{{name}} toestaan",
+    "alwaysActive": "Altijd actief",
+    "rejectAll": "Alles weigeren",
+    "acceptAll": "Alles accepteren",
+    "saveSelection": "Selectie opslaan",
+    "setPreferences": "Voorkeuren instellen",
+    "keepChoice": "Huidige keuze behouden",
+    "intro": "SUNSKY gebruikt noodzakelijke cookies om de website goed en veilig te laten werken. Met jouw toestemming gebruiken we ook functionele en analytische cookies, marketingcookies en cookies voor externe media. Je kunt alles accepteren, alle niet-noodzakelijke cookies weigeren of zelf je voorkeuren instellen. Je kunt je keuze later altijd wijzigen via Cookie-instellingen onderaan de website.",
+    "controller": "Cookies worden geplaatst door {{name}}, de uitbater van sunsky.be en sunsky.nl. In het Cookiebeleid staat elke dienst die de website gebruikt."
+  },
+  "shareSheet": {
+    "button": "Delen",
+    "title": "Deel dit verblijf",
+    "label": "{{title}} delen",
+    "close": "Sluiten",
+    "included": "inclusief jouw data en reizigers",
+    "copy": "Kopiëren",
+    "copied": "Gekopieerd",
+    "email": "E-mail",
+    "more": "Meer",
+    "subject": "Een verblijf om te bekijken"
+  },
+  "toast": {
+    "dismiss": "Sluiten",
+    "notifications": "Meldingen"
+  },
+  "document": {
+    "notShowing": "Zie je niets?",
+    "openPdf": "Open de pdf in een nieuw tabblad",
+    "view": "Bekijken",
+    "hide": "Verbergen",
+    "open": "Openen"
+  },
+  "pageError": {
+    "title": "Er ging iets mis op deze pagina",
+    "text": "Laad de pagina opnieuw. Was je aan het betalen, controleer dan eerst je e-mail voordat je het opnieuw probeert, of neem contact op met onze klantenservice.",
+    "reload": "Pagina opnieuw laden"
+  },
+  "seo": {
+    "notFoundTitle": "Deze pagina bestaat niet",
+    "notFoundBody": "De pagina die je zoekt is verplaatst of bestaat niet meer.",
+    "backHome": "Terug naar de homepage",
+    "errorTitle": "Deze pagina is tijdelijk niet beschikbaar",
+    "errorBody": "Probeer het zo opnieuw, of zoek direct naar een vakantie.",
+    "searchCta": "Bekijk vakanties",
+    "viewHolidays": "Bekijk vakanties",
+    "offersHeadingPlace": "Populaire hotels in {{place}}",
+    "offersHeading": "Populaire hotels",
+    "offersSub": "Vanafprijzen per persoon, op basis van 2 personen in 1 kamer.",
+    "readyToBook": "Klaar om te boeken?",
+    "relatedReading": "Lees ook"
   }
 }

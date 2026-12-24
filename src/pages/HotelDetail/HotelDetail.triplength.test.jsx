@@ -43,7 +43,7 @@ const PENALTY_RATE = {
 const post = vi.fn();
 vi.mock('../../services/axiosInstance', () => ({ default: { post: (...a) => post(...a), get: vi.fn(() => Promise.resolve({ data: {} })) }, SUPPLIER_TIMEOUT: 25000 }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
-vi.mock('../../api', () => ({ useFavourites: () => ({ data: [], loading: false }), addFavourite: vi.fn(), removeFavourite: vi.fn() }));
+vi.mock('../../api', () => ({ useHomepageConfig: () => ({ data: null }), useFavourites: () => ({ data: [], loading: false }), addFavourite: vi.fn(), removeFavourite: vi.fn() }));
 
 const CALENDAR = Array.from({ length: 7 }, (_, i) => ({ date: iso(30 + i), price: 8000 + i * 50, currency: 'EUR', isLowest: false }));
 

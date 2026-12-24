@@ -8,6 +8,7 @@ import { destinationTabs, tabShowAllUrl } from '../../../utils/showAllSearches';
 import { useFreshDests } from '../../../utils/freshDests';
 import { useLandingPaths } from '../../../utils/seoPlacePaths';
 import { useHolidayTypes } from '../../../api';
+import { localLabel } from '../../../utils/englishLabel';
 import { useTranslation } from 'react-i18next';
 import { MapPin } from 'lucide-react';
 
@@ -23,7 +24,7 @@ function buildTabsFromCms(cms, fresh = (d) => d, types = [], landingFor = () => 
   const result = {};
   tabs.forEach((tab, i) => {
     result[`tab_${i}`] = {
-      label: tab.label,
+      label: localLabel(tab.label),
       // Built again from the freshened places: the GeoData lookup fills in a country code the
       // stored card is missing, so "Show all destinations" covers the whole country either way.
       showAllUrl: tabShowAllUrl(tab.cards.map(({ dest }) => (dest ? fresh(dest) : null)), tab.label) ?? tab.showAllUrl,

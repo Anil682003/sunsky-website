@@ -149,7 +149,11 @@
       "canSelectMore": "Je kunt meer luchthavens kiezen",
       "save": "Opslaan",
       "noneForSearch": "Geen vertrekluchthaven heeft vluchten voor deze selectie. Kies een andere bestemming of reisdatum.",
-      "clearAll": "Alles wissen"
+      "clearAll": "Alles wissen",
+      "hiddenAirports_one": "{{count}} luchthaven wordt niet getoond: er zijn geen vluchten voor deze zoekopdracht.",
+      "hiddenAirports_other": "{{count}} luchthavens worden niet getoond: er zijn geen vluchten voor deze zoekopdracht.",
+      "hotelOnlyTitle": "Geen vlucht inbegrepen",
+      "hotelOnlySub": "We zoeken alleen naar accommodatie, dus je hoeft geen vertrekluchthaven te kiezen."
     },
     "rooms": {
       "room": "Kamer {{number}}",
@@ -228,7 +232,8 @@
       "Portugal": "Portugal"
     },
     "noPackage": "Geen vluchten gevonden voor deze selectie. Kies een andere vertrekluchthaven, bestemming of reisdatum.",
-    "searchChecking": "Controleren…"
+    "searchChecking": "Controleren…",
+    "destSelectionPlacesIn_one": "{{country}} · {{count}} plaats"
   },
   "sections": {
     "showAll": "Toon alles",

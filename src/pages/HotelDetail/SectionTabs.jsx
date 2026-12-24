@@ -34,6 +34,10 @@ export default function SectionTabs({ tabs, sectionRefs, renderLabel }) {
   // While a click glides the page, the highlight stays on the clicked tab instead of flickering
   // through the sections passed on the way.
   const hold = useRef(0);
+  // The section just clicked, until it stands still under the bar or the visitor moves the page
+  // (04C-D.13): photos and prices still loading change the page's height during the glide, which
+  // left the heading under the bar, or far from it.
+  const aim = useRef(null);
 
   // Where a section's top lands once scrolled to: just under the stuck tab bar.
   const readingLine = () => {
@@ -58,12 +62,27 @@ export default function SectionTabs({ tabs, sectionRefs, renderLabel }) {
     };
     const onScroll = () => { if (!raf) raf = requestAnimationFrame(spy); };
     // The glide is over: read where the page really is.
-    const onScrollEnd = () => { hold.current = 0; onScroll(); };
+    const onScrollEnd = () => { hold.current = 0; settle(); onScroll(); };
+    const settle = () => {
+      const target = aim.current;
+      if (!target || Date.now() < hold.current) return;
+      if (Date.now() > target.until) { aim.current = null; return; }
+      const el = sectionRefs.current?.[target.tab];
+      const off = el ? el.getBoundingClientRect().top - readingLine() : 0;
+      if (Math.abs(off) > 2) window.scrollTo({ top: Math.max(0, window.scrollY + off), behavior: 'auto' });
+    };
+    const release = () => { aim.current = null; };
+    const grows = typeof ResizeObserver === 'function' ? new ResizeObserver(settle) : null;
+    grows?.observe(document.body);
+    const OWN_MOVES = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    OWN_MOVES.forEach((ev) => window.addEventListener(ev, release, { passive: true }));
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('scrollend', onScrollEnd);
     window.addEventListener('resize', onScroll);
     onScroll();
     return () => {
+      grows?.disconnect();
+      OWN_MOVES.forEach((ev) => window.removeEventListener(ev, release));
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('scrollend', onScrollEnd);
       window.removeEventListener('resize', onScroll);
@@ -79,7 +98,9 @@ export default function SectionTabs({ tabs, sectionRefs, renderLabel }) {
     if (!el) return;
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     // Released by `scrollend`; the timeout only covers browsers without it.
-    hold.current = Date.now() + (reduce ? 0 : 1500);
+    const now = Date.now();
+    hold.current = now + (reduce ? 0 : 1500);
+    aim.current = { tab, until: now + 5000 };
     const y = el.getBoundingClientRect().top + window.scrollY - readingLine();
     window.scrollTo({ top: Math.max(0, y), behavior: reduce ? 'auto' : 'smooth' });
   };

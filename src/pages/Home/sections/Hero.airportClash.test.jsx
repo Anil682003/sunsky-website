@@ -84,7 +84,7 @@ describe('Hero: ask before dropping airports that clash with a new destination',
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog).toHaveTextContent('Antwerp (ANR) vliegt niet naar Antalya');
     expect(dialog).toHaveTextContent('Vanaf Brussels (BRU) kan het wel.');
-    expect(dialog).toHaveFocus();
+    await waitFor(() => expect(dialog).toHaveFocus());
     // Held, not applied: the field still asks where to, and both airports are still ticked.
     expect(destinationField()).toHaveTextContent('Waarheen?');
     expect(flyingFromField()).toHaveTextContent('2 luchthavens');

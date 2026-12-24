@@ -227,7 +227,14 @@
     "putBackOriginalDate": "Put the original date back",
     "changeDates": "Change dates",
     "willNotChargeUnverified": "We will not take a payment on a price we could not verify. Try again in a moment.",
-    "tryAgain": "Try again"
+    "tryAgain": "Try again",
+    "flightCheckingSub": "The dates of birth do not match the travellers this fare was quoted for, so we are asking the airline again. You can finish the rest of the form meanwhile.",
+    "flightPriceChanged": "The price or conditions of this flight have changed",
+    "priceChangedCorrectSub": "The dates of birth change what the supplier charges. Accept the new price to continue, or correct the date of birth above.",
+    "lessBaggage": "This fare does not include checked baggage.",
+    "correctOrOtherFlight": "Correct the date of birth above, or choose another flight.",
+    "correctOrChangeDates": "Correct the date of birth above, or change your dates on the hotel page.",
+    "otherFlight": "Choose another flight"
   },
   "cta": {
     "rechecking": "Re-checking your price…",
@@ -509,7 +516,8 @@
     "pricesLive": "Prices are live and are only final once your payment completes",
     "trustStripe": "Secure Stripe payment",
     "trustEmail": "Instant confirmation by email",
-    "transferPerVehicle": "Transfer (per vehicle)"
+    "transferPerVehicle": "Transfer (per vehicle)",
+    "calculating": "Calculating…"
   },
   "review": {
     "title": "Check your booking",

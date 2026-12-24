@@ -66,10 +66,19 @@ export function typePhrase(name, lang = 'nl') {
  * @param {object} ctx
  * @param {string} [ctx.type]   name of the ONE active holiday type or theme (or '')
  * @param {string} [ctx.place]  name of the ONE place searched (or '')
+ * @param {string} [ctx.origin] the ONE departure airport's city, on an airport page whose own
+ *   heading does not apply (or ''): "Ontdek onze vakanties vanaf Düsseldorf"
  * @param {'nl'|'en'} [ctx.lang]
  * @param {string} [ctx.custom] the admin's override for this context, used verbatim
  */
-export function resultsHeading({ type = '', place = '', lang = 'nl', custom = '' } = {}) {
+export function resultsHeading({ origin = '', ...ctx } = {}) {
+  const h = searchHeading(ctx);
+  const city = String(origin || '').trim();
+  if (!city || String(ctx.custom || '').trim()) return h;
+  return { ...h, after: `${h.after} ${ctx.lang === 'en' ? 'from' : 'vanaf'} ${city}` };
+}
+
+function searchHeading({ type = '', place = '', lang = 'nl', custom = '' } = {}) {
   const en = lang === 'en';
   const lead = en ? 'Discover our ' : 'Ontdek onze ';
   if (custom && String(custom).trim()) return { before: '', em: String(custom).trim(), after: '' };

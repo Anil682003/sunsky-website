@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { localLabel } from '../../../utils/englishLabel';
 import { useTranslation } from 'react-i18next';
 import styles from './PopularDest.module.css';
 import SectionHead from './SectionHead';
@@ -88,8 +89,9 @@ const resolveCard = (group, index, t, types, landingFor = () => null) => {
   const title = popularGroupTitle(t, group.title || '');
   const custom = group.viewAll && typeof group.viewAll === 'object' ? group.viewAll : null;
   const viewAllHref = (custom && groupLinkUrl({ ...custom, label: title }, types)) || combinedSearchUrl(group.links || [], title, types);
-  const viewAllLabel = custom?.label?.trim()
-    || t('popular.viewAll', { title: title.toLowerCase(), defaultValue: 'View all {{title}}' });
+  const viewAllLabel = (localLabel(custom?.label?.trim())
+    || t('popular.viewAll', { title: title.toLowerCase(), defaultValue: 'View all {{title}}' }))
+    .replace(/^View all all /, 'View all ');   // "All inclusive holidays" brings its own "all"
 
   return {
     title,

@@ -39,7 +39,8 @@
   },
   "price": {
     "perPerson": "per person",
-    "total": "total"
+    "total": "total",
+    "perAdult": "per adult"
   },
   "card": {
     "select": "Select"
@@ -90,10 +91,14 @@
     "noMatchTitle": "No flights match your filters",
     "noFlightsMultiBody": "This flight of the trip has no fare on that date. Change its date or airports in the search above, and the rest of the trip stays as it is.",
     "noFlightsBody": "We could not find a fare for this search. Try another date, or a different departure airport.",
-    "noMatchBody": "Try widening your price range or clearing a filter."
+    "noMatchBody": "Try widening your price range or clearing a filter.",
+    "noDirectTitle": "No direct flights for this route and date",
+    "noDirectBody": "There are flights with a stopover. Show those, or try another date or departure airport.",
+    "showConnecting": "Show flights with a stopover"
   },
   "drawer": {
-    "show": "Show {{count}} flights"
+    "show": "Show {{count}} flights",
+    "show_one": "Show {{count}} flight"
   },
   "confirm": {
     "checking": "Checking availability…",

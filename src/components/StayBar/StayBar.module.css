@@ -144,7 +144,8 @@
   padding: 2px 8px; border-radius: 999px;
 }
 /* The site's date field (typed or picked on the SUNSKY calendar), at the old width. */
-.dobWrap { flex: 0 0 auto; width: 164px; }
+.dobField { flex: 0 0 auto; width: 164px; display: flex; flex-direction: column; gap: 4px; }
+.dobWrap { width: 100%; }
 .dobInput {
   width: 100%; padding: 9px 12px; border-radius: 10px; box-sizing: border-box;
   border: 1px solid var(--ss-border, #DCE7F0); background: var(--ss-white, #FFFFFF);

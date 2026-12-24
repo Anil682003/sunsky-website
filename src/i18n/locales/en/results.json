@@ -186,7 +186,10 @@
     "promos": "Offers",
     "roomFeatures": "Room",
     "priceAtLeast": "from {{amount}}",
-    "priceAtMost": "up to {{amount}}"
+    "priceAtMost": "up to {{amount}}",
+    "maxTooLow": "No trips for this budget. Enter an amount between {{from}} and {{to}}.",
+    "minTooHigh": "No trips from this amount. Enter an amount up to {{to}}.",
+    "days_one": "{{count}} day"
   },
   "hero": {
     "home": "Home",
@@ -203,7 +206,9 @@
     "inclFlightAirports_one": "Incl. flight · from {{count}} airport",
     "inclFlightAirports_other": "Incl. flight · from {{count}} airports",
     "allInclusiveApplied": "All Inclusive only ({{boards}})",
-    "lastMinuteApplied": "Last minute · {{from}} — {{to}}"
+    "lastMinuteApplied": "Last minute · {{from}} — {{to}}",
+    "places_one": "{{count}} place",
+    "breadcrumb": "Breadcrumb"
   },
   "toolbar": {
     "searching": "Searching the best deals…",
@@ -265,7 +270,8 @@
     "hotelFrom": "Hotel from",
     "stayTotal": "total stay",
     "pp": "p.p.",
-    "viewHoliday": "View holiday"
+    "viewHoliday": "View holiday",
+    "endOfResults_one": "You’ve reached the end — 1 stay shown"
   },
   "lightbox": {
     "photosOf": "{{name}} photos",
@@ -295,7 +301,8 @@
     "failedDestinations": "Flight + hotel prices for {{places}} could not be loaded just now.",
     "tryAgain": "Try again",
     "failedTitle": "We could not load all flight + hotel prices",
-    "failedText": "Some destinations did not answer in time. Try again in a moment."
+    "failedText": "Some destinations did not answer in time. Try again in a moment.",
+    "failedSome": "The prices of some destinations could not be loaded just now. The other results are below."
   },
   "promo": {
     "EARLY_BOOKING": "Early Booking",

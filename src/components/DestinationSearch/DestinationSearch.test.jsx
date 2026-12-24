@@ -664,13 +664,13 @@ describe('country names in the matching list', () => {
     }
   });
 
-  it('keeps the API name for a row that carries no ISO code', async () => {
+  it('names a row that carries no ISO code in English too', async () => {
     await act(async () => { await i18n.changeLanguage('en'); });
     try {
       answer({ destinations: [{ code: 'NCY', name: 'Kyrenia', country: 'Noord-Cyprus' }], zones: [], hotels: [] });
       await type('kyr');
       await waitFor(() => expect(screen.getByText('Kyrenia')).toBeInTheDocument());
-      expect(within(row('Kyrenia')).getByText('Noord-Cyprus')).toBeInTheDocument();
+      expect(within(row('Kyrenia')).getByText('Northern Cyprus')).toBeInTheDocument();
     } finally {
       await act(async () => { await i18n.changeLanguage('nl'); });
     }

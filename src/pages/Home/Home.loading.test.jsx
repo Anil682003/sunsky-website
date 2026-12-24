@@ -13,6 +13,8 @@ vi.mock('../../api', () => ({
   useCountries: () => ({ data: [], loading: false, error: null }),
   searchAirports: vi.fn(() => Promise.resolve([])),
 }));
+vi.mock('react-redux', () => ({ useSelector: (fn) => fn({ auth: { isAuthenticated: false } }) }));
+vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('../../api/filters', () => ({ fetchPackages: vi.fn(() => Promise.resolve({ hotels: [] })) }));
 vi.mock('../../hooks/useDepartureAirports', () => ({ useDepartureAirports: () => ({ airports: [] }) }));
 vi.mock('../../services/axiosInstance', () => ({

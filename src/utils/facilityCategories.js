@@ -22,6 +22,8 @@
 //   * No `isAvailable` filtering. indYesOrNo is 0 on 92% of real rows because Hotelbeds only
 //     sets it for yes/no types; presence in the list IS the signal (see topFacilities.js).
 
+import { facilitySpelling } from './facilityDutch';
+
 // Groups that can never yield a facility card.
 //   Location (10)            — structural facts, feeds "Hotel at a glance"
 //   Distances (40)           — feeds the Information tab's "Nearby" list
@@ -52,9 +54,10 @@ export const cleanName = (raw) => String(raw || '').replace(/’/g, "'").replace
  * exclusions and the popular-facility ladder, which are all English regexes. A facility
  * Hotelbeds has no Dutch for keeps its English name rather than disappearing.
  */
-export const displayName = (f, lang) =>
-  (String(lang || '').slice(0, 2).toLowerCase() === 'nl' ? cleanName(f?.facilityNameNl) : '') ||
-  cleanName(f?.facilityName);
+export const displayName = (f, lang) => {
+  const dutch = String(lang || '').slice(0, 2).toLowerCase() === 'nl' ? cleanName(f?.facilityNameNl) : '';
+  return facilitySpelling(dutch || cleanName(f?.facilityName), dutch ? 'nl' : 'en');
+};
 
 // `number` is a count only in these groups. In Location it is a year or a room total, and in
 // "Things to keep in mind" it is a threshold (Minimum check-in age = 18) — printing either as

@@ -93,3 +93,23 @@ describe('commercialRows', () => {
     expect(commercialRows([])).toEqual({ countries: [], wide: [] });
   });
 });
+
+describe('the footer in English (04C-D.07)', () => {
+  const live = [
+    { key: 'be', title: 'Vliegen vanaf België', links: [link('Vakanties vanaf Brussel', '/a'), link('Alle vakanties vanaf België', '/b')] },
+    { key: 'top', title: 'Populaire bestemmingen', links: [link('Vakantie Turkije', '/c'), link('Goedkope vakanties Tunesië', '/d')] },
+    { key: 'ks', title: 'Klantenservice', links: [link('Veelgestelde vragen', '/faq'), { ...link('Klachten & geschillen', '/p/x'), labelEn: 'Complaints' }, link('Iets nieuws', '/p/y')] },
+  ];
+  it('shows the English of the dashboard, else the known English, else the label', () => {
+    const { commercial, legal } = footerGroups(live, 'en');
+    expect(commercial.map((s) => [s.title, ...s.links.map((l) => l.label)])).toEqual([
+      ['Flying from Belgium', 'Holidays from Brussels', 'All holidays from Belgium'],
+      ['Popular destinations', 'Holidays in Turkey', 'Cheap holidays in Tunisia'],
+    ]);
+    expect(legal[0].links.map((l) => l.label)).toEqual(['Frequently asked questions', 'Complaints', 'Iets nieuws']);
+  });
+  it('is untouched in Dutch', () => {
+    expect(footerGroups(live).commercial[0].title).toBe('Vliegen vanaf België');
+    expect(footerGroups(live, 'nl').legal[0].links[1].label).toBe('Klachten & geschillen');
+  });
+});

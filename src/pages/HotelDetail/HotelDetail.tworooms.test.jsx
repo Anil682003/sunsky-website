@@ -34,7 +34,7 @@ const RATES = [
 const post = vi.fn();
 vi.mock('../../services/axiosInstance', () => ({ default: { post: (...a) => post(...a), get: vi.fn(() => Promise.resolve({ data: {} })) }, SUPPLIER_TIMEOUT: 25000 }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
-vi.mock('../../api', () => ({
+vi.mock('../../api', () => ({ useHomepageConfig: () => ({ data: null }),
   useFavourites: () => ({ data: [], loading: false }), addFavourite: vi.fn(), removeFavourite: vi.fn(),
   fetchFavouriteCodes: vi.fn(() => Promise.resolve(new Set())),
 }));

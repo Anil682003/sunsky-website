@@ -1,11 +1,22 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import userEvent from '@testing-library/user-event';
+import { addFavourite, removeFavourite } from '../../../api';
 import Hotels from './Hotels';
 import { fetchPackages } from '../../../api/filters';
 
 // The card's price is the hotel's real package from-price (the precalculated default search),
 // never the figure typed in the CMS.
+const signedIn = { current: false };
+const toast = vi.fn();
+vi.mock('react-redux', () => ({ useSelector: (fn) => fn({ auth: { isAuthenticated: signedIn.current } }) }));
+vi.mock('../../../context/ToastContext', () => ({ useToast: () => ({ showToast: toast }) }));
+vi.mock('../../../api', () => ({
+  fetchFavouriteCodes: vi.fn(() => Promise.resolve(new Set())),
+  addFavourite: vi.fn(() => Promise.resolve({})),
+  removeFavourite: vi.fn(() => Promise.resolve({})),
+}));
 vi.mock('../../../api/filters', () => ({ fetchPackages: vi.fn() }));
 const PKG = {
   hotelCode: '32243', destination: 'AYT', sunskyPayableTotal: 1100.4, sunskyPayableTotalRounded: 1101, pricePerPerson: 551,
@@ -193,5 +204,34 @@ describe('the from-price', () => {
     renderSection(cms([HOTEL]));
     await waitFor(() => expect(fetchPackages).toHaveBeenCalled());
     expect(cardFor('Rixos Premium Belek').textContent).not.toMatch(/899/);
+  });
+});
+
+// Levent, 23 Dec 2026 (04C-D.16): the homepage heart did nothing for a guest. It now works as on
+// the results page (hooks/useFavouriteHearts).
+describe('the heart on a homepage hotel card', () => {
+  beforeEach(() => { signedIn.current = false; toast.mockClear(); });
+  const heart = () => screen.getByRole('button', { name: /Rixos Premium Belek/ });
+
+  it('asks a guest to sign in', async () => {
+    render(<MemoryRouter><Routes>
+      <Route path="/" element={<Hotels cms={cms([HOTEL])} />} />
+      <Route path="/login" element={<p>login page</p>} />
+    </Routes></MemoryRouter>);
+    await userEvent.click(heart());
+    expect(toast).toHaveBeenCalledWith('Meld je aan om favorieten te bewaren', 'info');
+    expect(screen.getByText('login page')).toBeInTheDocument();
+    expect(addFavourite).not.toHaveBeenCalled();
+  });
+
+  it('saves and removes the hotel for a signed-in visitor', async () => {
+    signedIn.current = true;
+    renderSection(cms([HOTEL]));
+    await userEvent.click(heart());
+    expect(addFavourite).toHaveBeenCalledWith(expect.objectContaining({ hotelCode: '32243', hotelName: 'Rixos Premium Belek', destinationCode: 'AYT', stars: 5 }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('Toegevoegd aan favorieten', 'success'));
+    expect(heart()).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(heart());
+    expect(removeFavourite).toHaveBeenCalledWith('32243');
   });
 });

@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import styles from './Navbar.module.css';
 import { newTabProps } from '../../utils/siteHeader';
 
@@ -23,14 +24,14 @@ import { newTabProps } from '../../utils/siteHeader';
 export default function HeaderMenu({ label, buttonIcon, tally, items, footer = null, align = 'left', className = '' }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
+  const panelRef = useRef(null);
+  useDialogFocus(panelRef, open, { modal: false, enter: false, onClose: () => setOpen(false) });
 
   useEffect(() => {
     if (!open) return undefined;
     const onDown = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
     document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+    return () => document.removeEventListener('mousedown', onDown);
   }, [open]);
 
   if (!items.length) return null;
@@ -92,7 +93,7 @@ export default function HeaderMenu({ label, buttonIcon, tally, items, footer = n
       </button>
 
       {open && (
-        <div className={`${styles.hmPanel} ${sideClass} ${align === 'right' ? styles.hmPanelRight : ''}`} role="menu" aria-label={label}>
+        <div ref={panelRef} className={`${styles.hmPanel} ${sideClass} ${align === 'right' ? styles.hmPanelRight : ''}`} role="menu" aria-label={label}>
           <div className={styles.hmStrip}><span className={styles.hmTally}>{tally}</span></div>
           {items.map((it, i) => entry(
             it,

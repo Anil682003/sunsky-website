@@ -7,6 +7,8 @@
 // Scope is the routes this agency actually sells (Belgium/Netherlands departures to the
 // Mediterranean sun destinations), not the whole world — keep it that way.
 
+import i18n from '../i18n';
+
 const AIRPORTS = {
   // departure side — BE/NL/west DE
   BRU: 'Brussels', CRL: 'Brussels Charleroi', ANR: 'Antwerp',
@@ -62,6 +64,18 @@ const AIRPORTS = {
   MBJ: 'Montego Bay', CUR: 'Curaçao', AUA: 'Aruba', BGI: 'Barbados', SXM: 'Sint Maarten',
 };
 
+// The names above that are written differently in Dutch (Levent, 24 Dec 2026: every functional
+// element follows the chosen language).
+const AIRPORTS_NL = {
+  BRU: 'Brussel', CRL: 'Brussel Charleroi', ANR: 'Antwerpen', CGN: 'Keulen', LUX: 'Luxemburg',
+  TFS: 'Tenerife Zuid', TFN: 'Tenerife Noord', ATH: 'Athene', RHO: 'Rhodos', CAI: 'Caïro',
+  NAP: 'Napels', LIS: 'Lissabon', SVQ: 'Sevilla', MXP: 'Milaan Malpensa', LIN: 'Milaan Linate',
+  VCE: 'Venetië', ECN: 'Ercan · Noord-Cyprus', BOJ: 'Boergas', CDG: 'Parijs', ORY: 'Parijs Orly',
+  LIL: 'Rijsel', OST: 'Oostende', MUC: 'München', ZRH: 'Zürich', GVA: 'Genève', VIE: 'Wenen',
+  PRG: 'Praag', BUD: 'Boedapest', KRK: 'Krakau', WAW: 'Warschau', CPH: 'Kopenhagen',
+  LHR: 'Londen Heathrow', LGW: 'Londen Gatwick', SEZ: 'Seychellen', MLE: 'Malediven',
+};
+
 const AIRLINES = {
   TK: 'Turkish Airlines', PC: 'Pegasus Airlines', XQ: 'SunExpress', XC: 'Corendon Airlines',
   SN: 'Brussels Airlines', TB: 'TUI fly Belgium', HV: 'Transavia', TO: 'Transavia France',
@@ -78,7 +92,8 @@ const clean = (s) => String(s || '').trim();
 // City/airport name for an IATA code. Unknown → the code itself, uppercased.
 export const airportName = (code) => {
   const c = clean(code).toUpperCase();
-  return AIRPORTS[c] || c;
+  const dutch = (i18n.resolvedLanguage || i18n.language) !== 'en';
+  return (dutch && AIRPORTS_NL[c]) || AIRPORTS[c] || c;
 };
 
 // Airline name for a marketing code (or a legacy full name). Unknown → the code as sent.

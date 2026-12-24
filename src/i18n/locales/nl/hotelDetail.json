@@ -103,7 +103,8 @@
       "COM": "Gemeenschappelijke ruimtes",
       "SAL": "Vergaderzalen",
       "CON": "Conferentiezalen"
-    }
+    },
+    "photoCount_one": "{{count}} foto"
   },
   "tabs": {
     "prices": "Prijzen",
@@ -150,7 +151,12 @@
     "timesLocalNote": "Tijden worden weergegeven in lokale tijd. De vluchtduur is inclusief geschatte taxi- en instaptijd.",
     "totalAllTravellers": "Totaal voor alle reizigers",
     "via": "Via {{places}}",
-    "viewFlightDetails": "Vluchtdetails bekijken"
+    "viewFlightDetails": "Vluchtdetails bekijken",
+    "nextDay_one": "+{{count}} dag",
+    "nextDay_other": "+{{count}} dagen",
+    "withCheckedBag": "{{amount}} ruimbagage",
+    "noCheckedBag": "Geen ruimbagage",
+    "checkedBagNotStated": "Ruimbagage niet vermeld"
   },
   "flightModal": {
     "check": {
@@ -335,7 +341,7 @@
       "moreRoomTypes": "Meer kamertypes",
       "previousRoomTypes": "Vorige kamertypes",
       "title": "Kamertypes",
-      "viewAllRoomTypes": "Alle kamertypes bekijken"
+      "viewAllRoomTypes": "Bekijk kamerfoto’s"
     },
     "seePhotos": "Foto’s bekijken ({{count}})",
     "viewAllPhotosOf": "Bekijk alle {{count}} foto’s van {{hotelName}}",
@@ -374,7 +380,8 @@
       },
       "uvIndex": "UV-index",
       "wind": "Wind"
-    }
+    },
+    "viewAllPhotosOf_one": "Bekijk de foto van {{hotelName}}"
   },
   "facilities": {
     "allFacilities": "Alle voorzieningen",
@@ -645,7 +652,7 @@
     "showFewerRooms": "Minder kamers tonen",
     "optionCount_one": "{{count}} optie",
     "optionCount_other": "{{count}} opties",
-    "showNextRooms": "Toon {{n}} kamers meer – nog {{count}}",
+    "showNextRooms": "Toon {{count}} kamers meer – nog {{left}}",
     "showMoreRooms_one": "Meer kamers tonen · {{count}} meer",
     "showMoreRooms_other": "Meer kamers tonen · {{count}} meer",
     "vsCheapest": "t.o.v. goedkoopste",
@@ -653,7 +660,8 @@
     "findingYourRooms": "Je kamers worden gezocht",
     "knockingOnDoor": "We kloppen aan bij het hotel",
     "readingRates": "De live tarieven van vandaag worden opgehaald",
-    "sortingBoards": "Verzorgingsopties worden gesorteerd, goedkoopste eerst"
+    "sortingBoards": "Verzorgingsopties worden gesorteerd, goedkoopste eerst",
+    "showNextRooms_one": "Toon nog 1 kamer"
   },
   "sidebar": {
     "bookNow": "Nu boeken",
@@ -693,8 +701,15 @@
     "resetToSearch": "Terug naar mijn zoekopdracht",
     "roomsSuffix_one": " · {{count}} kamer",
     "roomsSuffix_other": " · {{count}} kamers",
-    "travellingCompany": "Reisgezelschap"
+    "travellingCompany": "Reisgezelschap",
+    "yourAirports": "Jouw vertrekluchthavens",
+    "otherAirports": "Andere vertrekluchthavens"
   },
   "hotelNameUnavailable": "Hotel",
-  "loadingHotelName": "Hotelnaam laden"
+  "loadingHotelName": "Hotelnaam laden",
+  "unavailable": {
+    "title": "Dit hotel is niet beschikbaar",
+    "body": "Dit hotel kan op dit moment niet worden geboekt. Kies een ander hotel.",
+    "back": "Terug naar de resultaten"
+  }
 }

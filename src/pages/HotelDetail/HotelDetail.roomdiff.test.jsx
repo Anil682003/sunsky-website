@@ -25,7 +25,7 @@ const BB2 = { roomName: 'Double Sea View',    roomCode: 'DBL.SV', boardName: 'Be
 const post = vi.fn();
 vi.mock('../../services/axiosInstance', () => ({ default: { post: (...a) => post(...a), get: vi.fn(() => Promise.resolve({ data: {} })) }, SUPPLIER_TIMEOUT: 25000 }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
-vi.mock('../../api', () => ({ useFavourites: () => ({ data: [], loading: false }), addFavourite: vi.fn(), removeFavourite: vi.fn() }));
+vi.mock('../../api', () => ({ useHomepageConfig: () => ({ data: null }), useFavourites: () => ({ data: [], loading: false }), addFavourite: vi.fn(), removeFavourite: vi.fn() }));
 
 const iso = (d) => { const x = new Date(); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); };
 const CHECK_IN = iso(30), NIGHTS = 7, RETURN_ON = iso(30 + NIGHTS);

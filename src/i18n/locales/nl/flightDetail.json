@@ -14,7 +14,8 @@
   },
   "hero": {
     "totalTime": "{{total}} totaal",
-    "fromPp": "vanaf {{price}} pp"
+    "fromPp": "vanaf {{price}} pp",
+    "fromAdult": "{{price}} per volwassene"
   },
   "tabs": {
     "details": "Vluchtgegevens",
@@ -34,7 +35,8 @@
     "cabinClass": "Reisklasse",
     "fare": "Tarief",
     "departs": "Vertrekt",
-    "arrives": "Aankomst"
+    "arrives": "Aankomst",
+    "oneWayFares_one": "{{count}} enkele-reis-tarief"
   },
   "rules": {
     "title": "Tariefregels",
@@ -44,8 +46,7 @@
     "chargeable": "Tegen betaling",
     "notIncluded": "Niet inbegrepen",
     "cancel": {
-      "title": "Annulering",
-      "text": "Annuleringsvoorwaarden worden bepaald door de uitvoerende luchtvaartmaatschappij en zijn afhankelijk van het geboekte tarief. De exacte voorwaarden, en eventuele kosten, worden bevestigd voor betaling."
+      "title": "Annulering"
     },
     "change": {
       "title": "Datumwijziging",
@@ -58,7 +59,8 @@
     "meal": {
       "title": "Maaltijden",
       "text": "Catering verschilt per luchtvaartmaatschappij en route. Waar een maaltijd niet bij het tarief is inbegrepen, kan deze meestal vooraf besteld of aan boord gekocht worden; eventuele kosten worden getoond voor betaling."
-    }
+    },
+    "nonRefundable": "Niet terugbetaalbaar"
   },
   "baggage": {
     "title": "Bagagevrijstelling",

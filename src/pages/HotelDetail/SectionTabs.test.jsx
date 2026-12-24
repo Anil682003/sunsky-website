@@ -28,4 +28,25 @@ describe('hotel page sections: one continuous page, the tab bar only points', ()
     expect(scrollTo).toHaveBeenCalledTimes(1);
     expect(scrollTo.mock.calls[0][0].top).toBeGreaterThan(1700);
   });
+
+  // Levent, 23 Dec 2026 (04C-D.13): photos loading during the glide left the heading under the bar.
+  it('puts the section back under the bar when the page grew during the glide, unless the visitor moved', () => {
+    vi.useFakeTimers();
+    const scrollTo = vi.fn();
+    window.scrollTo = scrollTo;
+    const info = document.createElement('div');
+    let top = 1800;
+    info.getBoundingClientRect = () => ({ top });
+    const refs = { current: { Prices: document.createElement('div'), Information: info } };
+    render(<SectionTabs tabs={['Prices', 'Information']} sectionRefs={refs} renderLabel={(t) => t} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Information' }));
+    top = -380;                                   // content above it changed height on the way
+    window.dispatchEvent(new Event('scrollend'));
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+    expect(scrollTo.mock.calls[1][0].behavior).toBe('auto');
+    fireEvent.wheel(window);                      // the visitor takes over
+    window.dispatchEvent(new Event('scrollend'));
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
 });

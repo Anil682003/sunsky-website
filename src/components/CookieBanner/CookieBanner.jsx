@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import styles from './CookieBanner.module.css';
 import { useConsent } from '../../context/ConsentContext';
 import { useFooterConfig } from '../../api';
@@ -11,6 +12,7 @@ import {
   emptyCategories,
   inventoryFor,
 } from '../../utils/consentStore';
+import { cookieIn, purposeIn } from '../../utils/cookieEnglish';
 
 /**
  * The cookie notice, in two layers.
@@ -59,6 +61,8 @@ export default function CookieBanner() {
 const BOTTOM_BAR_SELECTORS = '.mbar, .ck-mbar';
 
 function CookieBannerCard() {
+  const { t, i18n } = useTranslation('common');
+  const lang = i18n.resolvedLanguage || i18n.language;
   const cardRef = useRef(null);
   // The notice outlives any one page — it stays until a decision is made — so the bar it has
   // to clear can appear on a page the traveller reaches LATER. Re-measuring per route is what
@@ -117,13 +121,13 @@ function CookieBannerCard() {
   }, [reopened]);
 
   const policyLink = internal
-    ? <Link className={styles.policy} to={policyUrl}>Cookiebeleid</Link>
-    : <a className={styles.policy} href={policyUrl} target="_blank" rel="noreferrer">Cookiebeleid</a>;
+    ? <Link className={styles.policy} to={policyUrl}>{t('cookies.policy', 'Cookie policy')}</Link>
+    : <a className={styles.policy} href={policyUrl} target="_blank" rel="noreferrer">{t('cookies.policy', 'Cookie policy')}</a>;
 
   const toggle = (key) => setDraft((d) => ({ ...d, [key]: !d[key] }));
 
   return (
-    <div className={styles.wrap} role="region" aria-label="Cookie-instellingen">
+    <div className={styles.wrap} role="region" aria-label={t('cookies.settings', 'Cookie settings')}>
       {/* tabIndex -1 so it can take focus programmatically without joining the tab order. */}
       <div
         className={`${styles.card} ${showSettings ? styles.cardWide : ''}`}
@@ -140,7 +144,7 @@ function CookieBannerCard() {
             </svg>
           </span>
           <h2 className={styles.title}>
-            {showSettings ? 'Cookie-instellingen' : 'Jouw cookievoorkeuren'}
+            {showSettings ? t('cookies.settings', 'Cookie settings') : t('cookies.title', 'Your cookie preferences')}
           </h2>
         </div>
 
@@ -148,14 +152,12 @@ function CookieBannerCard() {
           <>
             <div className={styles.body}>
               <p>
-                Kies welke niet-noodzakelijke cookies SUNSKY mag gebruiken. Noodzakelijke
-                cookies zijn altijd actief omdat de website of een door jou gevraagde functie
-                anders niet correct werkt. Je kunt je keuze later altijd opnieuw wijzigen.
+                {t('cookies.settingsIntro')}
               </p>
             </div>
 
             <ul className={styles.cats}>
-              {VISIBLE_PURPOSES.map((p) => (
+              {VISIBLE_PURPOSES.map((raw) => purposeIn(raw, lang)).map((p) => (
                 <li key={p.key} className={styles.cat}>
                   <div className={styles.catHead}>
                     <span className={styles.catLabel}>{p.label}</span>
@@ -168,10 +170,10 @@ function CookieBannerCard() {
                           aria-describedby={`cat-desc-${p.key}`}
                         />
                         <span className={styles.slider} aria-hidden="true" />
-                        <span className={styles.srOnly}>{p.label} toestaan</span>
+                        <span className={styles.srOnly}>{t('cookies.allow', { name: p.label, defaultValue: 'Allow {{name}}' })}</span>
                       </label>
                     ) : (
-                      <span className={styles.always}>Altijd actief</span>
+                      <span className={styles.always}>{t('cookies.alwaysActive', 'Always active')}</span>
                     )}
                   </div>
                   <p id={`cat-desc-${p.key}`} className={styles.catDesc}>{p.description}</p>
@@ -179,7 +181,7 @@ function CookieBannerCard() {
                   {/* The cookie list the specification asks for, per category: what is stored,
                       by whom, what for and for how long. */}
                   <ul className={styles.items}>
-                    {inventoryFor(p.key).map((c) => (
+                    {inventoryFor(p.key).map((row) => cookieIn(row, lang)).map((c) => (
                       <li key={c.name}>
                         <span className={styles.itemName}>{c.name}</span>
                         <span className={styles.itemMeta}>
@@ -197,17 +199,17 @@ function CookieBannerCard() {
 
             <div className={styles.actions}>
               <button type="button" className={styles.btn} onClick={rejectAll}>
-                Alles weigeren
+                {t('cookies.rejectAll', 'Reject all')}
               </button>
               <button
                 type="button"
                 className={styles.btnNeutral}
                 onClick={() => setCategories(draft)}
               >
-                Selectie opslaan
+                {t('cookies.saveSelection', 'Save selection')}
               </button>
               <button type="button" className={styles.btn} onClick={acceptAll}>
-                Alles accepteren
+                {t('cookies.acceptAll', 'Accept all')}
               </button>
             </div>
           </>
@@ -215,12 +217,7 @@ function CookieBannerCard() {
           <>
             <div className={styles.body}>
               <p>
-                SUNSKY gebruikt noodzakelijke cookies om de website goed en veilig te laten
-                werken. Met jouw toestemming gebruiken we ook functionele en analytische
-                cookies, marketingcookies en cookies voor externe media. Je kunt alles
-                accepteren, alle niet-noodzakelijke cookies weigeren of zelf je voorkeuren
-                instellen. Je kunt je keuze later altijd wijzigen via Cookie-instellingen
-                onderaan de website.
+                {t('cookies.intro')}
               </p>
             </div>
 
@@ -229,10 +226,7 @@ function CookieBannerCard() {
                 worse than the line being absent. */}
             {CONTROLLER.name && (
               <p className={styles.controller}>
-                Cookies worden geplaatst door {CONTROLLER.name}
-                {CONTROLLER.enterpriseNumber ? ` (${CONTROLLER.enterpriseNumber})` : ''}, de
-                uitbater van sunsky.be en sunsky.nl. In het Cookiebeleid staat elke dienst die de
-                website gebruikt.
+                {t('cookies.controller', { name: `${CONTROLLER.name}${CONTROLLER.enterpriseNumber ? ` (${CONTROLLER.enterpriseNumber})` : ''}` })}
               </p>
             )}
 
@@ -244,7 +238,7 @@ function CookieBannerCard() {
                   do nothing at all. On the first showing there is deliberately no way out. */}
               {reopened && decided && (
                 <button type="button" className={styles.cancel} onClick={close}>
-                  Huidige keuze behouden
+                {t('cookies.keepChoice', 'Keep current choice')}
                 </button>
               )}
             </div>
@@ -254,7 +248,7 @@ function CookieBannerCard() {
                 places; the middle one decides nothing and is styled apart for that reason. */}
             <div className={styles.actions}>
               <button type="button" className={styles.btn} onClick={rejectAll}>
-                Alles weigeren
+                {t('cookies.rejectAll', 'Reject all')}
               </button>
               <button
                 type="button"
@@ -265,10 +259,10 @@ function CookieBannerCard() {
                   setShowSettings(true);
                 }}
               >
-                Voorkeuren instellen
+                {t('cookies.setPreferences', 'Set preferences')}
               </button>
               <button type="button" className={styles.btn} onClick={acceptAll}>
-                Alles accepteren
+                {t('cookies.acceptAll', 'Accept all')}
               </button>
             </div>
           </>

@@ -203,6 +203,19 @@ export async function fetchPackages(body, { signal } = {}) {
 }
 
 /**
+ * The hotels of ONE search (every code its price answer listed) in the order of a name, star or
+ * distance sort. The price searches know none of the three, so without this the page could only
+ * sort the hotels it had already loaded.
+ * @returns {Promise<string[]>}
+ */
+export async function fetchHotelOrder(hotelCodes, sortBy, { signal } = {}) {
+  const { data } = await axiosInstance.post('/hotel-filters/order', { hotelCodes, sortBy }, { signal });
+  const list = data?.data?.hotelCodes;
+  if (!Array.isArray(list)) throw new Error('no hotel order in the answer');
+  return list.map(String);
+}
+
+/**
  * Resolve the content filters to matching hotelCodes (+ attributes).
  * Pass the SEARCH destination so the set stays bounded and fast.
  *

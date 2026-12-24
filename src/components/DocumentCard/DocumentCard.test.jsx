@@ -33,16 +33,16 @@ describe('DocumentCard', () => {
     const { container } = render(<DocumentCard url={PDF} label="Voorwaarden" />);
     expect(container.querySelector('iframe')).toBeNull();
 
-    await user.click(screen.getByRole('button', { name: /view/i }));
+    await user.click(screen.getByRole('button', { name: 'Bekijken' }));
     expect(container.querySelector('iframe')).toHaveAttribute('src', PDF);
 
-    await user.click(screen.getByRole('button', { name: /hide/i }));
+    await user.click(screen.getByRole('button', { name: 'Verbergen' }));
     expect(container.querySelector('iframe')).toBeNull();
   });
 
   it('always offers the new-tab route, which works where a frame does not', () => {
     render(<DocumentCard url={PDF} label="Voorwaarden" />);
-    const open = screen.getByRole('link', { name: /open/i });
+    const open = screen.getByRole('link', { name: 'Openen' });
     expect(open).toHaveAttribute('href', PDF);
     expect(open).toHaveAttribute('target', '_blank');
     expect(open).toHaveAttribute('rel', expect.stringContaining('noreferrer'));
@@ -56,9 +56,9 @@ describe('DocumentCard', () => {
   it('reports the panel state to assistive technology', async () => {
     const user = userEvent.setup();
     render(<DocumentCard url={PDF} label="Voorwaarden" />);
-    const toggle = screen.getByRole('button', { name: /view/i });
+    const toggle = screen.getByRole('button', { name: 'Bekijken' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await user.click(toggle);
-    expect(screen.getByRole('button', { name: /hide/i })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Verbergen' })).toHaveAttribute('aria-expanded', 'true');
   });
 });

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { copyText } from '../../utils/copyText';
 import styles from './ShareSheet.module.css';
 
@@ -88,11 +89,12 @@ export default function ShareSheet({
   meta = '',
   subject = '',
   buttonClassName = '',
-  buttonLabel = 'Share',
+  buttonLabel,
   buttonIcon = null,
   onCopy,
   onError,
 }) {
+  const { t } = useTranslation('common');
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [pos, setPos] = useState(null);
@@ -108,7 +110,7 @@ export default function ShareSheet({
 
   useEffect(() => () => clearTimeout(copyTimer.current), []);
 
-  const msg = { url, text: text || title, subject: subject || title || 'A stay worth a look' };
+  const msg = { url, text: text || title, subject: subject || title || t('shareSheet.subject', 'A stay worth a look') };
 
   const close = useCallback(({ refocus = true } = {}) => {
     setOpen(false);
@@ -224,15 +226,15 @@ export default function ShareSheet({
         ref={popRef}
         role="dialog"
         aria-modal={isMobile ? 'true' : undefined}
-        aria-label={`Share ${title}`.trim()}
+        aria-label={t('shareSheet.label', { title, defaultValue: 'Share {{title}}' }).trim()}
         className={`${isMobile ? styles.sheet : styles.pop} ${pos?.flip ? styles.flip : ''}`}
         style={isMobile ? undefined : { top: pos?.top ?? 0, left: pos?.left ?? 0 }}
       >
         {isMobile && <span className={styles.grab} />}
 
         <div className={styles.head}>
-          <span className={styles.headTitle}>Share this stay</span>
-          <button type="button" className={styles.close} onClick={() => close()} aria-label="Close share">
+          <span className={styles.headTitle}>{t('shareSheet.title', 'Share this stay')}</span>
+          <button type="button" className={styles.close} onClick={() => close()} aria-label={t('shareSheet.close', 'Close')}>
             <Stroke size={15} sw={2.2}><path d="M18 6L6 18" /><path d="M6 6l12 12" /></Stroke>
           </button>
         </div>
@@ -254,7 +256,7 @@ export default function ShareSheet({
         <div className={styles.linkRow}>
           <span className={styles.link} title={url}>
             <span className={styles.linkHost}>{linkHost}</span>
-            {linkQuery && <span className={styles.linkTail}>your dates &amp; travellers included</span>}
+            {linkQuery && <span className={styles.linkTail}>{t('shareSheet.included', 'your dates & travellers included')}</span>}
           </span>
           <button
             ref={copyRef}
@@ -264,8 +266,8 @@ export default function ShareSheet({
             aria-live="polite"
           >
             {copied
-              ? <><Stroke size={14} sw={3}><path d="M20 6L9 17l-5-5" /></Stroke>Copied</>
-              : <><Stroke size={14}><rect x="9" y="9" width="12" height="12" rx="2.4" /><path d="M5.5 15H4.6A1.6 1.6 0 013 13.4V4.6A1.6 1.6 0 014.6 3h8.8A1.6 1.6 0 0115 4.6v.9" /></Stroke>Copy</>}
+              ? <><Stroke size={14} sw={3}><path d="M20 6L9 17l-5-5" /></Stroke>{t('shareSheet.copied', 'Copied')}</>
+              : <><Stroke size={14}><rect x="9" y="9" width="12" height="12" rx="2.4" /><path d="M5.5 15H4.6A1.6 1.6 0 013 13.4V4.6A1.6 1.6 0 014.6 3h8.8A1.6 1.6 0 0115 4.6v.9" /></Stroke>{t('shareSheet.copy', 'Copy')}</>}
           </button>
         </div>
 
@@ -281,7 +283,7 @@ export default function ShareSheet({
               onClick={() => close({ refocus: false })}
             >
               <span className={styles.tileIcon}>{c.icon}</span>
-              <span className={styles.tileLabel}>{c.label}</span>
+              <span className={styles.tileLabel}>{c.id === 'email' ? t('shareSheet.email', c.label) : c.label}</span>
             </a>
           ))}
           {canNative && (
@@ -294,7 +296,7 @@ export default function ShareSheet({
               <span className={styles.tileIcon}>
                 <Stroke><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></Stroke>
               </span>
-              <span className={styles.tileLabel}>More</span>
+              <span className={styles.tileLabel}>{t('shareSheet.more', 'More')}</span>
             </button>
           )}
         </div>
@@ -316,7 +318,7 @@ export default function ShareSheet({
         aria-haspopup="dialog"
         aria-expanded={open}
       >
-        {buttonIcon}{buttonLabel}
+        {buttonIcon}{buttonLabel || t('shareSheet.button', 'Share')}
       </button>
       {open && createPortal(sheet, document.body)}
     </>

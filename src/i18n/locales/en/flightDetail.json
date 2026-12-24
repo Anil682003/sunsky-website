@@ -14,7 +14,8 @@
   },
   "hero": {
     "totalTime": "{{total}} total",
-    "fromPp": "from {{price}} pp"
+    "fromPp": "from {{price}} pp",
+    "fromAdult": "{{price}} per adult"
   },
   "tabs": {
     "details": "Flight Details",
@@ -34,7 +35,8 @@
     "cabinClass": "Cabin class",
     "fare": "Fare",
     "departs": "Departs",
-    "arrives": "Arrives"
+    "arrives": "Arrives",
+    "oneWayFares_one": "{{count}} one-way fare"
   },
   "rules": {
     "title": "Fare rules",
@@ -44,8 +46,7 @@
     "chargeable": "Chargeable",
     "notIncluded": "Not included",
     "cancel": {
-      "title": "Cancellation",
-      "text": "Cancellation terms are set by the operating airline and depend on the fare booked. The exact conditions, and any charge, are confirmed before payment."
+      "title": "Cancellation"
     },
     "change": {
       "title": "Date change",
@@ -58,7 +59,8 @@
     "meal": {
       "title": "Meals",
       "text": "Catering varies by airline and route. Where a meal is not part of the fare it can usually be pre-ordered or bought on board; any charge is shown before payment."
-    }
+    },
+    "nonRefundable": "Non-refundable"
   },
   "baggage": {
     "title": "Baggage allowance",

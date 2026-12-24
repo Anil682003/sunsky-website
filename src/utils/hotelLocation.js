@@ -1,4 +1,5 @@
 import { countryName } from './countryName';
+import { englishLabel } from './englishLabel';
 
 // Hotel country codes that are not ISO codes (Hotelbeds): Cyprus is NY, the UK is UK.
 const ISO_OF = { NY: 'CY', UK: 'GB' };
@@ -81,6 +82,14 @@ export function readableLocation(location, language, countryCode) {
   if (code.length === 2) {
     // Only the hotel's own country code, and only with a name behind it.
     text = text.replace(new RegExp(`^${code}\\b[\\s,]+(?=\\S)`, 'u'), '');
+  }
+
+  // The line is saved with its Dutch country ("Hurghada, Egypte"); another language names it.
+  // A country written out in English already is left as it was typed.
+  const last = /,\s*([^,]+)$/.exec(text)?.[1]?.trim();
+  if (code.length === 2 && last && !/^nl\b/i.test(String(language || 'nl')) && englishLabel(last) !== last) {
+    const name = countryName(ISO_OF[code] || code, language, '');
+    if (name) text = text.replace(/,\s*[^,]+$/, `, ${name}`);
   }
 
   let afterBreak = true;

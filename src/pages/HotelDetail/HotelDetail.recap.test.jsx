@@ -30,7 +30,7 @@ const SERVICES = [{ vehicle: 'Minibus', transferType: 'SHARED', price: 38, curre
 const post = vi.fn();
 vi.mock('../../services/axiosInstance', () => ({ default: { post: (...a) => post(...a), get: vi.fn(() => Promise.resolve({ data: {} })) }, SUPPLIER_TIMEOUT: 25000 }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
-vi.mock('../../api', () => ({ useFavourites: () => ({ data: [], loading: false }), addFavourite: vi.fn(), removeFavourite: vi.fn() }));
+vi.mock('../../api', () => ({ useHomepageConfig: () => ({ data: null }), useFavourites: () => ({ data: [], loading: false }), addFavourite: vi.fn(), removeFavourite: vi.fn() }));
 
 const iso = (plusDays) => {
   const d = new Date();
@@ -126,7 +126,7 @@ describe('the availability card spells the trip out', () => {
     expect(facts.textContent).not.toMatch(/nachten/);
 
     // The searched departure airport, resolved from the code.
-    expect(row('luchthaven')).toHaveTextContent('Brussels (BRU)');
+    expect(row('luchthaven')).toHaveTextContent('Brussel (BRU)');
 
     // The room AND the board on the rate that priced the card, on the overview's trip
     // summary; the traveller set no preference, so neither may come from the six-item

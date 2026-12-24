@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { useTranslation } from 'react-i18next';
 import { SUPPORTED_LANGUAGES, setLanguage } from '../../i18n';
 import styles from './LanguageMenu.module.css';
@@ -20,19 +21,16 @@ export default function LanguageMenu({ className = '' }) {
   const { t, i18n } = useTranslation('common');
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
+  const menuRef = useRef(null);
+  useDialogFocus(menuRef, open, { modal: false, enter: false, onClose: () => setOpen(false) });
   const current = i18n.resolvedLanguage || i18n.language;
   const name = (lng) => t(`language.${lng}`, lng.toUpperCase());
 
   useEffect(() => {
     if (!open) return undefined;
     const onDown = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
-    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
     document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
+    return () => document.removeEventListener('mousedown', onDown);
   }, [open]);
 
   return (
@@ -53,7 +51,7 @@ export default function LanguageMenu({ className = '' }) {
       </button>
 
       {open && (
-        <ul className={styles.menu}>
+        <ul ref={menuRef} className={styles.menu}>
           {SUPPORTED_LANGUAGES.map((lng) => (
             <li key={lng}>
               <button

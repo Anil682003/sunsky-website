@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { moneyCompact } from '../../../utils/money';
 import { readableLocation } from '../../../utils/hotelLocation';
 import { priceCovers } from './priceCovers';
+import useFavouriteHearts from '../../../hooks/useFavouriteHearts';
 
 // The CMS-picked cards carry the hotel's real identity (hotelCode + destinationCode), so each
 // one links to that hotel's own live-priced detail page.
@@ -146,6 +147,8 @@ export default function Hotels({ cms }) {
         };
       });
 
+  // The heart works as on the results page: a guest is asked to sign in (04C-D.16).
+  const { liked, toggleLike } = useFavouriteHearts();
   const railRef = useRef(null);
   const { edges, step } = useRail(railRef);
   if (hotels.length === 0) return null;   // none published
@@ -195,10 +198,15 @@ export default function Hotels({ cms }) {
                     : null}
                   <HotelPhotoFallback variant="tile" seed={h.hotelCode || h.name} />
                 </div>
-                <button type="button" className={styles.fav} aria-label={t('hotels.saveToFavourites', {
+                {h.hotelCode && <button type="button" className={`${styles.fav} ${liked[h.hotelCode] ? styles.favOn : ''}`} aria-pressed={!!liked[h.hotelCode]}
+                  onClick={() => toggleLike(h.hotelCode, {
+                    hotelCode: h.hotelCode, hotelName: h.name, destination: h.loc,
+                    destinationCode: h.destinationCode, stars: h.stars || null, imageUrl: h.img || null,
+                  })}
+                  aria-label={t('hotels.saveToFavourites', {
                   name: h.name,
                   defaultValue: 'Save {{name}} to favourites',
-                })}><Heart /></button>
+                })}><Heart /></button>}
                 {h.score && (
                   <div className={styles.score}>
                     <span className={styles.scoreNum}>{h.score}</span>

@@ -163,40 +163,28 @@
   flex: 0 1 430px; min-width: 260px; max-width: 430px;
 }
 
-/* The flanking menus need elbow room; below ~1180px they yield it, and the
-   ticket's own flex-basis (shrinking) takes over the solo width. */
-/* ── Where the browse menus give room back ──
-   The two menus sit beside the logo, which puts ~520px on the left of the bar. Below about
-   1500px that leaves the search ticket on its 260px floor, cramped, on exactly the widths
-   most laptops use (1280, 1366, 1440).
-
-   So the LABELS go first and the buttons stay: a globe and a sun with their chevrons, which
-   is ~240px back for the ticket while the navigation itself survives. The trigger carries
-   aria-label and title, so the name is still there for a screen reader and on hover.
-   Only below 1180 do the menus go entirely. */
 /* ── Which words the bar gives up first, and when ──
-   Three labelled things compete for the middle: the browse menus' two words (~240px), the
-   support word (~110px) and the search ticket. A globe and a sun on their own say very little,
-   so the MENU WORDS are the last to go, and the ticket pays for them by narrowing — which is
-   what it has the room to do, down to the 260px floor where its placeholder starts clipping.
-
-   The support word yields first, at 1540: it is a single word beside a handset that already
-   carries its name in aria-label and title, so losing it costs the least. (1500 until the
-   Trustpilot badge joined the bar; between 1500 and 1540 the two no longer fit together.) */
-@media (max-width: 1540px) {
+   The same on every page (04C-D.08, Levent, 23 Dec 2026: at ~1363px the menu words were gone on
+   internal pages and present on the homepage). The rating and the language switch moved to the
+   strip above, on every page, so the bar has the room the homepage's card always had:
+   the Klantendienst word from 1240px, the menu words from 1130px, the menu buttons at every
+   desktop width. Below 1421px the bar's side padding gives way, so the search keeps its width. */
+@media (max-width: 1420px) {
+  .nav { padding: 0 24px; }
+  .searchGrow { min-width: 200px; }
+}
+@media (max-width: 1239px) {
   .contactLabel { display: none; }
   .contactBtn { padding: 0; }
 }
-/* The menu words hold on to 1420. Below that the two menus disappear entirely anyway (1180),
-   and under 1420 the bar is too tight to carry words and a usable ticket both. This was 1280,
-   but measured (Oct 2026) the ticket already ran ~20px under the support button at 1290 with
-   nothing else in the bar, and the Trustpilot badge now takes a little room too. */
-@media (max-width: 1420px) {
+@media (max-width: 1180px) {
+  .trustpilotSlot { display: none; }
+}
+@media (max-width: 1129px) {
   .hmBtnLabel { display: none; }
 }
-@media (max-width: 1180px) {
+@media (max-width: 900px) {
   .hmWrap { display: none; }
-  .trustpilotSlot { display: none; }
 }
 /* Below the auth breakpoint the bar only has room for the logo + hamburger, so
    the cluster steps aside and the search moves into the drawer. */
@@ -690,22 +678,6 @@
      mock's face, and at 14px the words take the mock's widths, leaving the search its 377px. */
   .floating .authBtns { height: 46px; }
 }
-/* The card carries less than the full bar (the rating and the language switch moved to the
-   strip), so it keeps more than the bar's breakpoints allow. Measured (Oct 2026, nothing
-   overlapping, search box never under its 260px floor): the menu button fits at every desktop
-   width, its label from 1024px, the Klantendienst word from 1181px. :not(.onlyMobile) so a menu
-   the dashboard keeps to phones stays hidden here. */
-@media (min-width: 901px) {
-  .floating .hmWrap:not(.onlyMobile) { display: block; }
-}
-@media (min-width: 1024px) {
-  .floating .hmBtnLabel { display: inline; }
-}
-@media (min-width: 1181px) {
-  .floating .contactLabel { display: inline; }
-  .floating .contactBtn { padding: 0 4px; }
-}
-
 /* ── Where the dashboard wants a block (showOn) ──
    utils/siteHeader.js showOnClass. 'desktop' goes at the burger's breakpoint and 'mobile'
    comes back there. Last in the file on purpose: these are single classes like the rules they

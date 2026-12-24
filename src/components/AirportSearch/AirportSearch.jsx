@@ -3,6 +3,7 @@ import styles from './AirportSearch.module.css';
 import { searchAirports } from '../../api';
 import { flagUrl } from '../../utils/countryFlag';
 import { isoFromFlagEmoji } from '../../utils/airports';
+import { localLabel } from '../../utils/englishLabel';
 import { useTranslation } from 'react-i18next';
 
 /**
@@ -28,8 +29,8 @@ const MIN_QUERY = 2;
 const DEBOUNCE_MS = 250;
 
 /** Two lines per row: the place with its code, then the airport and country beneath. */
-const primary = (a) => `${a.city || a.name || a.code} (${a.code})`;
-const secondary = (a) => [a.city && a.name && a.name !== a.city ? a.name : '', a.country]
+const primary = (a) => `${localLabel(a.city || a.name || a.code)} (${a.code})`;
+const secondary = (a) => [a.city && a.name && a.name !== a.city ? a.name : '', localLabel(a.country)]
   .filter(Boolean).join(' · ');
 
 // The country flag as a real image — Windows has no flag glyphs and prints the emoji as the

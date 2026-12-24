@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import './SupportStep.css';
 
 /*
@@ -69,11 +70,8 @@ function ServiceRow({ s, t, money }) {
 
 /** "Compare packages": every service down the side, every level across. */
 function CompareDialog({ levels, onClose, t, money }) {
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  const boxRef = useRef(null);
+  useDialogFocus(boxRef, true, { onClose });
 
   const services = [];
   for (const lvl of levels) {
@@ -83,7 +81,7 @@ function CompareDialog({ levels, onClose, t, money }) {
   }
   return (
     <div className="ck-sup-cmp-overlay" role="presentation" onClick={onClose}>
-      <div className="ck-sup-cmp" role="dialog" aria-modal="true" aria-label={t('checkout:support.compareTitle', 'Compare packages')}
+      <div ref={boxRef} className="ck-sup-cmp" role="dialog" aria-modal="true" aria-label={t('checkout:support.compareTitle', 'Compare packages')}
         onClick={(e) => e.stopPropagation()}>
         <div className="ck-sup-cmp-head">
           <h3 className="hd">{t('checkout:support.compareTitle', 'Compare packages')}</h3>

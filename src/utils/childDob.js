@@ -104,7 +104,14 @@ export const DOB_ERROR = Object.freeze({
   INCOMPLETE: 'INCOMPLETE',
   IMPOSSIBLE: 'IMPOSSIBLE',
   FUTURE: 'FUTURE',
+  TOO_OLD: 'TOO_OLD',
 });
+
+/** A child is 0 to 17 on the travel date; from 18 a traveller is an adult (Levent, 24 Dec 2026). */
+export const CHILD_MAX_AGE = 17;
+
+/** What a page holds for a complete date that cannot be a child's: never searched, never stored. */
+export const DOB_INVALID = 'invalid';
 
 /**
  * Is this a date of birth we can price a passenger on?
@@ -120,6 +127,7 @@ export const DOB_ERROR = Object.freeze({
  */
 export function validateDob(iso, { travelDate } = {}) {
   if (!iso) return { ok: false, code: DOB_ERROR.INCOMPLETE };
+  if (iso === DOB_INVALID) return { ok: false, code: DOB_ERROR.IMPOSSIBLE };
 
   const parts = dobToParts(iso);
   if (!parts.year) return { ok: false, code: DOB_ERROR.INCOMPLETE };
@@ -141,8 +149,38 @@ export function validateDob(iso, { travelDate } = {}) {
   return { ok: true, age };
 }
 
+/** `validateDob` for a CHILD: also refuses anyone who is 18 or older on the travel date. */
+export function validateChildDob(iso, { travelDate } = {}) {
+  const check = validateDob(iso, { travelDate });
+  return check.ok && check.age > CHILD_MAX_AGE ? { ok: false, code: DOB_ERROR.TOO_OLD } : check;
+}
+
+/** The oldest date of birth a child can have for this travel date: one day short of turning 18. */
+export const oldestChildDob = (travelDate) => {
+  const ref = travelDate ? new Date(`${travelDate}T00:00:00`) : new Date();
+  const base = Number.isNaN(ref.getTime()) ? new Date() : ref;
+  const d = new Date(base.getFullYear() - CHILD_MAX_AGE - 1, base.getMonth(), base.getDate() + 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/** Is any of these dates given AND not a child's? A date not given yet ('') is no problem. */
+export const hasChildDobProblem = (dobs, travelDate) =>
+  (dobs || []).some((dob) => !!dob && !validateChildDob(dob, { travelDate }).ok);
+
+/** Dates of birth from a link or an earlier visit, positions kept: any that is not a child's becomes ''. */
+export const cleanChildDobs = (dobs, travelDate) => {
+  const list = String(dobs || '').split(',').map((d) => d.trim())
+    .map((d) => (d && validateChildDob(d, { travelDate }).ok ? d : ''));
+  return list.some(Boolean) ? list.join(',') : '';
+};
+
+/** Children's ages from a link, positions kept: 18 or more is not a child's age and becomes the default. */
+export const cleanChildAges = (ages, fallback) => (!ages ? '' : String(ages).split(',')
+  .map((a) => { const n = parseInt(a, 10); return Number.isFinite(n) && n >= 0 && n <= CHILD_MAX_AGE ? n : fallback; })
+  .join(','));
+
 /** Every child in every room has a usable date of birth. The gate on Save Changes. */
 export const allDobsValid = (rooms, travelDate) =>
   (rooms || []).every((room) => (room?.dobs || [])
     .slice(0, Number(room?.children) || 0)
-    .every((dob) => validateDob(dob, { travelDate }).ok));
+    .every((dob) => validateChildDob(dob, { travelDate }).ok));

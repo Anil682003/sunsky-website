@@ -5,6 +5,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { Provider } from 'react-redux';
 import { configureStore, createSlice } from '@reduxjs/toolkit';
 import Checkout from './Checkout';
+import { saveDraft } from '../../utils/checkoutDraft';
 import { _resetMarginsCache } from '../../utils/margins';
 import { fillContact, fillTraveller, acceptConditions } from '../../test/checkoutForm';
 
@@ -281,5 +282,25 @@ describe('a transfer from the airport the plane lands at', () => {
     await toExtras(user);
     expect(await screen.findByTestId('transfer-unavailable')).toHaveTextContent('Geen transfer beschikbaar via SUNSKY');
     expect(transferCall()).toBeUndefined();
+  });
+});
+
+// Levent, 23 Dec 2026, point 11: a package came back from a refresh at €974 and only later at
+// €1,025, once the chosen transfer had been fetched again.
+describe('a total that is not complete yet', () => {
+  it('is never shown as the total while the chosen transfer is being fetched again', async () => {
+    saveDraft(BOOKING, { step: 0, furthest: 1, travellers: [], transferId: 'SHARED|MB|' });
+    let answer;
+    const plain = post.getMockImplementation();
+    post.mockImplementation((url) => (String(url).includes('transfer-availability')
+      ? new Promise((res) => { answer = () => res({ data: { results: { hotelbeds: { services: SERVICES } } } }); })
+      : plain(url)));
+    renderCheckout();
+    const total = () => document.querySelector('.ck-sum-total-val').textContent;
+    await waitFor(() => expect(answer).toBeTypeOf('function'));
+    await new Promise((r) => { setTimeout(r, 600); });
+    expect(total()).toMatch(/berekend/i);
+    answer();
+    await waitFor(() => expect(total()).toMatch(/648/));
   });
 });

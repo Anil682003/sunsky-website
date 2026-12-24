@@ -7,6 +7,8 @@ import { sellingEuros } from '../../utils/tripPrice';
 import './FlightDetail.css';
 import AirlineMark from '../../components/AirlineMark/AirlineMark';
 import { buildContext, fmtDate, fmtDateShort, fareBreakdown, paxLabel, cabinLabel } from '../Flights/flightData';
+import { flightSearchOf } from '../Checkout/flightRecheck';
+import { useTicketTerms } from '../../utils/ticketTerms';
 import { useCheckoutConfig } from '../../api';
 import { DEFAULT_PRICING, computeDeposit } from '../../utils/checkoutPricing';
 import { baseForParty } from '../../utils/partyRounding';
@@ -109,7 +111,8 @@ function LegBlock({ leg, dirLabel, dirClass }) {
 }
 
 // A function, not a module-level constant, so the fields re-translate on a language switch.
-const fareRules = () => [
+const fareRules = (ticketTerms) => [
+  // The ticket's own cancellation term is SUNSKY's (point 10, 23 Dec 2026): see utils/ticketTerms.
   // These two used to print fee TABLES — "€45 per person", "€35 + fare difference", "Not
   // permitted" — as though they were this fare's conditions. Airtuerk returns no rule data
   // of any kind (no cancellation, change, penalty or refundability field anywhere in the
@@ -117,8 +120,8 @@ const fareRules = () => [
   // sat directly above a "Free cancellation within 24h" badge that contradicted it.
   // Cancellation terms are a term of the carriage contract; a traveller charged a fee this
   // page told them they would not pay is not a styling problem.
-  { id: 'cancel', icon: <S><circle cx="12" cy="12" r="10" /><path d="M15 9l-6 6M9 9l6 6" /></S>, title: i18n.t('flightDetail:rules.cancel.title', 'Cancellation'), badge: i18n.t('flightDetail:rules.airlineTerms', 'Airline terms'), tone: 'warn',
-    text: i18n.t('flightDetail:rules.cancel.text', 'Cancellation terms are set by the operating airline and depend on the fare booked. The exact conditions, and any charge, are confirmed before payment.') },
+  { id: 'cancel', icon: <S><circle cx="12" cy="12" r="10" /><path d="M15 9l-6 6M9 9l6 6" /></S>, title: i18n.t('flightDetail:rules.cancel.title', 'Cancellation'), badge: i18n.t('flightDetail:rules.nonRefundable', 'Non-refundable'), tone: 'no',
+    text: ticketTerms },
   { id: 'change', icon: <S><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></S>, title: i18n.t('flightDetail:rules.change.title', 'Date change'), badge: i18n.t('flightDetail:rules.airlineTerms', 'Airline terms'), tone: 'warn',
     text: i18n.t('flightDetail:rules.change.text', 'Whether the dates can be changed, and any fee or fare difference that applies, is set by the operating airline for the fare booked. Confirmed before payment.') },
   { id: 'seat', icon: <S><path d="M6 19v-7a6 6 0 0112 0v7" /><rect x="4" y="19" width="16" height="2" rx="1" /></S>, title: i18n.t('flightDetail:rules.seat.title', 'Seat selection'), badge: i18n.t('flightDetail:rules.chargeable', 'Chargeable'), tone: 'warn',
@@ -129,6 +132,7 @@ const fareRules = () => [
 
 export default function FlightDetail() {
   const { t } = useTranslation('flightDetail');
+  const ticketTerms = useTicketTerms();
   const { state } = useLocation();
   const navigate = useNavigate();
 
@@ -205,7 +209,7 @@ export default function FlightDetail() {
     pax: (Number(ctx.adults) || 0) + (Number(ctx.children) || 0) || pax,
   });
   const totalMin = flight.totalMin;
-  const totalLabel = `${Math.floor(totalMin / 60)}h ${String(totalMin % 60).padStart(2, '0')}m`;
+  const totalLabel = totalMin > 0 ? `${Math.floor(totalMin / 60)}h ${String(totalMin % 60).padStart(2, '0')}m` : '';
 
   // "8h 30m · Non-stop · Economy" — built by joining only the parts the fare actually
   // states. Airtuerk sends no aircraft type and no cabin, and this line used to render
@@ -256,6 +260,9 @@ export default function FlightDetail() {
           retAirline: flight.ret.airline, retDate: fmtDateShort(flight.ret.depDateISO),
         } : {}),
       },
+      // The party this fare was priced for, and what the live check needs to find it again when the
+      // travellers in the checkout turn out to be another party (flightRecheck.js).
+      flightSearch: flightSearchOf(flight, ctx),
       // ── payload for the backend Online-booking create call ──
       api: {
         flight: {
@@ -431,8 +438,10 @@ export default function FlightDetail() {
             <span className="fd-hchip">{ICON.user} {paxLabel(ctx)}</span>
             {flight.cabin && <span className="fd-hchip">{ICON.board} {cabinLabel(flight.cabin)}</span>}
             {flight.fareName && <span className="fd-hchip">{ICON.doc} {flight.fareName}</span>}
-            <span className="fd-hchip">{ICON.clock} {t('flightDetail:hero.totalTime', { total: totalLabel, defaultValue: '{{total}} total' })}</span>
-            <span className="fd-hchip fd-hchip-price">{t('flightDetail:hero.fromPp', { price: moneyChip(flight.price), defaultValue: 'from {{price}} pp' })}</span>
+            {totalLabel && <span className="fd-hchip">{ICON.clock} {t('flightDetail:hero.totalTime', { total: totalLabel, defaultValue: '{{total}} total' })}</span>}
+            <span className="fd-hchip fd-hchip-price">{flight.priceFor === 'adult'
+              ? t('flightDetail:hero.fromAdult', { price: moneyChip(flight.price), defaultValue: '{{price}} per adult' })
+              : t('flightDetail:hero.fromPp', { price: moneyChip(flight.price), defaultValue: 'from {{price}} pp' })}</span>
           </div>
         </div>
       </header>
@@ -461,7 +470,7 @@ export default function FlightDetail() {
               <div className="fd-panel-head">{ICON.layers}<h2>{t('flightDetail:details.title', 'Flight details')}</h2></div>
               <div className="fd-panel-body">
                 <div className="fd-stats">
-                  <div className="fd-stat"><span className="fd-stat-k">{t('flightDetail:details.totalTravelTime', 'Total travel time')}</span><span className="fd-stat-v">{totalLabel}</span></div>
+                  <div className="fd-stat"><span className="fd-stat-k">{t('flightDetail:details.totalTravelTime', 'Total travel time')}</span><span className="fd-stat-v">{totalLabel || '—'}</span></div>
                   <div className="fd-stat">
                     <span className="fd-stat-k">{isMulti ? t('flightDetail:details.flights', 'Flights') : isRound ? t('flightDetail:details.tripLength', 'Trip length') : t('flightDetail:details.journey', 'Journey')}</span>
                     <span className="fd-stat-v">
@@ -492,7 +501,7 @@ export default function FlightDetail() {
             <div className="fd-panel">
               <div className="fd-panel-head">{ICON.doc}<h2>{t('flightDetail:rules.title', 'Fare rules')}</h2></div>
               <div className="fd-panel-body fd-rules">
-                {fareRules().map((r) => (
+                {fareRules(ticketTerms).map((r) => (
                   <div className={`fd-rule${openRule === r.id ? ' open' : ''}`} key={r.id}>
                     <div className="fd-rule-head" onClick={() => setOpenRule(openRule === r.id ? '' : r.id)}>
                       <div className="fd-rule-left"><span className={`fd-rule-ic ${r.tone}`}>{r.icon}</span><span className="fd-rule-title">{r.title}</span></div>

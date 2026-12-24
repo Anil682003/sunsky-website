@@ -27,7 +27,8 @@
     "errorImpossible": "Please enter a valid date of birth.",
     "errorFuture": "That date is in the future.",
     "ageAtTravel_one": "{{count}} year old when you travel",
-    "ageAtTravel_other": "{{count}} years old when you travel"
+    "ageAtTravel_other": "{{count}} years old when you travel",
+    "errorTooOld": "This traveller is 18 or older on the travel date. Add them as an adult."
   },
   "availability": {
     "checking": "Checking availability…",
@@ -46,7 +47,8 @@
     "notForSelection": "Not available for your selection",
     "temporarilyUnavailable": "Availability temporarily unavailable",
     "priceTemporarilyUnavailable": "Price temporarily unavailable",
-    "nonePeriod": "No available stay found within the current search period"
+    "nonePeriod": "No available stay found within the current search period",
+    "notAvailable": "not available"
   },
   "listing": {
     "count_one": "{{count}} holiday found",
@@ -156,8 +158,8 @@
     "paymentMethod": "Payment method",
     "inviteTitle": "Travelled with us?",
     "inviteText": "Tell the next traveller how it went. It takes a minute, and it helps someone choose their holiday with a bit more confidence.",
-    "cookiePolicy": "Cookiebeleid",
-    "cookieSettings": "Cookie-instellingen",
+    "cookiePolicy": "Cookie policy",
+    "cookieSettings": "Cookie settings",
     "fallback": {
       "destinations": "Destinations",
       "travelTypes": "Travel Types"
@@ -312,7 +314,9 @@
     "cityCount_one": "{{count}} city",
     "cityCount_other": "{{count}} cities",
     "areaCount_one": "{{count}} area",
-    "areaCount_other": "{{count}} areas"
+    "areaCount_other": "{{count}} areas",
+    "hotelCount_one": "{{count}} hotel",
+    "hotelCount_other": "{{count}} hotels"
   },
   "offer": {
     "included": "Included",
@@ -391,5 +395,67 @@
   "seoText": {
     "readMore": "Read more",
     "readLess": "Read less"
+  },
+  "ticketTerms": {
+    "title": "Cancelling the flight",
+    "short": "Non-refundable",
+    "text": "Flight tickets are 100% non-refundable. If you cancel after the final booking, the full ticket price is due, except for amounts that can be reclaimed by law or contract."
+  },
+  "cookies": {
+    "policy": "Cookie policy",
+    "settings": "Cookie settings",
+    "title": "Your cookie preferences",
+    "settingsIntro": "Choose which non-essential cookies SUNSKY may use. Necessary cookies are always active, because the website or a function you asked for would not work properly without them. You can change your choice again at any time.",
+    "allow": "Allow {{name}}",
+    "alwaysActive": "Always active",
+    "rejectAll": "Reject all",
+    "acceptAll": "Accept all",
+    "saveSelection": "Save selection",
+    "setPreferences": "Set preferences",
+    "keepChoice": "Keep current choice",
+    "intro": "SUNSKY uses necessary cookies to make the website work properly and safely. With your consent we also use functional and analytics cookies, marketing cookies and cookies for external media. You can accept everything, reject all non-essential cookies or set your own preferences. You can change your choice at any time through Cookie settings at the bottom of the website.",
+    "controller": "Cookies are placed by {{name}}, the operator of sunsky.be and sunsky.nl. The Cookie policy lists every service the website uses."
+  },
+  "shareSheet": {
+    "button": "Share",
+    "title": "Share this stay",
+    "label": "Share {{title}}",
+    "close": "Close",
+    "included": "your dates & travellers included",
+    "copy": "Copy",
+    "copied": "Copied",
+    "email": "Email",
+    "more": "More",
+    "subject": "A stay worth a look"
+  },
+  "toast": {
+    "dismiss": "Dismiss",
+    "notifications": "Notifications"
+  },
+  "document": {
+    "notShowing": "Not showing?",
+    "openPdf": "Open the PDF in a new tab",
+    "view": "View",
+    "hide": "Hide",
+    "open": "Open"
+  },
+  "pageError": {
+    "title": "Something went wrong on this page",
+    "text": "Please reload the page. If you were paying, check your email before trying again, or contact our customer service.",
+    "reload": "Reload page"
+  },
+  "seo": {
+    "notFoundTitle": "This page does not exist",
+    "notFoundBody": "The page you are looking for has moved or no longer exists.",
+    "backHome": "Back to the homepage",
+    "errorTitle": "This page is temporarily unavailable",
+    "errorBody": "Try again in a moment, or search for a holiday right away.",
+    "searchCta": "View holidays",
+    "viewHolidays": "View holidays",
+    "offersHeadingPlace": "Popular hotels in {{place}}",
+    "offersHeading": "Popular hotels",
+    "offersSub": "Starting prices per person, based on 2 people in 1 room.",
+    "readyToBook": "Ready to book?",
+    "relatedReading": "Read more"
   }
 }

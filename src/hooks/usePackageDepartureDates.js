@@ -130,6 +130,17 @@ export function mergeDurations(answers) {
   return lengths;
 }
 
+/** PURE. Which trip lengths leave on each day, from answers already folded into `dates`. */
+export function lengthsPerDate(answers) {
+  const out = new Map();
+  for (const a of answers) {
+    for (const d of a?.departureDates || []) {
+      if (d?.date && d.travelDays?.length) out.set(d.date, [...new Set([...(out.get(d.date) || []), ...d.travelDays])]);
+    }
+  }
+  return out;
+}
+
 /**
  * PURE. The predicate a duration button asks.
  *
@@ -170,8 +181,8 @@ export function departureSummary(dates) {
 
 /**
  * @param {object} q  enabled, destinations[] (hotel destination codes), hotelCode?, origins[]?,
- *                    from, to, travelDays?, adults, children, childAges?, routing?
- * @returns {{ dates: Set<string>|null, state: 'idle'|'loading'|'ok'|'error'|'too-wide' }}
+ *                    from, to, travelDays? (one length or a list), adults, children, childAges?, routing?
+ * @returns {{ dates: Set<string>|null, lengths: Map<string, number[]>|null, state: 'idle'|'loading'|'ok'|'error'|'too-wide' }}
  */
 export function usePackageDepartureDates(q) {
   const destinations = [...new Set((q.destinations || []).filter(Boolean))].sort();
@@ -246,7 +257,7 @@ export function usePackageDepartureDates(q) {
         }
         answers.push(...got);
         const done = i + BATCH_WINDOWS >= windows.length;
-        setAnswer({ key, dates, durations: done ? mergeDurations(answers) : null, to: batch[batch.length - 1].to, state: done ? 'ok' : 'loading' });
+        setAnswer({ key, dates, lengths: lengthsPerDate(answers), durations: done ? mergeDurations(answers) : null, to: batch[batch.length - 1].to, state: done ? 'ok' : 'loading' });
       }
     })();
 
@@ -258,6 +269,7 @@ export function usePackageDepartureDates(q) {
   const current = !!key && answer.key === key;
   return {
     dates: current ? answer.dates : null,
+    lengths: current && answer.dates ? answer.lengths : null,
     // The stretch the answer covers so far. Days outside it were never judged; see makeIsUnavailable.
     range: current && answer.dates ? { from: q.from, to: answer.to } : null,
     // Which trip lengths have a package (UI-07). Withheld entirely when the caller fixed

@@ -7,6 +7,8 @@
 
 import { airportName, airlineName, flightNumber } from '../../utils/flightNames';
 import i18n from '../../i18n';
+import { journeyMinutes, layoverMinutes } from '../../utils/flightTime';
+import { baseForParty } from '../../utils/partyRounding';
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -174,14 +176,20 @@ export function combineTrip(flights, ctx) {
   // Summed from the legs' own per-adult fares, so the headline stays the same measure the
   // cards showed — not the party total divided by heads, which under-reports an adult on
   // any party carrying a child.
-  const price = picked.reduce((s, f) => s + (Number(f.price) || 0), 0);
   const totalPrice = picked.reduce((s, f) => s + flightTotal(f), 0);
+  const heads = Math.max(1, ctx.pax || 1);
+  const price = ctx.children || ctx.infants
+    ? picked.reduce((s, f) => s + (Number(f.price) || 0), 0)
+    : baseForParty(totalPrice, heads) / heads;
   return {
     id: `multi-${(ctx.legs || []).map((l) => `${l.from}${l.to}`).join('-')}`,
     out: legs[0] || null,
     ret: null,
     legs,
+    // Each flight as it was picked: the checkout asks for them again when the travellers change.
+    parts: picked,
     price, origPrice: price, totalPrice,
+    priceFor: picked.some((f) => f.priceFor === 'adult') ? 'adult' : 'person',
     // No single fare priced this trip, so there are no supplier rows to state for it. The
     // fare summary shows the total and the legs it is made of instead of inventing a split.
     fareBreakdown: [],
@@ -297,7 +305,6 @@ export function mapAirtuerkFlight(af, ctx, idx) {
   const colorFor = (code) => AIRLINES.find((a) => a.code === code)?.color || '#1f4fd8';
   const timeOf = (s) => { const d = new Date(s); if (!isNaN(d.getTime())) return `${pad(d.getHours())}:${pad(d.getMinutes())}`; const m = String(s).match(/(\d{1,2}):(\d{2})/); return m ? `${pad(Number(m[1]))}:${m[2]}` : '--:--'; };
   const dayOf  = (s) => { const d = new Date(s); return isNaN(d.getTime()) ? null : Math.floor(d.getTime() / 86400000); };
-  const durBetween = (a, b) => { const da = new Date(a), db = new Date(b); if (isNaN(da.getTime()) || isNaN(db.getTime())) return null; const mins = Math.round((db - da) / 60000); return mins > 0 ? mins : null; };
 
   let outSegs = segs, retSegs = [];
   if (ctx.tripType === 'roundtrip' && segs.length > 1) {
@@ -314,8 +321,7 @@ export function mapAirtuerkFlight(af, ctx, idx) {
     const a = ls[0], b = ls[ls.length - 1];
     const depDay = dayOf(a.departure), arrDay = dayOf(b.arrival);
     const dayOffset = (depDay != null && arrDay != null) ? Math.max(0, arrDay - depDay) : 0;
-    let durMin = durBetween(a.departure, b.arrival);
-    if (durMin == null) durMin = ls.reduce((s, x) => s + (Number(x.duration) || 0), 0) || null;
+    const durMin = journeyMinutes(ls);
     const stops = ls.length - 1;
     const fromCode = String(a.from || fromFb.code || '').toUpperCase();
     const toCode2 = String(b.to || toFb.code || '').toUpperCase();
@@ -325,7 +331,7 @@ export function mapAirtuerkFlight(af, ctx, idx) {
     const layovers = ls.slice(1).map((s, i) => {
       const code = String(s.from || ls[i].to || '').toUpperCase();
       if (!code) return null;
-      const wait = durBetween(ls[i].arrival, s.departure);
+      const wait = layoverMinutes(ls[i], s);
       return { code, city: airportName(code), durLabel: wait ? `${Math.floor(wait / 60)}h ${pad(wait % 60)}m` : null };
     }).filter(Boolean);
     return {
@@ -368,11 +374,21 @@ export function mapAirtuerkFlight(af, ctx, idx) {
   // rows (a round trip carries an ADT row per direction, so they sum to the full adult trip).
   // Splitting the party total by headcount instead would quietly under-report the adult fare
   // on any party carrying a child or a lap infant, who are fared far lower.
-  const perAdult = adultFare({ fareBreakdown: fareRows });
-  const price = Math.round(perAdult != null ? perAdult : totalPrice / paxCount);
+  // SUNSKY's Flight Only margin is on `totalPrice` but not on the supplier's rows, so one adult's
+  // share of it is added here: € 182 per person beside € 404 for two was the margin left out.
+  // A party of adults only is simply the charged total shared out, so the two always agree.
+  const fare = adultFare({ fareBreakdown: fareRows });
+  const perAdult = fare == null ? null : fare + (Number(af.marginPerAdult) || 0);
+  const onlyAdults = ctx.adults > 0 && !ctx.children && !ctx.infants;
+  const price = onlyAdults
+    ? baseForParty(totalPrice, paxCount) / paxCount
+    : perAdult != null ? Math.ceil(Math.round(perAdult * 100) / 100) : Math.round(totalPrice / paxCount);
   return {
     id: `air-${ctx.from.code}-${ctx.to.code}-${idx + 1}`,
     out, ret, price, origPrice: price, totalPrice,
+    // 'adult' when the party also has children or infants: they pay other fares, so the price
+    // shown is an adult's and must not be read as everyone's.
+    priceFor: !onlyAdults && perAdult != null ? 'adult' : 'person',
     fareBreakdown: fareRows,
     baggage: af.baggage || null,
     // The airline's own name for this fare — ECOJET, SUNVALUE, Saver. It is what actually
@@ -383,7 +399,7 @@ export function mapAirtuerkFlight(af, ctx, idx) {
     // cabin choice to Airtuerk and the response never states one back, so printing the
     // dropdown value here asserted "Business" over whatever the supplier actually priced.
     currency: af.currency || 'EUR', cabin: null, pax: ctx.pax,
-    tripType: ctx.tripType, totalMin: (out?.durMin || 0) + (ret?.durMin || 0),
+    tripType: ctx.tripType, totalMin: out?.durMin && (!ret || ret.durMin) ? out.durMin + (ret?.durMin || 0) : 0,
     // Opaque Airtuerk bookable key(s) — required by the live reservation flow.
     // Round trips carry two keys (outbound + return); one-way carries one.
     flightKey: af.flightKey || null,
@@ -413,8 +429,10 @@ export function badgeFlights(list) {
   if (!list.length) return list;
   const cheapest = list.reduce((a, b) => (b.price < a.price ? b : a));
   cheapest.badge = 'Cheapest';
-  const fastest = list.reduce((a, b) => (b.totalMin < a.totalMin ? b : a));
-  if (fastest !== cheapest && !fastest.badge) fastest.badge = 'Fastest';
+  // Only among flights whose duration is known (0 = not known).
+  const timed = list.filter((f) => f.totalMin > 0);
+  const fastest = timed.length ? timed.reduce((a, b) => (b.totalMin < a.totalMin ? b : a)) : null;
+  if (fastest && fastest !== cheapest && !fastest.badge) fastest.badge = 'Fastest';
   return list;
 }
 
@@ -453,9 +471,16 @@ export function fareBreakdown(flight) {
     // Unrounded on purpose: the checkout multiplies this back by the traveller count, so a
     // rounded figure would drift from the total the server charges.
     perPerson: total / pax,
-    perAdult: adultFare(flight),
+    // What one adult pays, margin included (a live fare's own headline figure).
+    perAdult: flight.live && !flight.legFares ? flight.price : adultFare(flight),
   };
 }
+
+/** Stops in the direction that has the most: a round trip is non-stop only when both ways are. */
+export const maxStops = (flight) => Math.max(flight?.out?.stops || 0, flight?.ret?.stops || 0);
+
+/** The party total as shown and charged: the exact total under the whole-euro rules when they are on. */
+export const flightTotalShown = (flight) => baseForParty(flightTotal(flight), Math.max(1, flight?.pax || 1));
 
 /** The party total for a mapped flight — the supplier's own figure when it has one. */
 export function flightTotal(flight) {

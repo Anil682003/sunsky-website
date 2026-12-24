@@ -30,7 +30,7 @@ vi.mock('../../services/axiosInstance', () => ({
   SUPPLIER_TIMEOUT: 25000,
 }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast }) }));
-vi.mock('../../api', () => ({
+vi.mock('../../api', () => ({ useHomepageConfig: () => ({ data: null }),
   useFavourites: () => ({ data: [], loading: false }), addFavourite: vi.fn(), removeFavourite: vi.fn(),
 }));
 
@@ -287,6 +287,20 @@ describe('a card says what switching to it costs, and offers the switch', () => 
     });
   });
 
+  it('a flight picked but not yet saved is the baseline: the held one says what it costs more or less', async () => {
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    await runCheck(user);
+    await waitFor(() => expect(modalCards(container).length).toBe(2));
+
+    await user.click(listedCards(container)[0].querySelector('.fc-pick'));
+    const swing = heldCard(container).querySelector('.fc-swing');
+    expect(swing.className).toContain('down');   // never a fixed "Same price" (Levent, 24 Dec 2026)
+    expect(swing.textContent).toMatch(/€\s19/);
+    // Every card names its checked baggage: what tells two fares of the same flights apart.
+    modalCards(container).forEach((c) => expect(c.querySelector('.fc-bag').textContent).toMatch(/ruimbagage/i));
+  });
+
   it('gives the held card a badge instead of a way to pick it again', async () => {
     const user = userEvent.setup();
     const { container } = renderPage();
@@ -340,7 +354,7 @@ describe('an overnight arrival says which day it lands', () => {
   });
   afterEach(() => { FLIGHTS = ORIGINAL_FLIGHTS; WRITTEN_FOR = CHECK_IN; });
 
-  it('marks the arrival "+1 day"', async () => {
+  it('marks the arrival "+1 dag"', async () => {
     const user = userEvent.setup();
     const { container } = renderPage();
     await runCheck(user);
@@ -350,7 +364,7 @@ describe('an overnight arrival says which day it lands', () => {
     // side-by-side columns the page card uses, so the outbound is the first of those.
     const outbound = modalCards(container)[0].querySelector('.fc-leg');
     expect(outbound.textContent).toContain('01:50');
-    expect(outbound.querySelector('.bp-nextday').textContent).toBe('+1 day');
+    expect(outbound.querySelector('.bp-nextday').textContent).toBe('+1 dag');
   });
 
   it('says nothing on a flight that lands the same day', async () => {

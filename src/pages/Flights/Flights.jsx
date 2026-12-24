@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import SelectMenu from '../../components/SelectMenu/SelectMenu';
@@ -7,7 +8,7 @@ import { moneyCompact, moneyFull } from '../../utils/money';
 import { sellingEuros } from '../../utils/tripPrice';
 import './Flights.css';
 import axiosInstance from '../../services/axiosInstance';
-import { buildContext, paxLabel, fmtDateShort, mapAirtuerkFlight, badgeFlights, flightTotal, legContexts, combineTrip, cabinLabel } from './flightData';
+import { buildContext, paxLabel, fmtDateShort, mapAirtuerkFlight, badgeFlights, flightTotal, flightTotalShown, maxStops, legContexts, combineTrip, cabinLabel } from './flightData';
 import AirlineMark from '../../components/AirlineMark/AirlineMark';
 import { useAirlineName } from '../../utils/airlineLogos';
 import confirmFlight, { canConfirm, CONFIRMED, PRICE_CHANGED, NOT_AVAILABLE } from './confirmFlight';
@@ -53,6 +54,9 @@ async function fetchLegFlights(s) {
  * live fare (the `complete: false` fallback above) already has its keys and goes straight through.
  */
 const needsConfirm = (f) => !(f?.flightKeys?.length) && canConfirm(f);
+
+/** The stops filter a search opens with: Non-stop when it asked for direct flights only. */
+const directOnly = (ctx) => new Set(ctx.direct ? [0] : []);
 
 /** Shared empty value, so a search with nothing gone does not build a new Set on every render. */
 const EMPTY_GONE = { key: '', ids: new Set() };
@@ -176,9 +180,8 @@ function FlightCard({ f, onSelect, money, state, isGone }) {
           {f.origPrice > f.price && <div className="fl-price-was">{money(f.origPrice)}</div>}
           <div className="fl-price">{money(f.price)}</div>
           <div className="fl-price-sub">
-            {f.pax > 1
-              ? `${t('flights:price.perPerson', 'per person')} · ${money(flightTotal(f))} ${t('flights:price.total', 'total')}`
-              : t('flights:price.perPerson', 'per person')}
+            {f.priceFor === 'adult' ? t('flights:price.perAdult', 'per adult') : t('flights:price.perPerson', 'per person')}
+            {f.pax > 1 && ` · ${money(flightTotalShown(f))} ${t('flights:price.total', 'total')}`}
           </div>
           <button
             className="fl-select"
@@ -257,7 +260,10 @@ export default function Flights() {
   const [loading, setLoading] = useState(true);
   const [sort, setSort] = useState('price-asc');
   const [selAirlines, setSelAirlines] = useState(() => new Set());
-  const [selStops, setSelStops] = useState(() => new Set());
+  // "Direct flights only" ticked in the search: the page opens with Non-stop ticked, where the
+  // traveller can see it and untick it. Every new search sets it again.
+  const [selStops, setSelStops] = useState(() => directOnly(ctx));
+  useEffect(() => { setSelStops(directOnly(ctx)); }, [ctx]);
   const [selSlots, setSelSlots] = useState(() => new Set());
   const [maxPrice, setMaxPrice] = useState(priceBounds.max);
   const [openSec, setOpenSec] = useState({ air: true, stops: true, time: true, price: true });
@@ -281,6 +287,10 @@ export default function Flights() {
   const confirmState = confirmRaw?.key === searchKey ? confirmRaw : null;
   const gone = goneRaw.key === searchKey ? goneRaw.ids : EMPTY_GONE.ids;
   const setConfirmState = (next) => setConfirmRaw(next ? { ...next, key: searchKey } : null);
+  const priceBoxRef = useRef(null);
+  useDialogFocus(priceBoxRef, confirmState?.kind === 'priceChanged', { onClose: () => setConfirmState(null) });
+  const drawerRef = useRef(null);
+  useDialogFocus(drawerRef, drawer, { onClose: () => setDrawer(false) });
 
   // reset price ceiling whenever the route/search changes
   useEffect(() => { setMaxPrice(priceBounds.max); }, [priceBounds.max]);
@@ -327,8 +337,7 @@ export default function Flights() {
     let data = allFlights.filter((f) => {
       if (selAirlines.size && !selAirlines.has(f.out.airlineCode)) return false;
       if (selStops.size) {
-        const sk = f.out.stops >= 2 ? 2 : f.out.stops;
-        if (!selStops.has(sk)) return false;
+        if (!selStops.has(Math.min(2, maxStops(f)))) return false;
       }
       if (selSlots.size) {
         const dm = hm(f.out.depTime);
@@ -342,7 +351,7 @@ export default function Flights() {
     data = [...data].sort((a, b) => {
       switch (sort) {
         case 'price-desc': return b.price - a.price;
-        case 'dur': return a.totalMin - b.totalMin;
+        case 'dur': return (a.totalMin || Infinity) - (b.totalMin || Infinity) || a.price - b.price;
         case 'dep-early': return byDep(a) - byDep(b);
         case 'dep-late': return byDep(b) - byDep(a);
         default: return a.price - b.price;
@@ -430,6 +439,10 @@ export default function Flights() {
   const tripTotal = searches.reduce((s, _, i) => s + (picks[i] ? flightTotal(picks[i]) : 0), 0);
   const goTrip = () => { if (trip) navigate(`/flights/${trip.id}`, { state: { flight: trip, ctx } }); };
   const clearAll = () => { setSelAirlines(new Set()); setSelStops(new Set()); setSelSlots(new Set()); setMaxPrice(priceBounds.max); };
+
+  // Flights exist, but none without a stop, and only the Non-stop filter is on.
+  const onlyConnecting = allFlights.length > 0 && selStops.size === 1 && selStops.has(0)
+    && !selAirlines.size && !selSlots.size && !allFlights.some((f) => maxStops(f) === 0);
 
   const activeFilters = selAirlines.size + selStops.size + selSlots.size + (maxPrice < priceBounds.max ? 1 : 0);
 
@@ -533,7 +546,7 @@ export default function Flights() {
           <label className="fl-check" key={o.k}>
             <input type="checkbox" checked={selStops.has(o.k)} onChange={() => toggleStop(o.k)} />
             <span>{o.l}</span>
-            <span className="fl-check-n">{allFlights.filter((f) => (f.out.stops >= 2 ? 2 : f.out.stops) === o.k).length}</span>
+            <span className="fl-check-n">{allFlights.filter((f) => Math.min(2, maxStops(f)) === o.k).length}</span>
           </label>
         ))}
       </Section>
@@ -656,13 +669,17 @@ export default function Flights() {
                 ? (multi
                   ? t('flights:empty.noFlightsMultiTitle', { from: view.from.code, to: view.to.code, date: fmtDateShort(view.depISO), defaultValue: 'No flights for {{from}} → {{to}} on {{date}}' })
                   : t('flights:empty.noFlightsTitle', 'No flights for this route and date'))
-                : t('flights:empty.noMatchTitle', 'No flights match your filters')}</h3>
+                : onlyConnecting
+                  ? t('flights:empty.noDirectTitle', 'No direct flights for this route and date')
+                  : t('flights:empty.noMatchTitle', 'No flights match your filters')}</h3>
               <p>{allFlights.length === 0
                 ? (multi
                   ? t('flights:empty.noFlightsMultiBody', 'This flight of the trip has no fare on that date. Change its date or airports in the search above, and the rest of the trip stays as it is.')
                   : t('flights:empty.noFlightsBody', 'We could not find a fare for this search. Try another date, or a different departure airport.'))
-                : t('flights:empty.noMatchBody', 'Try widening your price range or clearing a filter.')}</p>
-              {activeFilters > 0 && <button className="fl-empty-btn" onClick={clearAll}>{t('flights:filters.clearAll', 'Clear all filters')}</button>}
+                : onlyConnecting
+                  ? t('flights:empty.noDirectBody', 'There are flights with a stopover. Show those, or try another date or departure airport.')
+                  : t('flights:empty.noMatchBody', 'Try widening your price range or clearing a filter.')}</p>
+              {activeFilters > 0 && <button className="fl-empty-btn" onClick={clearAll}>{onlyConnecting ? t('flights:empty.showConnecting', 'Show flights with a stopover') : t('flights:filters.clearAll', 'Clear all filters')}</button>}
             </div>
           ) : (
             results.map((f, i) => (
@@ -684,10 +701,10 @@ export default function Flights() {
       {drawer && (
         <>
           <div className="fl-drawer-ov" onClick={() => setDrawer(false)} />
-          <div className="fl-drawer">
+          <div ref={drawerRef} className="fl-drawer" role="dialog" aria-modal="true" aria-label={t('flights:toolbar.filters', 'Filters')}>
             <div className="fl-drawer-head">
               <h2 className="hd">{t('flights:toolbar.filters', 'Filters')}</h2>
-              <button className="fl-drawer-x" onClick={() => setDrawer(false)}>{ICON.x}</button>
+              <button className="fl-drawer-x" onClick={() => setDrawer(false)} aria-label={t('common:actions.close', 'Close')}>{ICON.x}</button>
             </div>
             <div className="fl-drawer-body">{filters}</div>
             <div className="fl-drawer-foot">
@@ -703,7 +720,7 @@ export default function Flights() {
       {confirmState?.kind === 'priceChanged' && (
         <>
           <div className="fl-drawer-ov" onClick={() => setConfirmState(null)} />
-          <div className="fl-pricechg" role="dialog" aria-modal="true" aria-labelledby="fl-pricechg-h">
+          <div ref={priceBoxRef} className="fl-pricechg" role="dialog" aria-modal="true" aria-labelledby="fl-pricechg-h">
             <h2 className="hd" id="fl-pricechg-h">
               {t('flights:confirm.priceChangedTitle', 'The price has changed')}
             </h2>

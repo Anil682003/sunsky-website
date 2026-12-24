@@ -1,8 +1,7 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from './DobPicker.module.css';
-import DateInput, { textToIso } from '../DateInput/DateInput';
-import { validateDob, DOB_ERROR } from '../../utils/childDob';
+import ChildDobInput from './ChildDobInput';
+import { validateChildDob } from '../../utils/childDob';
 
 /**
  * A child's date of birth on the results page.
@@ -16,11 +15,6 @@ import { validateDob, DOB_ERROR } from '../../utils/childDob';
  * space the label left and became unusable on a phone.
  */
 
-/** Nobody booking a children's fare was born before this many years ago. */
-const OLDEST_YEARS = 30;
-
-const pad2 = (n) => String(n).padStart(2, '0');
-
 export default function DobPicker({
   label,
   value = '',
@@ -31,60 +25,16 @@ export default function DobPicker({
   id,
 }) {
   const { t } = useTranslation('common');
-  // What is typed, so a complete but impossible date ("31/02/2018") is called out at once,
-  // while the value the parent holds for it is still '' (it is not a date).
-  const [typed, setTyped] = useState('');
-
-  const now = new Date();
-  const today = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
-  const oldest = `${now.getFullYear() - OLDEST_YEARS}-01-01`;
-  const openAt = `${now.getFullYear() - 8}-01-01`;
-
-  const check = validateDob(value, { travelDate });
-  const typedComplete = typed.length === 10 && !value;
-  const typedIso = textToIso(typed);
-  const typedCode = typedComplete
-    ? (typedIso && typedIso > today ? DOB_ERROR.FUTURE : DOB_ERROR.IMPOSSIBLE)
-    : null;
-  // An incomplete date is not yet wrong, it is unfinished — so it only reads as an error once
-  // something has actually asked for it (a Save attempt). A date that is complete and
-  // impossible is wrong straight away, because nothing more is going to fix it.
-  const code = typedCode || (!check.ok ? check.code : null);
-  const invalid = !!code && (showError || code !== DOB_ERROR.INCOMPLETE);
-
-  const errorText = () => {
-    switch (code) {
-      case DOB_ERROR.FUTURE: return t('dob.errorFuture', 'That date is in the future.');
-      case DOB_ERROR.IMPOSSIBLE: return t('dob.errorImpossible', 'Please enter a valid date of birth.');
-      default: return t('dob.errorIncomplete', 'Please enter a valid date of birth.');
-    }
-  };
-
-  const errId = invalid ? `${id}-error` : undefined;
+  const check = validateChildDob(value, { travelDate });
 
   return (
     <div className={styles.wrap}>
       <label className={styles.label} id={`${id}-label`} htmlFor={id}>{label}</label>
 
-      <DateInput
-        id={id}
-        inputClassName={`${styles.field} ${invalid ? styles.fieldError : ''}`}
-        value={value}
-        onChange={(iso) => onChange?.(iso)}
-        onText={setTyped}
-        min={oldest}
-        max={today}
-        openAt={openAt}
-        invalid={invalid}
-        ariaDescribedBy={errId}
-      />
-
-      {/* Underneath this child's own field, never collected into one notice at the top of the
-          sidebar: with two children in two rooms, a single "check your dates" tells nobody
-          which control to look at. */}
-      {invalid && (
-        <p className={styles.error} id={errId} role="alert">{errorText()}</p>
-      )}
+      {/* The field with its own error underneath: with two children in two rooms, one "check
+          your dates" at the top of the sidebar tells nobody which control to look at. */}
+      <ChildDobInput id={id} inputClassName={styles.field} value={value} onChange={onChange}
+        travelDate={travelDate} showError={showError} />
 
       {/* The age is the reason the date is being asked for, so it is shown as soon as it can
           be worked out. It also makes a mistyped year obvious at a glance. */}

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import DateCalendar from '../DateCalendar/DateCalendar';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import styles from './DateInput.module.css';
 
 /**
@@ -107,6 +108,9 @@ export default function CalendarPopover({ anchorRef, open, onClose, value, onPic
       document.removeEventListener('keydown', onKey, true);
     };
   }, [open, onClose, anchorRef]);
+
+  // Focus goes into the calendar and back to its button; Escape is handled above.
+  useDialogFocus(popRef, open, { modal: false });
 
   if (!open) return null;
   return (

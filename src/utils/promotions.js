@@ -37,22 +37,22 @@ export function promotionProduct({ hasFlight, hasHotel }) {
 /**
  * The discount the page shows, kept in step with the trip: asked again (debounced) whenever
  * anything that decides it changes. `input` null = nothing to ask (no reliable price yet).
- * Returns { applied, code, loading }.
+ * Returns { applied, code, loading, input }; `input` is the question the answer belongs to.
  */
 export function usePromotionQuote(input, { delay = 350 } = {}) {
-  const [state, setState] = useState({ applied: null, code: null, loading: false });
+  const [state, setState] = useState({ applied: null, code: null, loading: false, input: null });
   const key = input ? JSON.stringify(input) : '';
   const seq = useRef(0);
   useEffect(() => {
     if (!key) {
-      setState({ applied: null, code: null, loading: false });
+      setState({ applied: null, code: null, loading: false, input: null });
       return undefined;
     }
     const mine = ++seq.current;
     setState((s) => ({ ...s, loading: true }));
     const t = setTimeout(async () => {
       const r = await quotePromotion(JSON.parse(key));
-      if (mine === seq.current) setState({ applied: r.applied || null, code: r.code || null, loading: false });
+      if (mine === seq.current) setState({ applied: r.applied || null, code: r.code || null, loading: false, input: JSON.parse(key) });
     }, delay);
     return () => clearTimeout(t);
   }, [key, delay]);

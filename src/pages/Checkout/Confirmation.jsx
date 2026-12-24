@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useTicketTerms } from '../../utils/ticketTerms';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '../../context/ToastContext';
@@ -109,6 +110,7 @@ export default function Confirmation({
   const rootRef = useRef(null);
 
   const isFlight = booking.kind === 'flight';
+  const ticketTerms = useTicketTerms();
   const isTransfer = booking.kind === 'transfer';
   // This is a record of what was CHARGED, so it shows the exact amount: cents only when the
   // charge had any. Rounding here (as it used to, to the nearest euro) misstated the payment.
@@ -499,6 +501,16 @@ export default function Confirmation({
               </p>
             )}
           </section>
+
+          {booking.flight && (
+            <section className="ckc-card ckc-reveal ckc-nr">
+              <div className="ckc-card-head">
+                <span className="ckc-card-ico amber">{ICON.plane}</span>
+                <h3 className="hd">{t('common:ticketTerms.title', 'Cancelling the flight')}</h3>
+              </div>
+              <p className="ckc-nr-text">{ticketTerms}</p>
+            </section>
+          )}
 
           {/* The non-refundable condition, repeated on the confirmation — the one document the
               traveller keeps. Scoped to the accommodation, exactly as it was accepted. */}

@@ -109,3 +109,13 @@ describe('errors', () => {
     expect(screen.getByRole('alert')).toBeInTheDocument();
   });
 });
+
+describe('a child is 0 to 17 on the travel date (Levent, 23 Dec 2026, point 22)', () => {
+  it('refuses 01/01/2000 as a child and says to add an adult', async () => {
+    const user = userEvent.setup();
+    render(<Harness travelDate="2027-04-10" />);
+    await user.type(field(), '01012000');
+    expect(field()).toHaveValue('01/01/2000');
+    expect(screen.getByRole('alert')).toHaveTextContent(/18 (jaar of ouder|or older)/i);
+  });
+});

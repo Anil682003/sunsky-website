@@ -1,3 +1,5 @@
+import { journeyMinutes } from './flightTime';
+
 // Filtering and sorting for the "Choose your flights" modal.
 //
 // WHY THIS EXISTS. The modal shipped as a mock: a hardcoded flight list, checkboxes whose
@@ -184,10 +186,10 @@ export function stopsOf(f) {
   return Math.max(out, ret);
 }
 
-/** Total minutes in the air across both directions — the "Duration" sort key. */
+/** Total travel time across both directions, stopovers included: the "Duration" sort key. */
 export function durationOf(f) {
-  const sum = (legs) => (legs || []).reduce((s, l) => s + (Number(l?.duration) || 0), 0);
-  return sum(f?.outLegs) + sum(f?.retLegs);
+  const total = (legs) => journeyMinutes(legs) ?? (legs || []).reduce((s, l) => s + (Number(l?.duration) || 0), 0);
+  return total(f?.outLegs) + total(f?.retLegs);
 }
 
 /**

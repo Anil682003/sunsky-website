@@ -1,3 +1,5 @@
+import { localLabel } from './englishLabel';
+
 /**
  * What to call a country on screen, in the language being read.
  *
@@ -36,7 +38,8 @@ export function countryName(iso, language, fallback = '') {
  * all asks the browser.
  *
  * Any other language: the stored names are Dutch, so the browser names the country from its
- * ISO code, and the stored name covers a code the browser does not know.
+ * ISO code, and the stored name (in English where englishLabel.js knows it) covers a code the
+ * browser does not know.
  *
  * Not for checkout or register: their country lists are the site's own English list, not Geo
  * Data, and keep countryName() above.
@@ -44,7 +47,7 @@ export function countryName(iso, language, fallback = '') {
 export function geoCountryName(iso, language, storedName = '') {
   const stored = String(storedName ?? '').trim();
   if (/^nl\b/i.test(String(language || '')) && stored) return stored;
-  return countryName(iso, language, stored);
+  return countryName(iso, language, localLabel(stored, language));
 }
 
 export default countryName;

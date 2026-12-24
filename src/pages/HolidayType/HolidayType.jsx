@@ -7,6 +7,7 @@ import { destsForHolidayType, destUrl, destLabel, sectionSearchUrl, holidayScope
 import useHolidayTypeSearch from './useHolidayTypeSearch';
 import { useLandingPaths } from '../../utils/seoPlacePaths';
 import { countryName, geoCountryName } from '../../utils/countryName';
+import { localLabel } from '../../utils/englishLabel';
 import { sortByPopularOrder, popularOrderOf } from '../../utils/popularCountryOrder';
 import ShowAllLink from '../../components/ShowAllLink/ShowAllLink';
 import SeoContent from '../../components/SeoContent/SeoContent';
@@ -50,8 +51,11 @@ export default function HolidayType({ slug: slugProp, seo = null } = {}) {
     cardRange, door, ruleOnly, typeFilterId, typeLink,
   } = useHolidayTypeSearch(slug);
 
-  const typeName = holidayType?.name || nameFromSlug(slug);
-  const heading  = authored?.h1 || holidayType?.title || titleFor(t, typeName);
+  // The dashboard's names and headings are Dutch: an English visitor reads the type's English name
+  // and the site's own heading (04C-D.07). The written introduction shows as SUNSKY wrote it.
+  const english  = String(i18n.language || '').startsWith('en');
+  const typeName = localLabel(holidayType?.name || nameFromSlug(slug), i18n.language);
+  const heading  = (!english && (authored?.h1 || holidayType?.title)) || titleFor(t, typeName);
 
   // What the dashboard picked for this holiday type. When set, it REPLACES the
   // linked-country grid — that list is the editorial one, so it wins.
@@ -103,7 +107,7 @@ export default function HolidayType({ slug: slugProp, seo = null } = {}) {
             : countryLookup.byName.get(String(d.countryName || '').toLowerCase());
         return {
           key: `${d.type}:${d.code}`,
-          name: d.name || d.code,
+          name: localLabel(d.name || d.code, i18n.language),
           desc: d.type === 'city'
             // The country as Geo Data names it when the city's country is a Geo Data row;
             // the CMS copy of the name is only the fallback.

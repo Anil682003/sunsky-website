@@ -16,6 +16,7 @@ import i18n from '../../i18n';
 import RegisterVerify from './RegisterVerify';
 import SelectMenu from '../../components/SelectMenu/SelectMenu';
 import CalendarPopover from '../../components/DateInput/CalendarPopover';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 
 // One mark per promise, in the CMS order: price, experience, safe payment.
 const TRUST_ICONS = [Tag, Users, Shield];
@@ -366,16 +367,13 @@ function PhoneField({ label, codeValue, numberValue, onCodeChange, onNumberChang
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const wrapRef = useRef(null);
+  const listRef = useRef(null);
+  useDialogFocus(listRef, open, { modal: false, enter: false, onClose: () => setOpen(false) });
 
   useEffect(() => {
     const onMouse = (e) => { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false); };
-    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
     document.addEventListener('mousedown', onMouse);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onMouse);
-      document.removeEventListener('keydown', onKey);
-    };
+    return () => document.removeEventListener('mousedown', onMouse);
   }, []);
 
   const q = search.toLowerCase().replace(/^\+/, '');
@@ -407,7 +405,7 @@ function PhoneField({ label, codeValue, numberValue, onCodeChange, onNumberChang
         </button>
 
         {open && (
-          <div className={styles.phoneDropdown}>
+          <div ref={listRef} className={styles.phoneDropdown}>
             <div className={styles.phoneSearchWrap}>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
                 <circle cx="11" cy="11" r="8" /><path d="M21 21l-4.35-4.35" />

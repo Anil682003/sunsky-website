@@ -17,6 +17,8 @@
  * ten groups in the live configuration correctly.
  */
 
+import { englishLabel } from '../../utils/englishLabel';
+
 /** The cookie-settings token, which opens the consent dialog instead of going anywhere. */
 const CONSENT_PREFIX = '#';
 
@@ -60,16 +62,17 @@ export function sectionFlag(section) {
  *
  * A section with no title or no active link is dropped: an empty column is
  * worse than no column, and on a phone it would be an accordion that opens on
- * nothing.
+ * nothing. `lang` 'en' shows the English words (utils/englishLabel.js); the areas and links are the same.
  */
-export function footerGroups(sections) {
+export function footerGroups(sections, lang = 'nl') {
+  const english = String(lang || '').startsWith('en');
   const usable = (Array.isArray(sections) ? sections : [])
     .map((s) => ({
       key: s?.key || s?.title || '',
-      title: s?.title || '',
+      title: english ? englishLabel(s?.title, s?.titleEn) : s?.title || '',
       flag: sectionFlag(s),
       group: sectionGroup(s),
-      links: activeLinks(s),
+      links: english ? activeLinks(s).map((l) => ({ ...l, label: englishLabel(l.label, l.labelEn) })) : activeLinks(s),
     }))
     .filter((s) => s.title && s.links.length);
 

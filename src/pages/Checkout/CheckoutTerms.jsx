@@ -6,8 +6,9 @@
    customer accepts, links are neutral and nothing carries a tick or a green mark (§3.7);
    checkboxes are never preselected (§4, §5.5).
    ═══════════════════════════════════════════════════════════════════════════ */
-import { useEffect } from 'react';
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 
 const TICK = (
   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -160,16 +161,12 @@ export function FinalDeclaration({ terms, onOpen }) {
 /** The booking's own description or its important travel information, without leaving the page. */
 export function TermsDialog({ open, title, onClose, children }) {
   const { t } = useTranslation(['common']);
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  const boxRef = useRef(null);
+  useDialogFocus(boxRef, open, { onClose });
   if (!open) return null;
   return (
     <div className="ck-modal-wrap ck-terms-wrap" onClick={onClose}>
-      <div className="ck-modal ck-terms-modal" role="dialog" aria-modal="true" aria-labelledby="ck-terms-dialog-title" onClick={(e) => e.stopPropagation()}>
+      <div ref={boxRef} className="ck-modal ck-terms-modal" role="dialog" aria-modal="true" aria-labelledby="ck-terms-dialog-title" onClick={(e) => e.stopPropagation()}>
         <div className="ck-modal-head">
           <h2 className="ck-modal-title hd" id="ck-terms-dialog-title">{title}</h2>
           <button type="button" className="ck-modal-x" onClick={onClose} aria-label={t('common:actions.close', 'Close')}>×</button>

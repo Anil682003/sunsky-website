@@ -6,6 +6,7 @@ import { resolveCmsImageUrl } from '../../utils/cmsImage';
 import { cmsText } from '../../utils/cmsText';
 import { findLegalLink } from '../../utils/legalLinks';
 import { footerGroups, commercialRows } from './footerGroups';
+import { footerLine } from '../../utils/englishLabel';
 import flagUrl from '../../utils/countryFlag';
 import Trustpilot from '../../components/Trustpilot/Trustpilot';
 import { useConsent } from '../../context/ConsentContext';
@@ -127,7 +128,8 @@ function FooterGroup({ section, phone, open, onToggle, variant, onConsent }) {
  */
 export default function Footer({ commercial = false, legal = true }) {
   const navigate = useNavigate();
-  const { t } = useTranslation('common');
+  const { t, i18n } = useTranslation('common');
+  const lang = i18n.resolvedLanguage || i18n.language;
   const { data: footer } = useFooterConfig();
   const { data: cmsConfig } = useHomepageConfig();
   const phone = useIsPhone();
@@ -152,9 +154,9 @@ export default function Footer({ commercial = false, legal = true }) {
     footer: footer?.brandLogoUrl,
   });
   const brandName = footer?.brandName || 'Sunsky';
-  const brandDesc = footer?.brandDescription || '';
+  const brandDesc = footerLine(footer?.brandDescription, lang);
 
-  const groups = footerGroups(footer?.navigationSections);
+  const groups = footerGroups(footer?.navigationSections, lang);
   const { countries, wide } = commercialRows(groups.commercial);
   // Nothing from the CMS yet (first paint, or it cannot be reached): neutral bars hold the place.
   // The footer has no links, payment marks or company line of its own.
@@ -170,7 +172,7 @@ export default function Footer({ commercial = false, legal = true }) {
   );
   const payItems = pays.map((p) => ({ label: p.label || '', imageUrl: resolveCmsImageUrl(p.imageUrl) }));
 
-  const copyright = footer?.copyrightText?.trim() || '';
+  const copyright = footerLine(footer?.copyrightText, lang).trim();
 
   const toggle = (key) => setOpenKey((current) => (current === key ? null : key));
   const groupProps = (section) => ({

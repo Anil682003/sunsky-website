@@ -75,8 +75,8 @@ beforeEach(() => {
 describe('Most popular destinations', () => {
   it('fills in each card from its title when the dashboard left it on Automatic', () => {
     renderSection(LIVE);
-    expect(headerIcon(card('Verre reizen'))).toBe('island');
-    expect(card('Verre reizen').querySelector(`.${styles.tile}`)).toHaveClass(styles.tone_blue);
+    expect(headerIcon(card('Long-haul holidays'))).toBe('island');
+    expect(card('Long-haul holidays').querySelector(`.${styles.tile}`)).toHaveClass(styles.tone_blue);
     expect(headerIcon(card('All Inclusive'))).toBe('sun');
     // Plural in the dashboard, singular in the rules: still the discount card.
     expect(headerIcon(card('Last Minutes'))).toBe('sale');
@@ -87,10 +87,10 @@ describe('Most popular destinations', () => {
   // A palm tree or a guardsman on every row read as childish; the client asked for them to go.
   it('lists each place by name alone, with no emoji', () => {
     renderSection(LIVE);
-    for (const title of ['Verre reizen', 'All Inclusive', 'Last Minutes', 'Cities']) {
+    for (const title of ['Long-haul holidays', 'All Inclusive', 'Last Minutes', 'Cities']) {
       expect(card(title).querySelector('li [data-icon]')).toBeNull();
     }
-    expect(within(card('Verre reizen')).getByText('Bali')).toBeInTheDocument();
+    expect(within(card('Long-haul holidays')).getByText('Bali')).toBeInTheDocument();
   });
 
   it('uses what the dashboard picked over anything automatic', () => {
@@ -102,7 +102,7 @@ describe('Most popular destinations', () => {
         links: [{ label: 'Bali', dest: city('BAI', 'Bali', 'Indonesia'), icon: 'sunset' }],
       },
     ]);
-    const c = card('Verre reizen');
+    const c = card('Long-haul holidays');
     expect(headerIcon(c)).toBe('palm-tree');
     expect(c.querySelector(`.${styles.tile}`)).toHaveClass(styles.tone_purple);
   });
@@ -116,7 +116,7 @@ describe('Most popular destinations', () => {
 
   it('links each destination to its search, and leaves an unlinked one as text', () => {
     renderSection(LIVE);
-    const c = card('Verre reizen');
+    const c = card('Long-haul holidays');
     expect(params(within(c).getByRole('link', { name: /Bali/ }).getAttribute('href'))).toMatchObject({
       destinations: 'BAI',
     });
@@ -126,7 +126,7 @@ describe('Most popular destinations', () => {
 
   it('points "View all" at every place in the card, opening the door they all share', () => {
     renderSection(LIVE);
-    const viewAll = within(card('All Inclusive')).getByRole('link', { name: 'View all all inclusive' });
+    const viewAll = within(card('All Inclusive')).getByRole('link', { name: 'View all inclusive' });
     // entry, not boards=AI: the card promises all-inclusive, which is the whole AI family,
     // and boards=AI would narrow it back to the single code.
     expect(params(viewAll.getAttribute('href'))).toMatchObject({
@@ -170,7 +170,7 @@ describe('Most popular destinations', () => {
       { ...LIVE[3], viewAll: { label: '', holidayTypeId: 12 } },
     ]);
     // Text only: still searches every place in the card.
-    const first = within(card('Verre reizen')).getByRole('link', { name: 'View all destinations' });
+    const first = within(card('Long-haul holidays')).getByRole('link', { name: 'View all destinations' });
     expect(params(first.getAttribute('href'))).toMatchObject({ countries: 'TH', destinations: 'BAI' });
     // Filters only: the default text, the dashboard's search.
     const second = within(card('Cities')).getByRole('link', { name: 'View all cities' });

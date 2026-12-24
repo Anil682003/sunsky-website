@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import styles from './DocumentCard.module.css';
 
 /* A PDF attached to a page section.
@@ -46,6 +47,7 @@ const nameFromUrl = (url) => {
 };
 
 export default function DocumentCard({ url, name, size, label }) {
+  const { t } = useTranslation('common');
   const [open, setOpen] = useState(false);
   const panelId = useId();
 
@@ -78,7 +80,7 @@ export default function DocumentCard({ url, name, size, label }) {
             aria-controls={panelId}
             onClick={() => setOpen((v) => !v)}
           >
-            {open ? 'Hide' : 'View'}
+            {open ? t('document.hide', 'Hide') : t('document.view', 'View')}
             <span className={`${styles.chev} ${open ? styles.chevOpen : ''}`} aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none">
                 <path d="M6 9.5l6 6 6-6" stroke="currentColor" strokeWidth="2"
@@ -90,7 +92,7 @@ export default function DocumentCard({ url, name, size, label }) {
           {/* Opening in a tab is the reliable path: some browsers and most
               phones will not render a PDF in a frame at all. */}
           <a className={styles.open} href={url} target="_blank" rel="noreferrer">
-            Open
+            {t('document.open', 'Open')}
             <span className={styles.openIcon} aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none">
                 <path d="M14 4h6v6M20 4l-8.5 8.5" stroke="currentColor" strokeWidth="1.8"
@@ -108,8 +110,8 @@ export default function DocumentCard({ url, name, size, label }) {
           <>
             <iframe className={styles.frame} src={url} title={headline} loading="lazy" />
             <p className={styles.fallback}>
-              Not showing?{' '}
-              <a href={url} target="_blank" rel="noreferrer">Open the PDF in a new tab</a>.
+              {t('document.notShowing', 'Not showing?')}{' '}
+              <a href={url} target="_blank" rel="noreferrer">{t('document.openPdf', 'Open the PDF in a new tab')}</a>.
             </p>
           </>
         )}

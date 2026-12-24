@@ -1404,3 +1404,7 @@ img.ck-air-mark { background:#fff; border:1px solid var(--border-light); padding
 .ck-terms-room-label { font-size:var(--fs-small); font-weight:700; color:var(--text); }
 /* A multi-room booking: one line per room (Levent, 5 Dec 2026). */
 .ck-room-line { display:block; }
+/* A part of the price is still on its way (point 11): said in words, never a half total. */
+.ck-calc { font-size:var(--fs-control); font-weight:600; letter-spacing:0; animation:ckPulse 1.4s ease-in-out infinite; }
+.ck-rv-terms { margin:12px 0 0; font-size:var(--fs-small); line-height:1.55; color:var(--text-sec); }
+.ck-rv-terms b { color:var(--text); font-weight:600; }

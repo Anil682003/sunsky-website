@@ -4,10 +4,11 @@ import styles from './StayBar.module.css';
 import DateCalendar from '../DateCalendar/DateCalendar';
 import { earliestCheckInISO, lastDateFor } from '../../utils/leadTime';
 import { DURATION_BANDS, bandByLabel, bandForNights, bandForTravelDays, daysInBand, stayDaysToNights } from '../../utils/durations';
-import DateInput from '../DateInput/DateInput';
+import ChildDobInput from '../DobPicker/ChildDobInput';
+import { ageAtCheckIn, hasChildDobProblem } from '../../utils/childDob';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 
 // Where an empty child birth-date calendar opens: a few years back, not on this month.
-const CHILD_DOB_OPEN_AT = `${new Date().getFullYear() - 8}-01-01`;
 
 // The "edit my search" bar on the hotel page: departure date, who's travelling, board,
 // departure airport and length of stay.
@@ -41,6 +42,8 @@ const Tick = () => (
 
 // one field: the closed control plus, when open, its popover
 function Field({ id, icon, label, value, open, onToggle, children, wide, popClass = '' }) {
+  const popRef = useRef(null);
+  useDialogFocus(popRef, open, { modal: false, enter: false, onClose: () => onToggle(id) });
   return (
     <div className={`${styles.field}${open ? ` ${styles.fieldOpen}` : ''}${wide ? ` ${styles.fieldWide}` : ''}`}>
       <button type="button" className={styles.trigger} onClick={() => onToggle(id)}
@@ -53,7 +56,7 @@ function Field({ id, icon, label, value, open, onToggle, children, wide, popClas
         <Chevron />
       </button>
       {open && (
-        <div className={`${styles.pop}${popClass ? ` ${popClass}` : ''}`} role="dialog" aria-label={label}>
+        <div ref={popRef} className={`${styles.pop}${popClass ? ` ${popClass}` : ''}`} role="dialog" aria-label={label}>
           {children}
         </div>
       )}
@@ -126,7 +129,7 @@ export default function StayBar({
   checkIn, formatDate,
   adults, children: childCount, childAges = '', childDobs = '', rooms: roomCount = 1, occupancy = '',
   board = '', boardOptions = [], boardHint = '',
-  origin, originAny = false, originOptions = [], originLabel = (c) => c, destination = '', originNotes = {},
+  origin, originAny = false, originOptions = [], originLabel = (c) => c, destination = '', originNotes = {}, searchedOrigins = [],
   transport = 'package',
   nights,
   // The TRIP length in days the page is showing (Flight + Hotel: the package's own). An overnight
@@ -143,21 +146,28 @@ export default function StayBar({
   earliestAvailable = null,
   availableCount = null,
   touched = false, onChange, onBoardChange, onChildAges, onChildDobs, onReset,
+  // The calendar is being opened: the page then finds out which days fly over the whole horizon.
+  onDateOpen,
 }) {
   const { t } = useTranslation('hotelDetail');
   const [openField, setOpenField] = useState(null);
   const barRef = useRef(null);
-  const toggle = (f) => setOpenField((p) => (p === f ? null : f));
+  const toggle = (f) => {
+    if (f === 'date') onDateOpen?.();
+    setOpenField((p) => (p === f ? null : f));
+  };
   const close = () => setOpenField(null);
+  const airportOption = (o) => ({
+    // A note on an airport (one that no longer makes a package) wins.
+    id: o, label: `${originLabel(o)} (${o})`, note: originNotes[o] || (destination ? `→ ${destination}` : null),
+  });
 
-  // click away / Escape closes the open popover — same behaviour as the hero search
+  // click away closes the open popover, like the hero search (Escape: useDialogFocus in Field)
   useEffect(() => {
     if (!openField) return;
     const onDown = (e) => { if (barRef.current && !barRef.current.contains(e.target)) close(); };
-    const onKey = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+    return () => document.removeEventListener('mousedown', onDown);
   }, [openField]);
 
   // Occupancy is edited as a DRAFT: a stepper click must not fire a fresh availability search on
@@ -194,18 +204,12 @@ export default function StayBar({
   const addRoom = () => setDraft((p) => (p.length >= MAX_ROOMS ? p : [...p, { adults: 2, children: 0, dobs: [] }]));
   const removeRoom = (i) => setDraft((p) => (p.length <= 1 ? p : p.filter((_, k) => k !== i)));
 
-  const ageFromDob = (dob) => {
-    if (!dob) return null;
-    const b = new Date(dob + 'T00:00:00');
-    if (isNaN(b.getTime())) return null;
-    const ref = checkIn ? new Date(checkIn + 'T00:00:00') : new Date();
-    let a = ref.getFullYear() - b.getFullYear();
-    const m = ref.getMonth() - b.getMonth();
-    if (m < 0 || (m === 0 && ref.getDate() < b.getDate())) a -= 1;
-    return a >= 0 ? a : 0;
-  };
+  const ageFromDob = (dob) => ageAtCheckIn(dob, checkIn);
+  // A date of birth that is no child's on the travel date: the field says why, Save waits for it.
+  const dobsWrong = hasChildDobProblem(draft.flatMap((r) => r.dobs), checkIn);
 
   const saveOccupancy = () => {
+    if (dobsWrong) return;
     onChange({
       adults: String(dAdults), children: String(dChildren), rooms: String(draft.length),
       occupancy: draft.map((r) => `${r.adults}-${r.children}`).join(','),
@@ -236,19 +240,9 @@ export default function StayBar({
   const dirty = `${dAdults}|${dChildren}|${draft.length}|${dChildren ? draftAgesStr : ''}|${layoutOf(draft)}`
     !== `${adults}|${childCount}|${roomCount}|${childCount ? childAges : ''}|${committedLayout}`;
 
-  // Two different floors, and they are not the same date.
-  //
-  // The DEPARTURE cannot be sooner than 24 hours from now in Belgian time — a same-day trip
-  // cannot be confirmed with the supplier and ticketed in time (utils/leadTime.js).
-  // A DATE OF BIRTH, on the other hand, only cannot be in the future, so it keeps today.
-  // Both are built from local/Brussels parts rather than toISOString(), which reports
-  // yesterday for part of every night here.
+  // The departure cannot be sooner than 24 hours from now in Belgian time: a same-day trip cannot
+  // be confirmed with the supplier and ticketed in time (utils/leadTime.js).
   const earliest = earliestCheckInISO();
-  const today = (() => {
-    const d = new Date();
-    const p = (v) => String(v).padStart(2, '0');
-    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-  })();
   const paxLabel = t('chips.adults', { count: adults, defaultValue: `${adults} adult${adults === 1 ? '' : 's'}` })
     + (childCount ? t('chips.childrenSuffix', { count: childCount, defaultValue: `, ${childCount} child${childCount === 1 ? '' : 'ren'}` }) : '')
     + (roomCount > 1 ? t('stayBar.roomsSuffix', { count: roomCount, defaultValue: ` · ${roomCount} rooms` }) : '');
@@ -315,10 +309,12 @@ export default function StayBar({
                             <span className={styles.dobLabel}>
                               {t('home:hero.rooms.child', { number: ci + 1, defaultValue: `Child ${ci + 1}` })}{age != null ? <em className={styles.dobAge}>{t('home:hero.rooms.years', { count: age, defaultValue: `${age} yr${age === 1 ? '' : 's'}` })}</em> : ''}
                             </span>
-                            <DateInput className={styles.dobWrap} inputClassName={styles.dobInput} value={dob} max={today}
-                              openAt={CHILD_DOB_OPEN_AT}
+                            <span className={styles.dobField}>
+                            <ChildDobInput id={`stay-dob-${ri}-${ci}`} className={styles.dobWrap} inputClassName={styles.dobInput}
+                              value={dob} travelDate={checkIn}
                               onChange={(iso) => updateChildDob(ri, ci, iso)}
                               ariaLabel={t('stayBar.dobAriaLabel', { child: ci + 1, room: ri + 1, defaultValue: `Date of birth of child ${ci + 1} in room ${ri + 1}` })} />
+                            </span>
                           </div>
                         );
                       })}
@@ -340,7 +336,7 @@ export default function StayBar({
               {dChildren ? t('chips.childrenSuffix', { count: dChildren, defaultValue: `, ${dChildren} child${dChildren === 1 ? '' : 'ren'}` }) : ''}
               {' · '}{t('home:hero.roomCount', { count: draft.length, defaultValue: `${draft.length} room${draft.length === 1 ? '' : 's'}` })}
             </span>
-            <button type="button" className={styles.saveBtn} onClick={saveOccupancy} disabled={!dirty}>{t('home:hero.rooms.save', 'Save')}</button>
+            <button type="button" className={styles.saveBtn} onClick={saveOccupancy} disabled={!dirty || dobsWrong}>{t('home:hero.rooms.save', 'Save')}</button>
           </div>
         </Field>
 
@@ -375,12 +371,21 @@ export default function StayBar({
           </div>
           {transport !== 'hotel_only' && (
             <>
-              <div className={styles.popTitle}>{t('home:hero.flyingFrom', 'Flying from')}</div>
+              {/* The airports ticked in the search first, under their own name (04C-D.05): Brussels
+                  and Düsseldorf stay the two at hand, the others follow. */}
+              {searchedOrigins.length > 1 && (
+                <>
+                  <div className={styles.popTitle}>{t('stayBar.yourAirports', 'Your departure airports')}</div>
+                  <OptionList current={originAny ? '' : origin} options={searchedOrigins.map(airportOption)}
+                    onPick={(o) => { onChange({ origin: o }); close(); }} />
+                </>
+              )}
+              <div className={styles.popTitle}>{searchedOrigins.length > 1
+                ? t('stayBar.otherAirports', 'Other departure airports')
+                : t('home:hero.flyingFrom', 'Flying from')}</div>
               <OptionList scroll current={originAny ? '' : origin}
-                options={[{ id: '', label: t('home:hero.transport.noPreference', 'No preference'), note: null }, ...originOptions.map((o) => ({
-                  // A note on an airport (the chosen one that no longer makes a package) wins.
-                  id: o, label: `${originLabel(o)} (${o})`, note: originNotes[o] || (destination ? `→ ${destination}` : null),
-                }))]}
+                options={[{ id: '', label: t('home:hero.transport.noPreference', 'No preference'), note: null },
+                  ...originOptions.filter((o) => searchedOrigins.length < 2 || !searchedOrigins.includes(o)).map(airportOption)]}
                 onPick={(o) => { onChange({ origin: o }); close(); }} />
             </>
           )}

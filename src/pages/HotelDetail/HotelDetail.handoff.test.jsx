@@ -19,7 +19,7 @@ import HotelDetail from './HotelDetail';
 vi.mock('react-router-dom', async (orig) => ({ ...(await orig()), useNavigate: () => vi.fn() }));
 vi.mock('react-redux', () => ({ useSelector: (fn) => fn({ auth: { isAuthenticated: false } }) }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
-vi.mock('../../api', () => ({
+vi.mock('../../api', () => ({ useHomepageConfig: () => ({ data: null }),
   useFavourites: () => ({ data: [], loading: false }),
   fetchFavouriteCodes: vi.fn(() => Promise.resolve(new Set())),
   addFavourite: vi.fn(), removeFavourite: vi.fn(),

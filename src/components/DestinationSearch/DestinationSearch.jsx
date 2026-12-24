@@ -3,6 +3,7 @@ import { searchDestinationsAndHotels } from '../../api/filters';
 import { preferenceStorage } from '../../utils/deviceStorage';
 import styles from './DestinationSearch.module.css';
 import { useTranslation } from 'react-i18next';
+import { localLabel } from '../../utils/englishLabel';
 import { geoCountryName } from '../../utils/countryName';
 import { fetchHotelPaths } from '../../utils/hotelPaths';
 
@@ -359,7 +360,7 @@ export default function DestinationSearch({ onSelect, onGo, onBrowseAll, suggest
                       </RowThumb>
                     )}
                   <span className={styles.itemText}>
-                    <span className={styles.itemMain}>{r.name}</span>
+                    <span className={styles.itemMain}>{r.kind === 'hotel' ? r.name : localLabel(r.name, language)}</span>
                     <span className={styles.itemSub}>
                       {r.kind === 'hotel' ? hotelLocation(r)
                         : r.kind === 'zone' ? [r.destinationName, r.country].filter(Boolean).join(', ')
@@ -424,7 +425,7 @@ export default function DestinationSearch({ onSelect, onGo, onBrowseAll, suggest
                 >
                   <FlagTile flag={d.flag} flagUrl={d.flagUrl} />
                   <span className={styles.itemText}>
-                    <span className={styles.itemMain}>{d.name}</span>
+                    <span className={styles.itemMain}>{localLabel(d.name, language)}</span>
                     <span className={styles.itemSub}>{d.country || t('destSearch.destination', 'Destination')}</span>
                   </span>
                   <span className={`${styles.tag} ${styles.tagDest}`}>{t('destSearch.tagPlace', 'Place')}</span>
@@ -451,7 +452,7 @@ export default function DestinationSearch({ onSelect, onGo, onBrowseAll, suggest
                   >
                     <span className={`${styles.itemIcon} ${styles.iconZone}`}><AreaIcon /></span>
                     <span className={styles.itemText}>
-                      <span className={styles.itemMain}>{z.name}</span>
+                      <span className={styles.itemMain}>{localLabel(z.name, language)}</span>
                       <span className={styles.itemSub}>
                         {[z.destinationName, z.country].filter(Boolean).join(', ')}
                         {z.hotels > 0 && ` · ${t('destSearch.tallyHotels', { count: z.hotels, defaultValue_one: '{{count}} hotel', defaultValue_other: '{{count}} hotels' })}`}

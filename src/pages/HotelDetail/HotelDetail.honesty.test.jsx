@@ -33,7 +33,7 @@ vi.mock('../../services/axiosInstance', () => ({
   SUPPLIER_TIMEOUT: 25000,
 }));
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast }) }));
-vi.mock('../../api', () => ({
+vi.mock('../../api', () => ({ useHomepageConfig: () => ({ data: null }),
   useFavourites: () => ({ data: [], loading: false }), addFavourite: vi.fn(), removeFavourite: vi.fn(),
 }));
 

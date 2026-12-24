@@ -227,7 +227,14 @@
     "putBackOriginalDate": "Oorspronkelijke datum terugzetten",
     "changeDates": "Data wijzigen",
     "willNotChargeUnverified": "We nemen geen betaling voor een prijs die we niet konden verifiëren. Probeer het zo weer.",
-    "tryAgain": "Opnieuw proberen"
+    "tryAgain": "Opnieuw proberen",
+    "flightCheckingSub": "De geboortedata komen niet overeen met de reizigers waarvoor dit tarief werd berekend, dus we vragen het opnieuw na bij de luchtvaartmaatschappij. Je kunt ondertussen de rest van het formulier invullen.",
+    "flightPriceChanged": "De prijs of voorwaarden van deze vlucht zijn gewijzigd",
+    "priceChangedCorrectSub": "De geboortedata veranderen wat de leverancier rekent. Accepteer de nieuwe prijs om door te gaan, of verbeter de geboortedatum hierboven.",
+    "lessBaggage": "Dit tarief bevat geen ruimbagage.",
+    "correctOrOtherFlight": "Verbeter de geboortedatum hierboven, of kies een andere vlucht.",
+    "correctOrChangeDates": "Verbeter de geboortedatum hierboven, of wijzig je data op de hotelpagina.",
+    "otherFlight": "Andere vlucht kiezen"
   },
   "cta": {
     "rechecking": "Je prijs wordt opnieuw gecontroleerd…",
@@ -509,7 +516,8 @@
     "pricesLive": "Prijzen zijn live en pas definitief zodra je betaling is voltooid",
     "trustStripe": "Veilige betaling via Stripe",
     "trustEmail": "Directe bevestiging per e-mail",
-    "transferPerVehicle": "Transfer (per voertuig)"
+    "transferPerVehicle": "Transfer (per voertuig)",
+    "calculating": "Wordt berekend…"
   },
   "review": {
     "title": "Controleer je boeking",

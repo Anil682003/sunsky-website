@@ -121,12 +121,13 @@ export function readConfirm(data, err) {
  * Ask the server to confirm one flight. Never throws: the outcome is the return value, so the
  * page has one thing to branch on and no error path that could end up showing "sold out".
  */
-export async function confirmFlight(flight, s, { signal } = {}) {
+export async function confirmFlight(flight, s, { signal, checkedBag } = {}) {
   if (!canConfirm(flight)) return { kind: SOURCE_ERROR, status: null, reason: 'NO_ITINERARY' };
   try {
     const { data } = await axiosInstance.post(
       '/flight-availability/cached-search/confirm',
-      confirmBody(flight, s),
+      // `checkedBag`: keep a fare with checked baggage when the chosen one had it.
+      checkedBag ? { ...confirmBody(flight, s), checkedBag: true } : confirmBody(flight, s),
       { signal },
     );
     return readConfirm(data, null);

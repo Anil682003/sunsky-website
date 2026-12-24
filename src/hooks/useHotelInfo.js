@@ -1,5 +1,5 @@
 // The information box's settings for one hotel (admin GET /hotel-availability/hotel-info): whether
-// the box is live, the hotel transfer notice and the confirmed deposit. No supplier call behind it;
+// the box is live, the hotel transfer notice, the confirmed deposit and Adults Only. No supplier call behind it;
 // the answer is cached a minute by the admin and remembered here per hotel. Any failure: no box.
 import { useEffect, useState } from 'react';
 import axiosInstance from '../services/axiosInstance';
@@ -24,11 +24,12 @@ export function useHotelInfo({ hotelCode, supplier = null, destination = null, c
     if (country) params.country = String(country);
     axiosInstance.get('/hotel-availability/hotel-info', { params, timeout: 8000 })
       .then(({ data }) => {
-        const v = data?.success ? { live: !!data.live, notice: data.notice || null, deposit: data.deposit || null } : null;
+        const v = data?.success ? { live: !!data.live, notice: data.notice || null, deposit: data.deposit || null, adultsOnly: !!data.adultsOnly } : null;
         memo.set(key, v);
         // Re-render only when there is a box to show: while it is switched off (or the answer
         // failed) the page renders exactly as it did before this hook existed.
-        if (alive && v?.live) setAnswer({ key, info: v });
+        // (An Adults Only hotel is told in every case: with a child in the party nothing can be booked.)
+        if (alive && (v?.live || v?.adultsOnly)) setAnswer({ key, info: v });
       })
       .catch(() => { memo.set(key, null); });
     return () => { alive = false; };

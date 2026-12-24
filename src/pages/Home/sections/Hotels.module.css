@@ -126,6 +126,8 @@
   z-index: 4;
 }
 .fav:hover { color: var(--coral); }
+.favOn { color: var(--coral); }
+.favOn svg { fill: currentColor; }
 .fav:focus-visible { outline: 3px solid rgba(31, 79, 216, 0.4); outline-offset: 2px; }
 
 /* The guest score, stated plainly: the number in a blue chip, what it measures beside it. */

@@ -6,7 +6,7 @@ import Trustpilot from '../components/Trustpilot/Trustpilot';
 import CookieBanner from '../components/CookieBanner/CookieBanner';
 
 // The banner resolves its policy link out of the footer CMS; there is no server here.
-vi.mock('../api', () => ({
+vi.mock('../api', () => ({ useHomepageConfig: () => ({ data: null }),
   useFooterConfig: () => ({ data: null, loading: false, error: null }),
 }));
 

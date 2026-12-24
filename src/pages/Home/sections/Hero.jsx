@@ -14,6 +14,8 @@ import { flagUrl, flagSrc } from '../../../utils/countryFlag';
 import { heroTitleNode } from './heroTitle';
 import { heroCopy } from './heroCopy';
 import { countryName, geoCountryName } from '../../../utils/countryName';
+import { localLabel } from '../../../utils/englishLabel';
+import { useDialogFocus, pressable } from '../../../hooks/useDialogFocus';
 import { useDepartureAirports } from '../../../hooks/useDepartureAirports';
 import {
   useDestinationFeasibility, isAirportUnreachable, visibleAirportGroups,
@@ -34,7 +36,8 @@ import { earliestCheckInISO, lastDepartureISO, lastDateFor } from '../../../util
 import { loadPax, savePax, occupancyOf, roomsFromOccupancy } from '../../../utils/paxStore';
 import { loadSearch, saveSearch } from '../../../utils/searchStore';
 import { navHeightPx } from '../../../utils/navHeight';
-import DateInput from '../../../components/DateInput/DateInput';
+import ChildDobInput from '../../../components/DobPicker/ChildDobInput';
+import { ageAtCheckIn, hasChildDobProblem, cleanChildDobs } from '../../../utils/childDob';
 
 // Duration bands shown in the search box. Each band is a day-range with a representative stay
 // length in nights — the concrete duration the search prices for that band. Picking a band + a
@@ -155,6 +158,8 @@ const ICON_X = (
 
 /** The IATA code a From/To field is holding, or '' while it is empty or still half-typed. */
 const airportCodeOf = (str) => (/\(([A-Za-z]{3})\)\s*$/.exec(String(str || '').trim())?.[1] || '').toUpperCase();
+/** Both ends name the same airport: no flight leaves from where it lands. */
+const sameAirport = (a, b) => !!airportCodeOf(a) && airportCodeOf(a) === airportCodeOf(b);
 
 // The little scene beside "No preference": five map pins strung along a dashed flight arc,
 // standing for "we'll look from all of them". Pin tips sit ON the curve (they are placed at
@@ -235,6 +240,8 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
   const [cmsTitleParts, setCmsTitleParts] = useState(null);
   const [cmsSubtitle, setCmsSubtitle]   = useState(null);
   const [cmsSearchBtn, setCmsSearchBtn] = useState('');
+  // The dashboard's button text is Dutch; an English visitor reads the site's own.
+  const searchBtnText = String(i18n.language || '').startsWith('en') ? '' : cmsSearchBtn;
 
   useEffect(() => {
     const hero = cmsConfig?.hero;
@@ -533,6 +540,43 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
     return () => window.removeEventListener('resize', place);
   }, [openField, searchMode]);
 
+  // The airport panel has a Save button, so only Save (or Search, which searches what is on
+  // screen) keeps what was changed in it: closed any other way, the previously saved airports and
+  // travel type come back (Levent, 24 Dec 2026).
+  const keepTransport = useRef(false);
+  useLayoutEffect(() => {
+    if (openField !== 'transport') return undefined;
+    const saved = { origins, transport };
+    keepTransport.current = false;
+    return () => {
+      if (keepTransport.current) return;
+      setOrigins(saved.origins);
+      setTransport(saved.transport);
+    };
+    // Only opening and closing count: the ticks in between are the unsaved change itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openField]);
+  const saveTransport = () => {
+    keepTransport.current = true;
+    setOpenField(null);
+  };
+
+  // Keyboard: focus goes into the panel that opens, Escape closes it, and focus returns to its
+  // field. The From/To fields have their own typing panel and only need the way back.
+  const panelRef = useRef(null);
+  useDialogFocus(panelRef, openField && !AIRPORT_FIELD.test(openField) ? openField : null, {
+    modal: false, onClose: () => setOpenField(null),
+  });
+  const lastAirportField = useRef(null);
+  useEffect(() => {
+    const was = lastAirportField.current;
+    lastAirportField.current = openField && AIRPORT_FIELD.test(openField) ? openField : null;
+    if (!was || openField || document.activeElement !== document.body) return;
+    flightsRef.current?.querySelector(`[data-airport="${was}"] [role="button"]`)?.focus({ preventScroll: true });
+  }, [openField]);
+  /** What makes a search field open from the keyboard too. */
+  const fieldKeys = (id) => ({ ...pressable(() => toggleField(id)), 'aria-haspopup': 'dialog', 'aria-expanded': openField === id });
+
   const toggleField = (field) => {
     setAirportQuery('');
     setOpenField((prev) => (prev === field ? null : field));
@@ -566,21 +610,28 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
     setLegs((prev) => (prev.length <= MIN_LEGS ? prev : prev.filter((_, j) => j !== i)));
 
   // Switching trip type carries the route across rather than emptying it: the flight already
-  // described is the same flight whichever shape the trip turns out to take.
+  // described is the same flight whichever shape the trip turns out to take. The form being left
+  // wins on both ways: the first flight used to keep its preset Brussels beside a "To" taken from
+  // a swapped route, which made it Brussels–Brussels (Levent, 23 Dec 2026, 04C-D.18).
   const selectTripType = (id) => {
     if (id === tripType) return;
     setOpenField(null);
     setAirportQuery('');
     if (id === 'multicity') {
-      setLegs((prev) => [
-        { from: prev[0].from || flightFrom, to: prev[0].to || flightTo, date: prev[0].date || flightDate },
-        ...prev.slice(1),
-      ]);
+      setLegs((prev) => {
+        const from = flightFrom || (flightTo ? '' : prev[0].from);
+        return [
+          { from, to: sameAirport(from, flightTo) ? '' : flightTo, date: flightDate || prev[0].date },
+          ...prev.slice(1),
+        ];
+      });
     } else if (tripType === 'multicity') {
       const [first] = legs;
-      if (first.from) setFlightFrom((v) => v || first.from);
-      if (first.to)   setFlightTo((v) => v || first.to);
-      if (first.date) setFlightDate((v) => v || first.date);
+      if (first.from || first.to) {
+        setFlightFrom(first.from);
+        setFlightTo(sameAirport(first.from, first.to) ? '' : first.to);
+      }
+      if (first.date) setFlightDate(first.date);
     }
     setTripType(id);
   };
@@ -793,23 +844,17 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
   const removeRoom = (roomIdx) =>
     setRoomsList((prev) => (prev.length === 1 ? prev : prev.filter((_, i) => i !== roomIdx)));
 
-  const ageFromDob = (dob) => {
-    if (!dob) return null;
-    const b = new Date(dob + 'T00:00:00');
-    if (isNaN(b.getTime())) return null;
-    const ref = date ? new Date(date + 'T00:00:00') : new Date();
-    let a = ref.getFullYear() - b.getFullYear();
-    const m = ref.getMonth() - b.getMonth();
-    if (m < 0 || (m === 0 && ref.getDate() < b.getDate())) a -= 1;
-    return a >= 0 ? a : 0;
-  };
+  const ageFromDob = (dob) => ageAtCheckIn(dob, date);
+  // A date of birth that is no child's on the travel date (in the future, or 18 and older): the
+  // field says which and why, and nothing is searched or remembered with it.
+  const dobsWrong = hasChildDobProblem(roomsList.flatMap((r) => r.dobs), date);
 
   // Remember the party as it stands in the panel (utils/paxStore): who travels, which room each
   // is in, and the children's dates. Positional, blanks kept: the store pairs dates and ages by
   // index, so a first child with no birthday must not take the second child's age.
   // 8 is the pages' CHILD_AGE_DEFAULT, used for the same reason: a price needs an age.
   const commitPax = (list = roomsList) => {
-    const dobs = list.flatMap((r) => r.dobs);
+    const dobs = list.flatMap((r) => (cleanChildDobs(r.dobs.join(','), date) || r.dobs.map(() => '').join(',')).split(',').slice(0, r.dobs.length));
     savePax({
       adults: String(list.reduce((n, r) => n + r.adults, 0)),
       children: String(list.reduce((n, r) => n + r.children, 0)),
@@ -848,8 +893,9 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
     }
     // Ages are what the supplier prices on; the DATES are what gets booked and what the
     // checkout has to pre-fill, so both ride along from the one place they were typed.
-    const childDobs = roomsList.flatMap((r) => r.dobs).filter(Boolean);
-    const childAges = roomsList.flatMap((r) => r.dobs).map(ageFromDob).filter((a) => a != null);
+    // Positions kept: a first child without a date must not take the second child's.
+    const childDobs = roomsList.flatMap((r) => r.dobs);
+    const childAges = childDobs.map((d) => ageFromDob(d) ?? 8);
     const qs = new URLSearchParams({
       checkIn:  date || '',
       checkOut: checkOut || '',
@@ -869,7 +915,7 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
       qs.set('maxNights', String(stayDaysToNights(band.maxDays)));
     }
     if (childAges.length) qs.set('childAges', childAges.join(','));
-    if (childDobs.length) qs.set('childDobs', childDobs.join(','));
+    if (childDobs.some(Boolean)) qs.set('childDobs', childDobs.join(','));
     // The traveller has just pressed search, so this party is their answer, not a draft:
     // remember it for 8 days (utils/paxStore). Every search handler on this page routes
     // through here, so there is one place this can be forgotten.
@@ -929,7 +975,9 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
 
   // PACKAGE search — destination chosen via the country → destination modal (unchanged behaviour).
   const handleSearch = () => {
+    if (openField === 'transport') saveTransport();
     if (gate !== 'ok') return;
+    if (dobsWrong) { setOpenField('travelers'); return; }
     // UI-06: a clash question still open has not been answered, and searching would answer it
     // for the traveller (either way). Take them back to it instead.
     if (destClash.asking) {
@@ -970,13 +1018,13 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
     if (tripType === 'multicity') {
       for (let i = 0; i < legs.length; i++) {
         if (!airportCodeOf(legs[i].from)) return `leg${i}From`;
-        if (!airportCodeOf(legs[i].to))   return `leg${i}To`;
+        if (!airportCodeOf(legs[i].to) || sameAirport(legs[i].from, legs[i].to)) return `leg${i}To`;
         if (!legs[i].date)                return `leg${i}Date`;
       }
       return null;
     }
     if (!fromCode)   return 'flightFrom';
-    if (!toCode)     return 'flightTo';
+    if (!toCode || toCode === fromCode) return 'flightTo';
     if (!flightDate) return 'flightDate';
     if (tripType === 'roundtrip' && !flightReturnDate) return 'flightReturn';
     return null;
@@ -1117,7 +1165,8 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
 
   // Which airport panel belongs to an open field, and what picking a row in it does. Every
   // From/To on this tab resolves through here — the round-trip pair and the multi-city legs
-  // alike — so the two can never drift apart.
+  // alike — so the two can never drift apart. Picking the airport the other end already has
+  // clears that end and asks for it again: no flight leaves from where it lands.
   const airportPanelFor = (id) => {
     const departures = {
       title: t('hero.flights.departingFrom', 'Departing from'),
@@ -1135,10 +1184,20 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
       fallbackLabel: t('hero.flights.popularSearches', 'Popular searches'),
     };
     if (id === 'flightFrom') {
-      return { ...departures, onPick: (a) => { setFlightFrom(airportToValue(a)); advanceRef.current = toCode ? null : 'flightTo'; } };
+      return { ...departures, onPick: (a) => {
+        const clash = sameAirport(airportToValue(a), flightTo);
+        setFlightFrom(airportToValue(a));
+        if (clash) setFlightTo('');
+        advanceRef.current = toCode && !clash ? null : 'flightTo';
+      } };
     }
     if (id === 'flightTo') {
-      return { ...arrivals, onPick: (a) => { setFlightTo(airportToValue(a)); advanceRef.current = flightDate ? null : 'flightDate'; } };
+      return { ...arrivals, onPick: (a) => {
+        const clash = sameAirport(airportToValue(a), flightFrom);
+        setFlightTo(airportToValue(a));
+        if (clash) setFlightFrom('');
+        advanceRef.current = clash ? 'flightFrom' : flightDate ? null : 'flightDate';
+      } };
     }
     const m = /^leg(\d+)(From|To)$/.exec(id || '');
     if (!m) return null;
@@ -1150,11 +1209,13 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
     return {
       ...base,
       onPick: (a) => {
-        setLeg(i, { [side]: airportToValue(a) });
         const leg = legs[i] || {};
+        const other = side === 'from' ? 'to' : 'from';
+        const clash = sameAirport(airportToValue(a), leg[other]);
+        setLeg(i, { [side]: airportToValue(a), ...(clash ? { [other]: '' } : {}) });
         advanceRef.current = side === 'from'
-          ? (airportCodeOf(leg.to) ? null : `leg${i}To`)
-          : (leg.date ? null : `leg${i}Date`);
+          ? (airportCodeOf(leg.to) && !clash ? null : `leg${i}To`)
+          : clash ? `leg${i}From` : (leg.date ? null : `leg${i}Date`);
       },
     };
   };
@@ -1181,6 +1242,7 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
     return (
       <div
         key={id}
+        data-airport={id}
         className={`${styles.sf} ${extraClass} ${open ? styles.sfActive : ''}`}
         onClick={() => openAirportField(id)}
       >
@@ -1203,7 +1265,8 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
               autoComplete="off"
             />
           ) : (
-            <span className={`${styles.sfValue} ${!value ? styles.sfPlaceholder : ''}`}>
+            <span className={`${styles.sfValue} ${!value ? styles.sfPlaceholder : ''}`}
+              {...pressable(() => openAirportField(id))} aria-label={`${label}: ${parts.value || placeholder}`}>
               {parts.value || placeholder}
             </span>
           )}
@@ -1250,6 +1313,7 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
         data-field={id}
         className={`${styles.sf} ${open ? styles.sfActive : ''}`}
         onClick={() => toggleField(id)}
+        {...fieldKeys(id)}
       >
         <div className={styles.sfHead}>
           <span className={styles.sfIcon}>{ICON_CAL}</span>
@@ -1326,7 +1390,7 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
       {ICON_SEARCH}
       {/* The homepage's button text is written for holidays ("Toon vakanties"); the flights
           page (/vliegtickets) says what it does. */}
-      {flightsOnly ? t('hero.searchFlights', 'Search flights') : (cmsSearchBtn || t('hero.search', 'Search'))}
+      {flightsOnly ? t('hero.searchFlights', 'Search flights') : (searchBtnText || t('hero.search', 'Search'))}
     </button>
   );
 
@@ -1438,7 +1502,7 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
         aria-disabled={blocked || undefined}
         className={`${styles.tspRow} ${on ? styles.tspRowOn : ''} ${blocked ? styles.tspRowBlocked : ''}`}
         onClick={() => !blocked && pickOrigin(a.code)}>
-        <span className={styles.tspName}>{a.city || a.label}</span>
+        <span className={styles.tspName}>{localLabel(a.city || a.label)}</span>
         <span className={styles.tspCode}>{a.code}</span>
         <span className={`${styles.tspTick} ${on ? styles.tspTickOn : ''}`} aria-hidden="true">
           {on && <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5"/></svg>}
@@ -1454,7 +1518,7 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
       <div className={styles.sfDivider} />
       {/* Departure — opens the site's own two-month calendar (components/DateCalendar), not
           the browser's date picker, so the ± flexible-days choice can sit beside the dates. */}
-      <div data-field="date" className={`${styles.sf} ${styles.sfDate} ${openField === 'date' ? styles.sfActive : ''}`} onClick={() => toggleField('date')}>
+      <div data-field="date" className={`${styles.sf} ${styles.sfDate} ${openField === 'date' ? styles.sfActive : ''}`} onClick={() => toggleField('date')} {...fieldKeys('date')}>
         <div className={styles.sfHead}>
           <span className={styles.sfIcon}>
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
@@ -1468,7 +1532,7 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
         <span className={styles.sfHint}>{dateHint}</span>
       </div>
       <div className={styles.sfDivider} />
-      <div data-field="duration" className={`${styles.sf} ${openField === 'duration' ? styles.sfActive : ''}`} onClick={() => toggleField('duration')}>
+      <div data-field="duration" className={`${styles.sf} ${openField === 'duration' ? styles.sfActive : ''}`} onClick={() => toggleField('duration')} {...fieldKeys('duration')}>
         <div className={styles.sfHead}>
           <span className={styles.sfIcon}>
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
@@ -1488,7 +1552,7 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
           The picker itself lives with the other stay dropdowns (below), where it is
           centred under the whole search bar; a 960px panel nested inside this narrow
           field would either overflow the bar or hug its right edge oddly. */}
-      <div data-field="transport" className={`${styles.sf} ${openField === 'transport' ? styles.sfActive : ''}`} onClick={() => toggleField('transport')}>
+      <div data-field="transport" className={`${styles.sf} ${openField === 'transport' ? styles.sfActive : ''}`} onClick={() => toggleField('transport')} {...fieldKeys('transport')}>
         <div className={styles.sfHead}>
           <span className={styles.sfIcon}>
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M17.8 19.2L16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>
@@ -1502,7 +1566,7 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
         <span className={styles.sfHint}>{originsHint}</span>
       </div>
       <div className={styles.sfDivider} />
-      <div data-field="travelers" className={`${styles.sf} ${styles.sfTravelers} ${openField === 'travelers' ? styles.sfActive : ''}`} onClick={() => toggleField('travelers')}>
+      <div data-field="travelers" className={`${styles.sf} ${styles.sfTravelers} ${openField === 'travelers' ? styles.sfActive : ''}`} onClick={() => toggleField('travelers')} {...fieldKeys('travelers')}>
         <div className={styles.sfHead}>
           <span className={styles.sfIcon}>
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>
@@ -1520,7 +1584,7 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
   const stayDropdowns = (
     <>
       {openField === 'transport' && (
-        <div data-panel className={styles.tspPanel} onClick={(e) => e.stopPropagation()}>
+        <div data-panel ref={panelRef} className={styles.tspPanel} onClick={(e) => e.stopPropagation()}>
           <div className={styles.tspHead}>
             <div>
               <div className={styles.tspTitle}>{t('hero.flyingFrom', 'Flying from')}</div>
@@ -1637,7 +1701,7 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
                         <div className={styles.tspChip} key={code}>
                           {countryFlag({ iso: airportIso(a), emoji: a.country }, styles.tspChipFlag)}
                           <div className={styles.tspChipMain}>
-                            <div className={styles.tspChipName}>{a.city || a.label}</div>
+                            <div className={styles.tspChipName}>{localLabel(a.city || a.label)}</div>
                             <div className={styles.tspChipCode}>{a.code}</div>
                           </div>
                           <button
@@ -1686,7 +1750,7 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
                   <button
                     type="button"
                     className={styles.tspSave}
-                    onClick={() => setOpenField(null)}
+                    onClick={saveTransport}
                   >
                     {t('hero.transport.save', 'Save')}
                   </button>
@@ -1725,7 +1789,7 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
               </div>
               <div className={styles.tspFoot}>
                 <div className={styles.tspFootActions}>
-                  <button type="button" className={styles.tspSave} onClick={() => setOpenField(null)}>
+                  <button type="button" className={styles.tspSave} onClick={saveTransport}>
                     {t('hero.transport.save', 'Save')}
                   </button>
                 </div>
@@ -1735,7 +1799,7 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
         </div>
       )}
       {openField === 'date' && (
-        <div data-panel className={`${styles.dropdown} ${styles.calDropdown}`}>
+        <div data-panel ref={panelRef} className={`${styles.dropdown} ${styles.calDropdown}`}>
           <DateCalendar
             value={date}
             onChange={setDate}
@@ -1753,10 +1817,11 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
         </div>
       )}
       {openField === 'duration' && (
-        <div data-panel className={`${styles.dropdown} ${styles.durDropdown}`}>
+        <div data-panel ref={panelRef} className={`${styles.dropdown} ${styles.durDropdown}`}>
           <div className={styles.durList}>
             {[{ label: '' }, ...DURATIONS].map((d) => (
-              <div key={d.label} className={`${styles.durOpt} ${duration === d.label ? styles.durOptActive : ''}`} onClick={() => { setDuration(d.label); setOpenField(null); }}>
+              <div key={d.label} className={`${styles.durOpt} ${duration === d.label ? styles.durOptActive : ''}`} onClick={() => { setDuration(d.label); setOpenField(null); }}
+                {...pressable(() => { setDuration(d.label); setOpenField(null); })} aria-pressed={duration === d.label}>
                 <span>{durationLabel(d.label)}</span>
                 {duration === d.label && (
                   <svg className={styles.durCheck} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
@@ -1767,7 +1832,7 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
         </div>
       )}
       {openField === 'travelers' && (
-        <div data-panel className={`${styles.dropdown} ${styles.travDropdown}`}>
+        <div data-panel ref={panelRef} className={`${styles.dropdown} ${styles.travDropdown}`}>
           <div className={styles.travScroll}>
             {roomsList.map((room, ri) => (
               <div className={styles.roomCard} key={ri}>
@@ -1824,9 +1889,11 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
                               </em>
                             ) : ''}
                           </span>
-                          <DateInput className={styles.travDobWrap} inputClassName={styles.travDobInput} value={dob} max={todayISO}
-                            openAt={`${new Date().getFullYear() - 8}-01-01`}
-                            onChange={(iso) => updateChildDob(ri, ci, iso)} />
+                          <span className={styles.travDobField}>
+                            <ChildDobInput id={`hero-dob-${ri}-${ci}`} className={styles.travDobWrap} inputClassName={styles.travDobInput}
+                              value={dob} travelDate={date}
+                              onChange={(iso) => updateChildDob(ri, ci, iso)} />
+                          </span>
                         </div>
                       );
                     })}
@@ -1848,7 +1915,7 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
           </div>
           <div className={styles.travFoot}>
             <span className={styles.travSummary}>{travelersDetail}</span>
-            <button className={styles.doneBtn} onClick={() => setOpenField(null)}>{t('hero.rooms.save', 'Save')}</button>
+            <button className={styles.doneBtn} disabled={dobsWrong} onClick={() => setOpenField(null)}>{t('hero.rooms.save', 'Save')}</button>
           </div>
         </div>
       )}
@@ -1922,6 +1989,7 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
             <div
               className={`${styles.sf} ${styles.sfDest} ${destModalOpen ? styles.sfActive : ''}`}
               onClick={openDestModal}
+              {...pressable(openDestModal)} aria-haspopup="dialog" aria-expanded={destModalOpen}
             >
               <div className={styles.sfHead}>
                 <span className={styles.sfIcon}>
@@ -1954,7 +2022,7 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
               disabled={gate !== 'ok'} aria-disabled={gate !== 'ok' || undefined} aria-busy={gate === 'checking' || undefined}
               aria-describedby={gate === 'none' ? 'hero-no-package' : undefined}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
-              {gate === 'checking' ? t('hero.searchChecking', 'Checking…') : (cmsSearchBtn || t('hero.search', 'Search'))}
+              {gate === 'checking' ? t('hero.searchChecking', 'Checking…') : (searchBtnText || t('hero.search', 'Search'))}
             </button>
           </div>
           {gate === 'none' && !openField && (
@@ -2146,6 +2214,7 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
                   data-field="flightTravelers"
                   className={`${styles.sf} ${openField === 'flightTravelers' ? styles.sfActive : ''}`}
                   onClick={() => toggleField('flightTravelers')}
+                  {...fieldKeys('flightTravelers')}
                 >
                   <div className={styles.sfHead}>
                     <span className={styles.sfIcon}>{ICON_PAX}</span>
@@ -2171,7 +2240,7 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
               card, where a two-month calendar and a stepper list have room to be read. */}
 
           {datePanel && (
-            <div data-panel className={`${styles.flightDropdown} ${styles.calDropdownFlight}`}>
+            <div data-panel ref={panelRef} className={`${styles.flightDropdown} ${styles.calDropdownFlight}`}>
               <DateCalendar
                 value={datePanel.value}
                 onChange={datePanel.onChange}
@@ -2184,7 +2253,7 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
           )}
 
           {openField === 'flightTravelers' && (
-            <div data-panel className={`${styles.flightDropdown} ${styles.paxDropdown}`}>
+            <div data-panel ref={panelRef} className={`${styles.flightDropdown} ${styles.paxDropdown}`}>
               <div className={styles.travRow}>
                 <div>
                   <span className={styles.travLabel}>{t('hero.flights.adults', 'Adults')}</span>

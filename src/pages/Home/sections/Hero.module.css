@@ -1220,7 +1220,8 @@
   padding:2px 8px;
   border-radius:9999px;
 }
-.travDobWrap { flex:0 0 auto; width:164px; }
+.travDobField { flex:0 0 auto; width:164px; display:flex; flex-direction:column; gap:4px; }
+.travDobWrap { width:100%; }
 .travDobInput {
   width:100%;
   box-sizing:border-box;

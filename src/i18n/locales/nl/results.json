@@ -186,7 +186,10 @@
     "promos": "Aanbiedingen",
     "roomFeatures": "Kamer",
     "priceAtLeast": "vanaf {{amount}}",
-    "priceAtMost": "tot {{amount}}"
+    "priceAtMost": "tot {{amount}}",
+    "maxTooLow": "Geen reizen voor dit budget. Vul een bedrag in tussen {{from}} en {{to}}.",
+    "minTooHigh": "Geen reizen vanaf dit bedrag. Vul een bedrag in tot {{to}}.",
+    "days_one": "{{count}} dag"
   },
   "hero": {
     "home": "Home",
@@ -203,7 +206,9 @@
     "inclFlightAirports_one": "Incl. vlucht · vanaf {{count}} luchthaven",
     "inclFlightAirports_other": "Incl. vlucht · vanaf {{count}} luchthavens",
     "allInclusiveApplied": "Alleen All Inclusive ({{boards}})",
-    "lastMinuteApplied": "Last minute · {{from}} — {{to}}"
+    "lastMinuteApplied": "Last minute · {{from}} — {{to}}",
+    "places_one": "{{count}} bestemming",
+    "breadcrumb": "Kruimelpad"
   },
   "toolbar": {
     "searching": "De beste deals zoeken…",
@@ -265,7 +270,8 @@
     "hotelFrom": "Hotel vanaf",
     "stayTotal": "totaal verblijf",
     "pp": "p.p.",
-    "viewHoliday": "Bekijk vakantie"
+    "viewHoliday": "Bekijk vakantie",
+    "endOfResults_one": "Je bent aan het einde. 1 verblijf is getoond."
   },
   "lightbox": {
     "photosOf": "Foto’s van {{name}}",
@@ -295,7 +301,8 @@
     "failedDestinations": "Vlucht + hotelprijzen voor {{places}} konden nu niet geladen worden.",
     "tryAgain": "Opnieuw proberen",
     "failedTitle": "We konden niet alle vlucht + hotelprijzen laden",
-    "failedText": "Sommige bestemmingen antwoordden niet op tijd. Probeer het zo meteen opnieuw."
+    "failedText": "Sommige bestemmingen antwoordden niet op tijd. Probeer het zo meteen opnieuw.",
+    "failedSome": "De prijzen van enkele bestemmingen konden nu niet geladen worden. De andere resultaten zie je hieronder."
   },
   "promo": {
     "EARLY_BOOKING": "Vroegboekkorting",

@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import styles from './DestinationModal.module.css';
 import { fetchGeoPlaces } from '../../api';
 import { useTranslation } from 'react-i18next';
+import { localLabel } from '../../utils/englishLabel';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { geoCountryName } from '../../utils/countryName';
 import { flagSrc } from '../../utils/countryFlag';
 import { orderCountries } from '../../utils/countryOrder';
@@ -127,18 +129,15 @@ export default function DestinationModal({
     }
   }
 
-  // Close on Escape, stop background scroll while open.
+  const modalRef = useRef(null);
+  useDialogFocus(modalRef, open, { onClose: dismiss });
+  // Stop background scroll while open.
   useEffect(() => {
     if (!open) return;
-    const onKeyDown = (e) => { if (e.key === 'Escape') dismiss(); };
-    document.addEventListener('keydown', onKeyDown);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [open, dismiss]);
+    return () => { document.body.style.overflow = prevOverflow; };
+  }, [open]);
 
   // Fetch regions+cities for ticked countries that aren't cached yet. The
   // in-flight guard lives in a ref (no sync setState in the effect body);
@@ -248,7 +247,7 @@ export default function DestinationModal({
           ...d.places,
           {
             key, type,
-            id: item.id, code: item.code, name: item.name,
+            id: item.id, code: item.code, name: localLabel(item.name, i18n.language),
             countryId: group.countryId, countryIso: group.isoCode, countryName: group.name,
             flag: group.flag, flagUrl: group.flagUrl,
           },
@@ -292,7 +291,7 @@ export default function DestinationModal({
 
   // "Turkije (hele land) - Egypte (Hurghada, Marsa Alam)": the footer's plain-text summary.
   const summary = draft.countries.map((c) => {
-    const names = placesInCountry(c.id).map((p) => p.name);
+    const names = placesInCountry(c.id).map((p) => localLabel(p.name, i18n.language));
     const scope = names.length ? names.join(', ') : t('destinationModal.wholeCountryLower', 'whole country');
     return `${countryLabel(c)} (${scope})`;
   }).join(' - ');
@@ -318,7 +317,7 @@ export default function DestinationModal({
         <span className={`${styles.box} ${active ? styles.boxOn : ''}`} aria-hidden="true">
           {active && <CheckIcon size={12} />}
         </span>
-        {item.name}
+        {localLabel(item.name, i18n.language)}
       </button>
     );
   };
@@ -380,7 +379,7 @@ export default function DestinationModal({
     return (
       <>
         {renderGroup(ctx, 'region', t('destinationModal.regions', 'Regions'), regions, 'region')}
-        {[...themed.entries()].map(([id, b]) => renderGroup(ctx, 'city', b.name, b.cities, `theme-${id}`))}
+        {[...themed.entries()].map(([id, b]) => renderGroup(ctx, 'city', localLabel(b.name, i18n.language), b.cities, `theme-${id}`))}
         {renderGroup(ctx, 'city', t('destinationModal.cities', 'Cities'), plain, 'city')}
       </>
     );
@@ -389,6 +388,7 @@ export default function DestinationModal({
   return createPortal(
     <div className={styles.backdrop} onClick={dismiss}>
       <div
+        ref={modalRef}
         className={styles.modal}
         role="dialog"
         aria-modal="true"

@@ -1,25 +1,26 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { filterDefaults } from './filterDefaults';
-import { useSearchParams, useNavigate, Link } from 'react-router-dom';
+import { useSearchParams, useNavigate, useLocation, useNavigationType, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import i18n from '../../i18n';
 import { facetName } from '../../utils/facetName';
-import { useSelector } from 'react-redux';
-import { fetchFavouriteCodes, addFavourite, removeFavourite } from '../../api';
+import { localLabel } from '../../utils/englishLabel';
+import useFavouriteHearts from '../../hooks/useFavouriteHearts';
 import useApi from '../../hooks/useApi';
 import useIsPhone from '../../hooks/useIsPhone';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { ENDPOINTS } from '../../api/endpoints';
 // The admin through the site's own client (VITE_API_URL): utils/ip's BASE_URL is localhost in the
 // committed copy, so a fetch on it failed on the live site (23 Oct).
 import axiosInstance from '../../services/axiosInstance';
 import { withHolidayThemes, themeRulesOf } from '../../utils/holidayThemes';
-import { fetchFacets, fetchCountries, fetchDestinations, fetchZones, fetchArrivalAirports, fetchPackages, fetchDestinationCountries, fetchUndatedStay } from '../../api/filters';
+import { fetchFacets, fetchCountries, fetchDestinations, fetchZones, fetchArrivalAirports, fetchPackages, fetchHotelOrder, fetchDestinationCountries, fetchUndatedStay } from '../../api/filters';
 import {
   packageBody, chunkDestinations, chunkSizeFor, mapPackage, mergePackages, groupsToExtend, unknownDestinations, mergeBoardFacets, mergePromoFacets, mergeAirportFacets, mergeDestinationCounts, PACKAGE_CONCURRENCY, isoAddDays,
   packageTotal, cheapestPackage,
 } from './packageResults';
+import { readSearchState, writeSearchState } from './searchState';
 import { zoneKey, scopeLeaves } from '../../utils/scopeLeaves';
-import { rememberDestCode } from '../../utils/favDest';
 import HotelImg from '../../components/HotelImg/HotelImg';
 import { hotelImageChain, cardPhotoVariant } from '../../utils/hotelImage';
 import HotelPhotoFallback from '../../components/HotelPhotoFallback/HotelPhotoFallback';
@@ -44,7 +45,7 @@ import { localCostOfCacheRow } from '../../utils/localCosts';
 import { extrasOf } from '../../utils/promoExtras';
 import LocalCosts from '../../components/LocalCosts/LocalCosts';
 import { fromFailure, isRetryable, messageKey } from '../../utils/availability';
-import { dobsMatchAges, ageAtCheckIn, allDobsValid } from '../../utils/childDob';
+import { dobsMatchAges, ageAtCheckIn, allDobsValid, cleanChildDobs, cleanChildAges } from '../../utils/childDob';
 import DateCalendar from '../../components/DateCalendar/DateCalendar';
 import DobPicker from '../../components/DobPicker/DobPicker';
 import { loadPax, savePax, hasPaxParams, validOccupancy, roomsFromOccupancy } from '../../utils/paxStore';
@@ -60,10 +61,9 @@ import { usePackageDepartureDates, makeIsUnavailable, departureSummary } from '.
 // request, so a quarter costs three; the full twelve-month horizon would cost twelve every time
 // the panel opens. Days beyond this are left selectable rather than greyed on no evidence.
 const DEPARTURE_LOOKAHEAD_DAYS = 92;
-import { useToast } from '../../context/ToastContext';
 import { fetchUnpricedHotels } from '../../api/unpricedHotels';
 import { roundHotelStay, perPersonFrom } from '../../utils/priceRounding';
-import { sortHotels } from '../../utils/resultSort';
+import { sortHotels, isContentSort } from '../../utils/resultSort';
 import styles from './Results.module.css';
 import { defaultSearchContext } from '../../utils/searchDefaults';
 import { packageParams } from '../../utils/packageHandoff';
@@ -652,7 +652,7 @@ function AirportList({ rows, selected, onPick, multiple, name, language, unavail
  * itself adds; `seo` is the resolved SEO page, whose H1, intro and main content it shows when an
  * author published them (Levent, 10 Dec 2026).
  */
-export default function Results({ baseQuery = null, seo = null } = {}) {
+function ResultsSearch({ baseQuery = null, seo = null }) {
   const { t, i18n: i18nInstance } = useTranslation('results');
   // A hotel card opens a second tab on a desktop and navigates in place on a phone: see the
   // card's CTA below for why.
@@ -699,6 +699,12 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
   // or cache request ever reads it.
   const [themeShow] = useState(() => showPairs(params.get('show')));
   const navigate = useNavigate();
+  // The search this history entry was left with (searchState.js). Only for the entry the page
+  // opened on: a place picked here is a new entry, whose address carries its own search.
+  const location = useLocation();
+  const [opened] = useState(() => ({ key: location.key, kept: readSearchState() }));
+  const kept = opened.key === location.key ? opened.kept : null;
+  const keptFp = kept?.fetchParams ?? null;
 
   // ── SCOPE (multi-country / multi-destination) ──────────────────────────────────
   // The search is defined by a scope of countries and/or destinations (union). Seeded from the
@@ -813,12 +819,12 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
   // (four destinations per request, all computed live) the next time a filter changed (23 Nov 2026).
   const [{ checkIn: defaultCheckIn, checkOut: defaultCheckOut }] = useState(() => defaultSearchContext());
 
-  const initCheckIn  = params.get('checkIn')  || defaultCheckIn;
+  const initCheckIn  = (!kept?.undated && keptFp?.checkIn) || params.get('checkIn') || defaultCheckIn;
   // 29 travel days is the ceiling everywhere (spec 3.4), so at most 28 nights between these two
   // dates. A link asking for longer is cut to the longest trip SUNSKY sells rather than priced
   // as one nobody may book; one with no usable length gets the default week.
   const initCheckOut = (() => {
-    const asked = params.get('checkOut') || defaultCheckOut;
+    const asked = (!kept?.undated && keptFp?.checkOut) || params.get('checkOut') || defaultCheckOut;
     const n = stayNights(initCheckIn, asked);
     if (n == null) return stayCheckOut(initCheckIn, 8) || defaultCheckOut;
     return withinStayNightLimit(n) ? asked : stayCheckOut(initCheckIn, MAX_TRAVEL_DAYS);
@@ -826,23 +832,24 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
   // The party last committed anywhere on the site, kept for 8 days (utils/paxStore), used
   // only when the link itself does not say who is travelling — a results URL that carries an
   // occupancy is a search someone chose, whether they built it here or were sent it.
-  const storedPax = hasPaxParams(params) ? null : loadPax();
-  const initAdults   = params.get('adults')   || storedPax?.adults   || '2';
-  const initChildren = params.get('children') || storedPax?.children || '0';
-  const initRooms    = params.get('rooms')    || storedPax?.rooms    || '1';
+  const storedPax = keptFp ? null : hasPaxParams(params) ? null : loadPax();
+  const initAdults   = keptFp?.adults   || params.get('adults')   || storedPax?.adults   || '2';
+  const initChildren = keptFp?.children || params.get('children') || storedPax?.children || '0';
+  const initRooms    = keptFp?.rooms    || params.get('rooms')    || storedPax?.rooms    || '1';
   // Ages are not restored from the store: the dates are, and the age is derived from them
   // below against the check-in actually being searched. A stored age would be the answer to a
   // departure date that has since moved.
-  const childAges    = params.get('childAges') || '';
+  // An age of 18 or more is not a child's (an old or edited link): never priced as one.
+  const childAges    = cleanChildAges(keptFp ? keptFp.childAges : params.get('childAges'), CHILD_AGE_DEFAULT);
   // The children's birthdays as typed in the search. The results page prices on the AGES —
   // that is all the supplier takes — and only carries the dates through to the hotel page and
   // the checkout, which book on the date. Handed on ONLY while the two still agree (see
   // `dobsMatchAges`): a stale date next to an edited age is worse than no date at all.
-  const childDobs    = params.get('childDobs') || storedPax?.childDobs || '';
+  const childDobs    = cleanChildDobs(keptFp ? keptFp.childDobs : (params.get('childDobs') || storedPax?.childDobs), initCheckIn);
   // Who sleeps in which room ("2-1,1-0"), from the link or the stored party; '' when unknown or
   // when it does not add up to the party above, and the rooms are then spread as before.
   const initOccupancy = validOccupancy(
-    hasPaxParams(params) ? params.get('occupancy') : storedPax?.occupancy,
+    keptFp ? keptFp.occupancy : hasPaxParams(params) ? params.get('occupancy') : storedPax?.occupancy,
     parseInt(initAdults, 10) || 0, parseInt(initChildren, 10) || 0, Math.max(1, parseInt(initRooms, 10) || 1),
   );
 
@@ -895,7 +902,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
   // Seeded from the link they arrived on: its duration label if it carries one, otherwise the
   // band the dates themselves fall into, so a hand-built URL still lands somewhere truthful.
   const [selectedBand, setSelectedBand] = useState(() => (
-    urlDuration ? bandByLabel(urlDuration) : bandForNights(nightsBetween(initCheckIn, initCheckOut))
+    kept?.band ? bandByLabel(kept.band) : urlDuration ? bandByLabel(urlDuration) : bandForNights(nightsBetween(initCheckIn, initCheckOut))
   ));
 
   // Exact lengths, in NIGHTS, for the chosen category. The band is worded in days and a stay is
@@ -912,12 +919,8 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
   const [barOpen, setBarOpen] = useState(null);
   // Phones only (CSS): whether the folded search bar has been opened to its fields.
   const [barExpanded, setBarExpanded] = useState(false);
-  useEffect(() => {
-    if (!barOpen) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') setBarOpen(null); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [barOpen]);
+  const barPopRef = useRef(null);
+  useDialogFocus(barPopRef, barOpen, { modal: false, enter: false, onClose: () => setBarOpen(null) });
   const mainRef = useRef(null);
   const [saveAttempted, setSaveAttempted] = useState(false);
 
@@ -933,7 +936,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
     const nRooms    = Math.max(1, parseInt(initRooms, 10) || 1);
     const nAdults   = Math.max(1, parseInt(initAdults, 10) || 2);
     const nChildren = Math.max(0, parseInt(initChildren, 10) || 0);
-    const dobs = childDobs ? childDobs.split(',').map((d) => d.trim()).filter(Boolean) : [];
+    const dobs = childDobs ? childDobs.split(',') : [];
     const ages = childAges ? childAges.split(',').map((a) => parseInt(a, 10)).filter((a) => Number.isFinite(a)) : [];
     // The rooms as the traveller arranged them, when that is known (Levent, 2 Dec 2026).
     const arranged = roomsFromOccupancy(initOccupancy, dobs.join(','));
@@ -1114,8 +1117,8 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
   // what the URL put on.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const seeded = useMemo(() => seedFilters(), []);
-  const [filters, setFilters] = useState(seeded);
-  const [applied, setApplied] = useState(seeded);
+  const [filters, setFilters] = useState(() => (kept ? { ...EMPTY_FILTERS, ...kept.filters } : seeded));
+  const [applied, setApplied] = useState(filters);
   // The active holiday types AND themes (GET /website/holiday-types), loaded once: a ticked theme
   // searches its rule (withHolidayThemes, themes only), and a ticked option whose count dropped to
   // 0 keeps its name in the sidebar. null until loaded — a theme ticked from a link then adds
@@ -1209,6 +1212,10 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
   const [retryTick, setRetryTick] = useState(0);
   const [hasMore, setHasMore]         = useState(true);
   const [allHotels, setAllHotels]     = useState([]);
+  // The search whose list is in the order of the whole search, and the search now running.
+  const rankRef = useRef(null);
+  const [rankedReq, setRankedReq] = useState(null);
+  const [shownReq, setShownReq]   = useState(0);
   // Hotels the cache had no price for that World2Meet can still sell. Fetched once, when the
   // priced list has run out, and shown after it without a price.
   //
@@ -1234,23 +1241,11 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
   // Set when page 1 of a search lands: { reqId }. The counts wait for it, so the
   // search the user is looking at never shares the server with five background searches.
   const [page1Done, setPage1Done] = useState(null);
-  const [liked, setLiked]            = useState({});
-  const isAuth = useSelector((s) => s.auth?.isAuthenticated);
-  const { showToast } = useToast();
+  const { liked, toggleLike } = useFavouriteHearts();
   const [drawerOpen, setDrawerOpen]   = useState(false);
-
-  // Load the user's existing favourites so saved hotels show a filled heart.
-  useEffect(() => {
-    if (!isAuth) return;
-    let active = true;
-    fetchFavouriteCodes().then((set) => {
-      if (!active) return;
-      const obj = {};
-      set.forEach((code) => { obj[code] = true; });
-      setLiked(obj);
-    });
-    return () => { active = false; };
-  }, [isAuth]);
+  // A typed budget outside the prices of this search: { key, low, high } (typedBound).
+  const [priceError, setPriceError] = useState(null);
+  const [priceBoxes, setPriceBoxes] = useState(0);
 
   // Per-card inline slider position: hotelCode → image index (defaults to 0).
   const [cardIdx, setCardIdx] = useState({});
@@ -1284,6 +1279,10 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
       document.body.style.overflow = prevOverflow;
     };
   }, [lightbox]);
+  const lightboxRef = useRef(null);
+  useDialogFocus(lightboxRef, !!lightbox);
+  const drawerRef = useRef(null);
+  useDialogFocus(drawerRef, drawerOpen, { onClose: () => setDrawerOpen(false) });
 
   // Upper bound of the price sliders, in the currently-selected price basis. null = not
   // discovered yet. Reset to null (never merely lowered) when the search or basis changes.
@@ -1500,7 +1499,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
       .map((a) => {
         const gone = filters.transport === 'package' && filters.origins.includes(a.code) && !packageOrigin(a.code);
         return {
-          code: a.code, city: a.city || a.label, label: a.label, countryIso: a.countryIso || '',
+          code: a.code, city: localLabel(a.city || a.label), label: a.label, countryIso: a.countryIso || '',
           // Proven to have no flight to the one arrival airport picked: shown, greyed, with why.
           unavailable: gone || departureAvailable?.[a.code] === false,
           reason: gone ? choiceGoneNote : undefined,
@@ -1597,7 +1596,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
       // name before the comma), its full name under it, the code on the right — "Alanya /
       // Alanya, Gazipasa Airport / GZP". Not the destinations it serves ("Turkse Riviera",
       // "Kalkan, Kas, Turkse Riviera"), Levent 27 Oct 2026.
-      city: String(a.name || a.code).split(',')[0].trim(),
+      city: localLabel(String(a.name || a.code).split(',')[0].trim()),
       label: a.name || '',
       places: a.cityNames?.length ? a.cityNames.join(', ') : '',
       countryIso: a.countryCode || '',
@@ -1771,6 +1770,22 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
   // (which then asks the admin for its 12-month search), the Hotel Only week below, and the chips.
   const undatedSearch = !params.get('checkIn') && fetchParams.checkIn === defaultCheckIn && fetchParams.checkOut === defaultCheckOut;
 
+  // Keep the search as it stands with this history entry, for a refresh and for Back.
+  useEffect(() => {
+    writeSearchState({
+      fetchParams: {
+        ...fetchParams,
+        childAges: fetchParams.childAges ?? childAges,
+        childDobs: fetchParams.childDobs ?? childDobs,
+        occupancy: fetchParams.occupancy ?? initOccupancy,
+      },
+      filters,
+      band: selectedBand?.label,
+      undated: undatedSearch,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the party of the link is fixed per entry
+  }, [location.key, fetchParams, filters, selectedBand, undatedSearch]);
+
   // HOTEL ONLY WITHOUT A DATE: price the destination's season, not the default week.
   //
   // Flight + Hotel asks the admin, which answers an undated search from its 12-month search and
@@ -1874,7 +1889,9 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
     // "Recommended": the stable random order of this session (Ch 1 §2). The cache applies it only
     // when switched on (RESULTS_RANDOM_HOTEL_ONLY); off, it answers in price order as before.
     // Same place as in the warmer (utils/warmSearches.js), so both still send the same search.
-    else if (f.sortBy === 'recommended') { body.sortBy = 'random'; body.resultRandomSeed = resultSeed(); }
+    // A name, star or distance sort too: that search prices every hotel and names them all, which
+    // the order over the whole search needs (rankSearch); price order prices only the first page.
+    else if (f.sortBy === 'recommended' || isContentSort(f.sortBy)) { body.sortBy = 'random'; body.resultRandomSeed = resultSeed(); }
     // Pages 2+ of a random-order search: cut from page 1's result snapshot.
     if (over.searchQueryId) body.searchQueryId = over.searchQueryId;
     if (f.transport === 'package') body.searchType = 'PACKAGE';
@@ -1958,7 +1975,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
         ? t('hero.popularDestinations', 'Popular destinations')
         : t('hero.allDestinations', 'All destinations');
     }
-    if (urlLabel) return urlLabel;
+    if (urlLabel) return localLabel(urlLabel);
     const countryNames = countryOptions.reduce(
       (m, c) => { m[c.code] = geoCountryName(c.code, i18nInstance.language, c.name); return m; },
       {}
@@ -1999,7 +2016,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
   const scopeOnePlace = useMemo(() => {
     if (usingDefaultScope) return '';
     if (urlHolidayType && !pickedScope.countries.length && !pickedScope.destinations.length) return '';
-    if (urlLabel) return urlLabel;
+    if (urlLabel) return localLabel(urlLabel);
     const leaves = scopeLeaves(scope, scopeCities);
     const n = leaves.countries.length + leaves.destinations.length + leaves.zones.length;
     return n === 1 ? scopeLabel : '';
@@ -2214,8 +2231,32 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
     const merged = mergePackages(pk.groups, sortBy);
     const pending = pk.groups.some((g) => !g.done);
     const more = merged.length > pk.shown || pk.groups.some((g) => g.hasMore);
-    setAllHotels(merged.slice(0, pk.shown).map((p) => mapPackage(p, scopeLabel)));
-    setHasMore(more || pending);
+    // A name, star or distance sort whose hotels are not all loaded: ordered over the whole search
+    // once every group has answered. Until then the loaded ones show, sorted among themselves.
+    const answered = pk.groups.filter((g) => Array.isArray(g.resultCodes));
+    const allCodes = isContentSort(sortBy) && !pending ? [...new Set(answered.flatMap((g) => g.resultCodes.map(String)))] : [];
+    const toRank = allCodes.length > merged.length && !pk.ranking;
+    if (!toRank) {
+      setAllHotels(merged.slice(0, pk.shown).map((p) => mapPackage(p, scopeLabel)));
+      setHasMore(more || pending);
+    } else {
+      pk.ranking = true;
+      answered.forEach((g) => { g.codeSet = new Set(g.resultCodes.map(String)); });
+      rankSearch({
+        reqId, codes: allCodes, cards: merged.map((p) => mapPackage(p, scopeLabel)),
+        ask: askPackages(pk, pk.signal), signal: pk.signal,
+      })
+        .catch((err) => {
+          if (pk.signal?.aborted || reqId !== reqIdRef.current) return;
+          console.warn('[Results] the order over the whole search is not available:', err?.message);
+          setAllHotels(merged.slice(0, pk.shown).map((p) => mapPackage(p, scopeLabel)));
+          setHasMore(more);
+        })
+        .finally(() => {
+          if (reqId !== reqIdRef.current) return;
+          setLoading(false); setFiltering(false); setPendingSearch(false);
+        });
+    }
     // The price slider's range, on the same basis as the filter (package total or p.p.).
     const f = appliedRef.current;
     // The whole answer's range (page 1 of each group), not just the packages loaded so far:
@@ -2252,7 +2293,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
     setPkgLoadingGroups(pk.groups.filter((g) => !g.done).length);
     setPkgTotal(packageTotal(pk.groups));
     setPkgStatusGroups(pk.groups.map((g) => ({ dests: g.dests, done: g.done, error: g.error, destinationStatus: g.destinationStatus })));
-    if (merged.length || !pending) { setLoading(false); setFiltering(false); setPendingSearch(false); }
+    if (!toRank && (merged.length || !pending)) { setLoading(false); setFiltering(false); setPendingSearch(false); }
     if (!pending) {
       // The badge claims a known cheapest price, so it comes from `cheapestPackage` in either
       // order. Under "low to high" that is the first card, unless no hotel has a from-price at
@@ -2296,6 +2337,42 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
     };
     await Promise.all(Array.from({ length: Math.min(PACKAGE_CONCURRENCY, groups.length) }, worker));
   };
+  // ── Name, star and distance sorts over the WHOLE search (Levent, 23 Dec 2026, 04C-D.17) ──
+  // The admin orders every hotel the search found, and the page loads them in that order, twenty
+  // at a time. `cards` are the ones already priced; `ask` prices others by their code, with the
+  // same search. When the order cannot be had, the loaded hotels are sorted as before.
+  const showRanked = async (rank, shown) => {
+    const wanted = rank.order.slice(0, shown);
+    const missing = wanted.filter((c) => !rank.asked.has(c));
+    if (missing.length) {
+      for (const card of await rank.ask(missing)) rank.cards.set(String(card.hotelCode), card);
+      missing.forEach((c) => rank.asked.add(c));
+    }
+    if (rank.reqId !== reqIdRef.current) return;
+    rank.shown = shown;
+    rankRef.current = rank;
+    setAllHotels(wanted.map((c) => rank.cards.get(c)).filter(Boolean));
+    setRankedReq(rank.reqId);
+    setHasMore(shown < rank.order.length);
+  };
+  const rankSearch = async ({ reqId, codes, cards, ask, signal }) => {
+    const order = await fetchHotelOrder(codes, appliedRef.current.sortBy, { signal });
+    if (reqId !== reqIdRef.current) return;
+    const known = new Map(cards.map((c) => [String(c.hotelCode), c]));
+    await showRanked({ reqId, order, cards: known, asked: new Set(known.keys()), ask, shown: 0 }, PAGE_SIZE);
+  };
+  // The groups that hold these hotels, asked for exactly them: a view on the answer they already
+  // gave, not a new calculation.
+  const askPackages = (pk, signal) => async (codes) => {
+    const lists = await Promise.all(pk.groups.map(async (g) => {
+      const own = codes.filter((c) => g.codeSet?.has(c));
+      if (!own.length) return [];
+      const r = await fetchPackages({ ...pk.body, destinations: g.dests, hotelCodes: own, page: 1 }, { signal });
+      return r?.hotels || [];
+    }));
+    return lists.flat().map((p) => mapPackage(p, scopeLabel));
+  };
+
   // "Show more" with packages: 20 more from the merged list, after asking the next page of every
   // group that could still hold a package that sorts before them.
   const loadMorePackages = () => {
@@ -2351,6 +2428,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
     setCacheTotal(null);
 
     const reqId = ++reqIdRef.current;
+    setShownReq(reqId);
     const { url, opts } = buildRequest(searchParams, priceScope, childAges, 1, applied);
     console.log('[Results] Page 1 fetch:', opts.method || 'GET', url);
 
@@ -2386,7 +2464,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
         startWindow: cardWindow,
       });
       const groups = chunkDestinations(dests, chunkSizeFor(body)).map((d) => ({ dests: d, hotels: [], hasMore: false, page: 0, done: false, error: null }));
-      pkgRef.current = { reqId, groups, shown: PAGE_SIZE, body };
+      pkgRef.current = { reqId, groups, shown: PAGE_SIZE, body, signal: ctrl.signal, ranking: false };
       setPkgUnknown([]);
       setOfferCodes(null);
       setPkgProven({ origins: null, arrivals: null });
@@ -2444,12 +2522,30 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
         paginationRef.current = { page: 2, hasMore: more, fetching: false, searchQueryId: data.searchQueryId ?? null };
         // The random order prices the whole search, so its total is exact: shown without "+".
         setCacheTotal(data.randomOrder && Number.isFinite(data.total) ? data.total : null);
-        setHasMore(more);
-        setAllHotels(mapped);
-        setLoading(false);
-        setFiltering(false);
-        setPendingSearch(false);
-        setPage1Done({ reqId });
+        const show = () => {
+          setLoading(false);
+          setFiltering(false);
+          setPendingSearch(false);
+          setPage1Done({ reqId });
+        };
+        const showLoaded = () => { setHasMore(more); setAllHotels(mapped); show(); };
+        const allCodes = (data.resultHotelCodes || []).map(String);
+        if (!isContentSort(applied.sortBy) || !data.randomOrder || allCodes.length <= mapped.length) { showLoaded(); return; }
+        rankSearch({
+          reqId, codes: allCodes, cards: mapped, signal: ctrl.signal,
+          ask: async (codes) => {
+            const one = buildRequest(searchParams, { ...priceScope, hotelCodes: codes }, childAges, 1, { ...applied, sortBy: 'price_asc' }, { pageSize: codes.length, noFacetHotels: true });
+            const r = await fetch(one.url, { ...one.opts, signal: ctrl.signal });
+            if (!r.ok) throw Object.assign(new Error(`API ${r.status}`), { status: r.status });
+            return ((await r.json()).results || []).map((c) => mapContract(c, scopeLabel));
+          },
+        })
+          .then(() => { if (reqId === reqIdRef.current) show(); })
+          .catch((err) => {
+            if (ctrl.signal.aborted || reqId !== reqIdRef.current) return;
+            console.warn('[Results] the order over the whole search is not available:', err?.message);
+            showLoaded();
+          });
       })
       .catch((err) => {
         clearTimeout(fallbackTimer);
@@ -2517,6 +2613,15 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
 
   // Load next page from API
   const loadMore = useCallback(() => {
+    const rank = rankRef.current;
+    if (rank && rank.reqId === reqIdRef.current) {
+      setFetchingMore(true);
+      setMoreError(null);
+      showRanked(rank, rank.shown + PAGE_SIZE)
+        .catch((err) => { if (rank.reqId === reqIdRef.current) setMoreError(fromFailure(err)); })
+        .finally(() => { if (rank.reqId === reqIdRef.current) setFetchingMore(false); });
+      return;
+    }
     if (appliedRef.current.transport === 'package') { loadMorePackages(); return; }
     const pg = paginationRef.current;
     if (!pg.hasMore || pg.fetching) return;
@@ -2578,8 +2683,9 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
   // with their tests. They used to be inline here, where missing stars were read as 0 and so
   // opened "Stars: 1 to 5" with every hotel whose rating had not loaded yet.
   const hotels = useMemo(
-    () => sortHotels(allHotels, applied.sortBy, { info: infoMap, attrs: attrMap }),
-    [allHotels, applied.sortBy, attrMap, infoMap]
+    // Already in the order of the whole search (showRanked): kept as it is.
+    () => (rankedReq === shownReq ? allHotels : sortHotels(allHotels, applied.sortBy, { info: infoMap, attrs: attrMap })),
+    [allHotels, applied.sortBy, attrMap, infoMap, rankedReq, shownReq]
   );
 
   /* ── The count above the list (UI-08, Ch 1 §2, §5) ──────────────────────────────────────
@@ -2871,27 +2977,6 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
     return permanentHotelHref(`/hotel/${h.hotelCode}?${qs.toString()}`, hotelPaths);
   };
 
-  const toggleLike = (hotelCode, snapshot) => {
-    if (!isAuth) { showToast(t('toast.signInFavourites', 'Sign in to save favourites'), 'info'); navigate('/login'); return; }
-    const wasLiked = !!liked[hotelCode];
-    setLiked((prev) => ({ ...prev, [hotelCode]: !wasLiked }));   // optimistic
-    // Capture the hotel's destination code (carried on the snapshot) so the Favourites
-    // screen can re-open it with a working live-price search (see utils/favDest).
-    if (!wasLiked && snapshot.destinationCode) rememberDestCode(hotelCode, snapshot.destinationCode);
-    const req = wasLiked ? removeFavourite(hotelCode) : addFavourite(snapshot);
-    req
-      .then(() => showToast(
-        wasLiked
-          ? t('toast.removedFavourite', 'Removed from favourites')
-          : t('toast.addedFavourite', 'Added to favourites'),
-        'success'
-      ))
-      .catch(() => {
-        setLiked((prev) => ({ ...prev, [hotelCode]: wasLiked }));
-        showToast(t('toast.favouriteFailed', 'Couldn’t update favourites. Please try again.'), 'error');
-      });
-  };
-
   // Toggle a code in one of the multi-select filter arrays (boards / stars / facilities / activities / themes).
   const toggleCode = (key, code) => setFilters((f) => ({
     ...f,
@@ -2960,8 +3045,8 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
         case 'promos':        return v.map(promoLabel);
         case 'roomFeatures':  return v.map(roomFeatureLabel);
         case 'stars':         return v.map((n) => `${'★'.repeat(n)} ${starLabel(n)}`);
-        case 'themes':        return v.map((id) => facets.holiday.find((h) => h.id === id)?.name);
-        case 'hthemes':       return v.map((id) => (themeList || []).find((x) => Number(x.id) === id)?.name);
+        case 'themes':        return v.map((id) => localLabel(facets.holiday.find((h) => h.id === id)?.name));
+        case 'hthemes':       return v.map((id) => localLabel((themeList || []).find((x) => Number(x.id) === id)?.name));
         case 'facilities':    return v.map((c) => named(facets.facilities, c));
         case 'accommodation': return v.map((c) => cap(named(facets.accommodation, c)));
         case 'kids':          return v.map((c) => named(facets.kids, c));
@@ -3000,16 +3085,31 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
   // Typed bounds are NOT clamped to the slider's ceiling: that ceiling only grows as results
   // arrive, so clamping "3000" down to it on an early page would quietly change what was
   // asked for. An empty box means no bound, which is how the filter clears itself.
-  const onTypedMin = (raw) => {
+  //
+  // An amount outside the prices of this search is refused IN SIGHT: it stays in the box with the
+  // permitted range under it, and the results do not change. The box used to show the lowest price
+  // instead of what was typed (Levent, 23 Dec 2026, 04C-D.19).
+  const typedBound = (key, raw) => {
     const n = Number(String(raw).trim());
-    if (String(raw).trim() === '' || !Number.isFinite(n) || n <= 0) { setFilter('minPrice', ''); return; }
-    setFilter('minPrice', String(Math.round(n)));
+    if (String(raw).trim() === '' || !Number.isFinite(n) || n <= 0) { setPriceError(null); setFilter(key, ''); return; }
+    const amount = Math.round(n);
+    const { low, high } = typedRange(key);
+    if ((low != null && amount < low) || (high != null && amount > high)) { setPriceError({ key, low, high }); return; }
+    setPriceError(null);
+    setFilter(key, String(amount));
   };
-  const onTypedMax = (raw) => {
-    const n = Number(String(raw).trim());
-    if (String(raw).trim() === '' || !Number.isFinite(n) || n <= 0) { setFilter('maxPrice', ''); return; }
-    setFilter('maxPrice', String(Math.round(n)));
-  };
+  const onTypedMin = (raw) => typedBound('minPrice', raw);
+  const onTypedMax = (raw) => typedBound('maxPrice', raw);
+
+  // Another search has other prices: what was wrong for the last one says nothing about this one.
+  useEffect(() => {
+    if (!priceError) return;
+    /* eslint-disable react-hooks/set-state-in-effect -- a message about the previous search */
+    setPriceError(null);
+    setPriceBoxes((n) => n + 1);   // and the refused amount leaves the box with it
+    /* eslint-enable react-hooks/set-state-in-effect */
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scopeKey, fetchParams, filters.minPrice, filters.maxPrice, filters.priceBasis, filters.transport]);
 
   const activeCount = countActiveFilters(filters);
   const currency    = allHotels[0]?.currency || 'EUR';
@@ -3046,6 +3146,12 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
   const maxValue = filters.maxPrice === '' ? ceiling : Math.min(Math.max(Number(filters.maxPrice), floorPrice), ceiling);
   const minPos = scale.toPos(minValue);
   const maxPos = scale.toPos(maxValue);
+  // What may be typed: a maximum from the lowest price (or the chosen minimum), a minimum up to
+  // the chosen maximum, or the highest price once every price of the search is known.
+  const allPricesKnown = !loading && (applied.transport === 'package' ? !!pkgPriceRange : !hasMore);
+  const typedRange = (key) => (key === 'maxPrice'
+    ? { low: filters.minPrice !== '' ? Number(filters.minPrice) : availablePrices ? floorPrice : null, high: null }
+    : { low: null, high: filters.maxPrice !== '' ? Number(filters.maxPrice) : availablePrices && allPricesKnown ? ceiling : null });
   const onMinPrice = (raw) => {
     const pos = Math.max(0, Math.min(Number(raw), maxPos - 1));
     let v = scale.toValue(pos);
@@ -3068,7 +3174,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
       : filters.maxPrice !== ''
         ? t('filters.priceAtMost', { amount: priceLabel(maxValue), defaultValue: 'up to {{amount}}' })
         : '';
-  const clearPrice = () => setFilters((f) => ({ ...f, minPrice: '', maxPrice: '' }));
+  const clearPrice = () => { setPriceError(null); setFilters((f) => ({ ...f, minPrice: '', maxPrice: '' })); };
 
   const applySearch = () => {
     setPendingSearch(true);
@@ -3220,10 +3326,12 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
     qp.set('adults', fetchParams.adults);
     qp.set('children', fetchParams.children);
     qp.set('rooms', fetchParams.rooms);
-    if (fetchParams.childAges) qp.set('childAges', fetchParams.childAges);
-    if (childDobs && dobsMatchAges(childDobs, fetchParams.childAges, fetchParams.checkIn)) {
-      qp.set('childDobs', childDobs);
-    }
+    const ages = fetchParams.childAges ?? childAges;
+    const dobs = fetchParams.childDobs ?? childDobs;
+    if (ages) qp.set('childAges', ages);
+    if (dobs && dobsMatchAges(dobs, ages, fetchParams.checkIn)) qp.set('childDobs', dobs);
+    const occupancy = fetchParams.occupancy ?? initOccupancy;
+    if (Number(fetchParams.rooms) > 1 && occupancy) qp.set('occupancy', occupancy);
     // On an SEO landing page (/zonvakanties/turkije) another place is another search: the normal
     // results page, so the address never names one place while showing another.
     navigate(baseQuery ? `/results?${qp.toString()}` : { search: qp.toString() });
@@ -3390,7 +3498,6 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
     // the chosen one (§6), never an independent filter. The counts are for the current search.
     duration: (
       <>
-        <span className={styles.f1Label}>{t('filters.travelDuration', 'Travel duration')}</span>
         <div className={styles.bandGrid} role="radiogroup" aria-label={t('filters.travelDuration', 'Travel duration')}>
           {DURATION_BANDS.map((b) => {
             const on = b.key === selectedBand.key && (!undatedSearch || !!urlDuration);
@@ -3612,8 +3719,9 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
             <span>{t('filters.priceFrom', 'From')}</span>
             <input
               type="number" inputMode="numeric" min={0} step={PRICE_STEP}
-              defaultValue={filters.minPrice === '' ? '' : minValue}
-              key={`min-${filters.minPrice}`}
+              defaultValue={filters.minPrice}
+              aria-invalid={priceError?.key === 'minPrice' || undefined}
+              key={`min-${filters.minPrice}-${priceBoxes}`}
               placeholder={Math.round(floorPrice).toLocaleString('nl-BE')}
               onBlur={(e) => onTypedMin(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
@@ -3624,8 +3732,9 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
             <span>{t('filters.priceTo', 'To')}</span>
             <input
               type="number" inputMode="numeric" min={0} step={PRICE_STEP}
-              defaultValue={filters.maxPrice === '' ? '' : maxValue}
-              key={`max-${filters.maxPrice}`}
+              defaultValue={filters.maxPrice}
+              aria-invalid={priceError?.key === 'maxPrice' || undefined}
+              key={`max-${filters.maxPrice}-${priceBoxes}`}
               placeholder={Math.round(ceiling).toLocaleString('nl-BE')}
               onBlur={(e) => onTypedMax(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
@@ -3633,6 +3742,13 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
             />
           </label>
         </div>
+        {priceError && (
+          <p className={styles.priceError} role="alert">
+            {priceError.key === 'maxPrice'
+              ? t('filters.maxTooLow', { from: priceLabel(priceError.low), to: priceLabel(ceiling), defaultValue: 'No trips for this budget. Enter an amount between {{from}} and {{to}}.' })
+              : t('filters.minTooHigh', { to: priceLabel(priceError.high), defaultValue: 'No trips from this amount. Enter an amount up to {{to}}.' })}
+          </p>
+        )}
         <div className={styles.priceSliderWrap}>
           <div className={styles.priceDual}>
             <div className={styles.priceDualTrack}>
@@ -3792,7 +3908,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
             render={(type) => (
               <FilterCheck
                 key={type.id}
-                label={`${type.name} (${type.hotels})`}
+                label={`${localLabel(type.name)} (${type.hotels})`}
                 checked={filters.themes.includes(type.id)}
                 onChange={() => toggleCode('themes', type.id)}
               />
@@ -3817,7 +3933,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
             render={(th) => (
               <FilterCheck
                 key={th.id}
-                label={th.hotels != null ? `${th.name} (${th.hotels})` : th.name}
+                label={th.hotels != null ? `${localLabel(th.name)} (${th.hotels})` : localLabel(th.name)}
                 checked={filters.hthemes.includes(th.id)}
                 onChange={() => toggleCode('hthemes', th.id)}
               />
@@ -3936,8 +4052,8 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
      not "a place": only what the traveller picked counts there. */
   const headingType = (() => {
     const found = new Set();
-    if (urlHolidayType) found.add(urlLabel || urlHolidayType.replace(/-/g, ' '));
-    filters.themes.forEach((id) => { const n = facets.holiday.find((h) => h.id === id)?.name; if (n) found.add(n); });
+    if (urlHolidayType) found.add(localLabel(urlLabel || urlHolidayType.replace(/-/g, ' ')));
+    filters.themes.forEach((id) => { const n = facets.holiday.find((h) => h.id === id)?.name; if (n) found.add(localLabel(n)); });
     const door = entryOf(params.get('entry'));
     if (!urlHolidayType && door === LAST_MINUTE) found.add('Last Minutes');
     if (!urlHolidayType && door === ALL_INCLUSIVE) found.add('All Inclusive');
@@ -3954,27 +4070,39 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
       const opt = countryOptions.find((o) => o.code === c);
       // Before the country list has loaded there is no Geo Data name, and geoCountryName would
       // hand a Dutch page the bare code ("TR"); the browser's name covers that moment.
-      return { name: (!urlHolidayType && urlLabel) || (opt?.name ? geoCountryName(c, i18nInstance.language, opt.name) : countryName(c, i18nInstance.language, c)), keys: [`country:${c}`] };
+      return { name: (!urlHolidayType && localLabel(urlLabel)) || (opt?.name ? geoCountryName(c, i18nInstance.language, opt.name) : countryName(c, i18nInstance.language, c)), keys: [`country:${c}`] };
     }
     if (leaves.destinations.length) {
       const d = leaves.destinations[0];
-      return { name: (!urlHolidayType && urlLabel) || scopeCities.find((x) => x.code === d)?.name || d, keys: [`destination:${d}`] };
+      return { name: localLabel((!urlHolidayType && urlLabel) || scopeCities.find((x) => x.code === d)?.name || d), keys: [`destination:${d}`] };
     }
     const z = leaves.zones[0];
     const zn = scopeZones.find((x) => zoneKey(x) === z)?.name;
-    return { name: (!urlHolidayType && urlLabel) || zn || z, keys: [`zone:${z}`] };
+    return { name: localLabel((!urlHolidayType && urlLabel) || zn || z), keys: [`zone:${z}`] };
   })();
   const headingLang = String(i18nInstance.language || 'nl').startsWith('en') ? 'en' : 'nl';
+  // A landing page's own words (heading, intro, trail) are written in Dutch, and about ITS search.
+  // An English visitor gets the standard English heading instead, and so does a visitor who
+  // changed the page's departure airports: "Vakanties vanaf Maastricht" above holidays from
+  // Düsseldorf (Levent, 23 Dec 2026, 04C-D.07 and 04C-D.20). The page's address and its SEO
+  // record stay as they are.
+  const pageOrigins = seo ? parseOrigins(params.get('origin'), params.get('origins')) : [];
+  const originsChanged = pageOrigins.length > 0
+    && (filters.transport !== 'package' || [...pageOrigins].sort().join() !== [...(filters.origins || [])].sort().join());
+  const pageSpeaks = !!seo && headingLang === 'nl' && !originsChanged;
+  const headingOrigin = pageOrigins.length && filters.transport === 'package' && filters.origins?.length === 1
+    ? airportCity(filters.origins[0]) : '';
   const heading = resultsHeading({
     type: headingType,
     place: headingPlace.name,
+    origin: headingOrigin,
     lang: headingLang,
     custom: customHeading(cmsConfig?.sectionHeaders?.resultsHeadings, { type: headingType, placeKeys: headingPlace.keys, lang: headingLang }),
   });
   // An SEO landing page: its trail always, its H1 / intro / main content when an author
   // published them (the resolver's `authored`: a draft never shows).
-  const seoCrumbs = seo?.breadcrumbs?.length > 1 ? seo.breadcrumbs : null;
-  const seoAuthored = seo?.authored ? seo : null;
+  const seoCrumbs = pageSpeaks && seo.breadcrumbs?.length > 1 ? seo.breadcrumbs : null;
+  const seoAuthored = pageSpeaks && seo.authored ? seo : null;
 
   // The search bar's fields. Dates in the house format (dd/mm/yyyy), never the browser's.
   const dmy = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '');
@@ -4040,6 +4168,13 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
   };
 
   const doorChips = heroChips.filter((c) => c.door);
+
+  // The destinations whose prices failed, by name: only when they are few and all have one. A long
+  // list, or a code ("AYT"), tells the traveller nothing (Levent, 23 Dec 2026, 04C-D.25).
+  const pkgFailedNames = (() => {
+    const names = [...new Set(pkgFailed)].map((d) => scopeCities.find((c) => c.code === d)?.name);
+    return names.length > 0 && names.length <= 3 && names.every(Boolean) ? names.join(', ') : '';
+  })();
 
   return (
     <div className={styles.page}>
@@ -4132,7 +4267,15 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
                     )}
                   </button>
                   {open && (
-                    <div className={`${styles.barPop} ${styles[`barPop_${f.key}`] || ''}`} role="dialog" aria-label={f.label}>
+                    <div ref={barPopRef} className={`${styles.barPop} ${styles[`barPop_${f.key}`] || ''}`} role="dialog" aria-label={f.label}>
+                      {/* Every panel closes with a button of its own too (04C-D.12), not only by
+                          clicking beside it. */}
+                      <div className={styles.barPopHead}>
+                        <span className={styles.barPopTitle}>{f.label}</span>
+                        <button type="button" className={styles.barPopClose} onClick={() => setBarOpen(null)} aria-label={t('bar.close', 'Close')}>
+                          <Icon d="M6 6l12 12M18 6L6 18" size={16} sw={2.2} />
+                        </button>
+                      </div>
                       {barPanels[f.key]}
                     </div>
                   )}
@@ -4275,10 +4418,12 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
                 list is not "every package there is" while they are missing. */}
             {!loading && applied.transport === 'package' && pkgFailed.length > 0 && allHotels.length > 0 && (
               <div className={styles.pkgNotice} role="status">
-                {t('pkg.failedDestinations', {
-                  places: pkgFailed.map((d) => scopeCities.find((c) => c.code === d)?.name || d).join(', '),
-                  defaultValue: 'Flight + hotel prices for {{places}} could not be loaded just now.',
-                })}{' '}
+                {pkgFailedNames
+                  ? t('pkg.failedDestinations', {
+                    places: pkgFailedNames,
+                    defaultValue: 'Flight + hotel prices for {{places}} could not be loaded just now.',
+                  })
+                  : t('pkg.failedSome', 'The prices of some destinations could not be loaded just now. The other results are below.')}{' '}
                 <button type="button" className={styles.pkgRetry} onClick={retrySearch}>{t('pkg.tryAgain', 'Try again')}</button>
               </div>
             )}
@@ -4501,7 +4646,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
                 const countryDisp = geoCountryNames.has(cc)
                   ? geoCountryName(cc, i18n.language, geoCountryNames.get(cc))
                   : countryName(cc, i18n.language, cc);
-                const cityDisp = info?.cityName || (info?.city ? toTitleCase(info.city) : '') || h.loc;
+                const cityDisp = localLabel(info?.cityName) || (info?.city ? toTitleCase(info.city) : '') || h.loc;
                 return (
                 <article key={h.id} className={styles.resultCard} style={{ animationDelay: `${Math.min(i % PAGE_SIZE, 8) * 0.06}s` }}>
                   <div className={styles.rcImg}>
@@ -4629,7 +4774,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
                           {/* Skip the zone when it just repeats the city ("Bodrum · Bodrum"). */}
                           {info?.zoneName && info.zoneName.toLowerCase() !== String(cityDisp).toLowerCase() && (
                             <>
-                              <span className={styles.rcPlaceZone}>{info.zoneName}</span>
+                              <span className={styles.rcPlaceZone}>{localLabel(info.zoneName)}</span>
                               <span className={styles.rcPlaceDot} aria-hidden="true">·</span>
                             </>
                           )}
@@ -4928,7 +5073,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
       {drawerOpen && (
         <>
           <div className={styles.drawerOverlay} onClick={() => setDrawerOpen(false)} />
-          <div className={styles.drawer}>
+          <div ref={drawerRef} className={styles.drawer} role="dialog" aria-modal="true" aria-label={t('filters.title', 'Filters')}>
             <div className={styles.drawerHead}>
               <h2>{t('filters.title', 'Filters')}</h2>
               <button className={styles.drawerClose} onClick={() => setDrawerOpen(false)}>
@@ -4944,7 +5089,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
 
       {/* Full-screen photo lightbox — big view + slider through all of a hotel's images */}
       {lightbox && (
-        <div className={styles.lbOverlay} onClick={closeLightbox} role="dialog" aria-modal="true" aria-label={t('lightbox.photosOf', { name: lightbox.name, defaultValue: '{{name}} photos' })}>
+        <div ref={lightboxRef} className={styles.lbOverlay} onClick={closeLightbox} role="dialog" aria-modal="true" aria-label={t('lightbox.photosOf', { name: lightbox.name, defaultValue: '{{name}} photos' })}>
           <button className={styles.lbClose} onClick={closeLightbox} aria-label={t('lightbox.close', 'Close photos')}>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               <path d="M18 6L6 18M6 6l12 12" />
@@ -4974,7 +5119,7 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
             />
 
             {lightbox.images.length > 1 && (
-              <button className={`${styles.lbNav} ${styles.lbNavNext}`} onClick={lbNext} aria-label="Next photo">
+              <button className={`${styles.lbNav} ${styles.lbNavNext}`} onClick={lbNext} aria-label={t('card.nextPhoto', 'Next photo')}>
                 <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M9 18l6-6-6-6" />
                 </svg>
@@ -5006,4 +5151,17 @@ export default function Results({ baseQuery = null, seo = null } = {}) {
       )}
     </div>
   );
+}
+
+/**
+ * Back and Forward between two searches of this page (another country, picked here) stay on the
+ * same route, so the page would keep the filters of the search being left. A new instance per
+ * history entry reached that way starts from what that entry holds.
+ */
+export default function Results(props) {
+  const { key } = useLocation();
+  const back = useNavigationType() === 'POP';
+  const [entry, setEntry] = useState(key);
+  if (back && entry !== key) setEntry(key);
+  return <ResultsSearch key={entry} {...props} />;
 }

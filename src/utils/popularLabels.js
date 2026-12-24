@@ -5,6 +5,8 @@
 // Shared by the homepage cards, the header's destinations menu and the search's idle chips,
 // so the three never disagree.
 
+import { localLabel } from './englishLabel';
+
 const LINK_KEYS = {
   'bali': 'bali', 'thailand': 'thailand', 'maldives': 'maldives', 'sri lanka': 'sriLanka',
   'mexico': 'mexico', 'dominican republic': 'dominicanRepublic',
@@ -30,10 +32,10 @@ const norm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
 
 export const popularLinkLabel = (t, raw) => {
   const k = LINK_KEYS[norm(raw)];
-  return k ? t(`home:popular.links.${k}`, raw) : raw;
+  return k ? t(`home:popular.links.${k}`, raw) : localLabel(raw);
 };
 
 export const popularGroupTitle = (t, raw) => {
   const k = GROUP_KEYS[norm(raw)];
-  return k ? t(`home:popular.groups.${k}.title`, raw) : raw;
+  return k ? t(`home:popular.groups.${k}.title`, raw) : localLabel(raw);
 };
