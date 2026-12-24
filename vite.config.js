@@ -1,9 +1,10 @@
 import process from 'node:process'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { preconnectApis } from './scripts/preconnectApis.js'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), preconnectApis()],
   // Vitest does not pick up the React plugin's JSX transform for the SSR/test
   // pipeline, so pin the automatic runtime here.
   esbuild: { jsx: 'automatic' },
