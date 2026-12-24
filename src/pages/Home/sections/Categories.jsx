@@ -5,7 +5,7 @@ import SectionHead from './SectionHead';
 import { SkeletonCards } from './HomeSkeleton';
 import { useHolidayTypes } from '../../../api';
 import { resolveCmsImageUrl } from '../../../utils/cmsImage';
-import { destUrl } from '../../../utils/cmsDestinations';
+import { typeDestUrl } from '../../../utils/cmsDestinations';
 import { useFreshDests } from '../../../utils/freshDests';
 import { categoryCards, categoriesShowAllUrl } from '../../../utils/showAllSearches';
 import ShowAllLink from '../../../components/ShowAllLink/ShowAllLink';
@@ -65,7 +65,7 @@ export default function Categories({ cms }) {
   // and the wording.
   const cards = (typesData ? categoryCards(cms, types) : []).filter((c) => c.type).map((c) => ({
     key:  c.type.id ?? c.type.name,
-    typeId: c.type.id ?? null,
+    type: c.type,
     name: localLabel(c.type.name, i18n.language),
     slug: c.type.slug || slugify(c.type.name),
     // Dashboard uploads are stored as "/uploads/…", which only resolves against the ADMIN origin.
@@ -147,7 +147,7 @@ export default function Categories({ cms }) {
                         {dests.map(fresh).map((d) => (
                           <Link
                             key={`${d.type}:${d.code}`}
-                            to={destUrl(d, c.typeId, c.slug)}
+                            to={typeDestUrl(d, c.type, c.slug)}
                             className={styles.destChip}
                             tabIndex={open ? 0 : -1}
                           >

@@ -18,7 +18,7 @@
 //
 // Only what is SEARCHED changes (the committed `applied` filters); the sidebar keeps showing what
 // the traveller ticked.
-import { ruleParams } from './themeRule';
+import { ruleParams } from './themeRule.js';  // .js: scripts/warm-show-all.mjs reaches this file under plain Node
 
 /** A list of these is read as "either" by the search (admin facets.js / the cache's boards). */
 const EITHER_KEYS = new Set(['stars', 'accommodation', 'segments', 'themes']);

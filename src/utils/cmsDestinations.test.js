@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { sectionSearchUrl, destUrl, holidayScopeSearchUrl, dateRangeForHolidayType, groupLinkUrl, linkEntry } from './cmsDestinations';
+import { sectionSearchUrl, destUrl, typeDestUrl, holidayScopeSearchUrl, dateRangeForHolidayType, groupLinkUrl, linkEntry } from './cmsDestinations';
 
 /**
  * The search behind every "Show all": one results link for every place a section shows. These
@@ -60,6 +60,26 @@ describe('destUrl: a destination reached through a holiday type', () => {
     const qs = new URLSearchParams(destUrl({ type: 'city', code: 'IST', name: 'Istanbul' }).split('?')[1]);
     expect(qs.get('destinations')).toBe('IST');
     expect(qs.get('themes')).toBeNull();
+  });
+});
+
+describe('typeDestUrl: a place on a homepage holiday-type card', () => {
+  const q = (url) => new URLSearchParams(url.split('?')[1]);
+  const pmi = { type: 'city', code: 'PMI', name: 'Mallorca', countryName: 'Spanje' };
+  it('a theme (Familievakanties) is ticked, never sent as a filter that matches no hotel', () => {
+    const p = q(typeDestUrl(pmi, { id: 11, slug: 'familievakanties', category: 'Theme' }));
+    expect(p.get('hthemes')).toBe('11');
+    expect(p.get('themes')).toBeNull();
+    expect(p.get('destinations')).toBe('PMI');
+    expect(p.get('destinationLabel')).toBe('Mallorca, Spanje');
+    expect(p.get('transport')).toBe('package');
+  });
+  it('a holiday type tagged on places, and a door, keep their link', () => {
+    const sun = { id: 1, slug: 'zonvakanties', category: 'Holiday' };
+    expect(typeDestUrl(pmi, sun)).toBe(destUrl(pmi, 1, 'zonvakanties'));
+    const ai = { id: 13, slug: 'all-inclusive', category: 'Theme' };
+    expect(typeDestUrl(pmi, ai)).toBe(destUrl(pmi, 13, 'all-inclusive'));
+    expect(q(typeDestUrl(pmi, ai)).get('hthemes')).toBeNull();
   });
 });
 

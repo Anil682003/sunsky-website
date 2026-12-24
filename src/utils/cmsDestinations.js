@@ -6,6 +6,7 @@
 // on the homepage Categories card.
 
 import { entryOf, ALL_INCLUSIVE, LAST_MINUTE, ALL_INCLUSIVE_FAMILY } from './entryRules.js';  // .js: scripts/warm-show-all.mjs imports this file under plain Node
+import { withThemeTicked } from './holidayThemes.js';
 
 // Mirrors the CMS and backend ceilings (dashboard MAX_FEATURED_DESTINATIONS and the API's
 // normalizeFeaturedDestinations, which slices on read). No selection limit since Levent, 12 Dec
@@ -69,6 +70,18 @@ export const destUrl = (d, holidayTypeId = null, entry = null, range = null) => 
   qs.set('transport', PACKAGE_TRANSPORT);
   return `/results?${qs.toString()}`;
 };
+
+/**
+ * PURE. One place on a homepage holiday-type card. A Holiday THEME (Familievakanties) is ticked
+ * (`hthemes=`), as on its own page: as `themes=` it matches no hotel, and every place on the
+ * Family card opened with 0 holidays (24 Dec 2026). A door (All Inclusive) and a holiday type
+ * tagged on places (Zonvakanties) keep the link destUrl makes.
+ */
+export const typeDestUrl = (d, type, slug = type?.slug ?? null) => (
+  type?.category === 'Theme' && !entryOf(slug)
+    ? withThemeTicked(destUrl(d, null, slug), type.id)
+    : destUrl(d, type?.id ?? null, slug)
+);
 
 /** The slug the catalogue knows a holiday type by, from the id a CMS link stores. */
 const slugForTypeId = (id, types) => {
