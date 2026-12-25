@@ -60,11 +60,52 @@ const CHARACTERISTICS = {
   '4B': '4 Bedrooms',
 };
 
+// The same two lists in Dutch, worded as the admin's room dictionary words them (Products > Hotels
+// > Room Translations), so a room reads the same before and after a live check.
+const ROOM_TYPES_NL = {
+  DBL: 'tweepersoonskamer',
+  ROO: 'kamer',
+  DBT: 'kamer met tweepersoonsbed of twee aparte bedden',
+  TWN: 'kamer met twee aparte bedden',
+  SGL: 'eenpersoonskamer',
+  SUI: 'suite',
+  TPL: 'driepersoonskamer',
+  FAM: 'familiekamer',
+  DUS: 'tweepersoonskamer voor eenpersoonsgebruik',
+  APT: 'appartement',
+  QUA: 'vierpersoonskamer',
+  JSU: 'junior suite',
+  STU: 'studio',
+  BED: 'bed in slaapzaal',
+  VIL: 'villa',
+  CTG: 'cottage',
+  BUN: 'bungalow',
+  CUE: 'grotkamer',
+  CHA: 'chalet',
+  HOM: 'woning',
+  CAB: 'cabin',
+  TWH: 'herenhuis',
+  TLN: 'boomhut',
+  LOD: 'lodge',
+  MH: 'stacaravan',
+  BOA: 'boot',
+};
+const PREFIXES_NL = { ST: 'standaard', SU: 'superior', DX: 'deluxe' };
+const BEDROOMS_NL = { '1B': 'een slaapkamer', '2B': 'twee slaapkamers', '3B': 'drie slaapkamers', '4B': 'vier slaapkamers' };
+
+const dutchName = (type, parts) => {
+  const base = [...parts.map((p) => PREFIXES_NL[p]).filter(Boolean), ROOM_TYPES_NL[type]].join(' ');
+  const bedrooms = parts.map((p) => BEDROOMS_NL[p]).filter(Boolean).join(' en ');
+  const name = bedrooms ? `${base}${base.includes(' met ') ? ' en' : ' met'} ${bedrooms}` : base;
+  return name.charAt(0).toUpperCase() + name.slice(1);
+};
+
 /**
  * @param {string} code e.g. "DBL.ST", "SUI.DX-KG", "FAM.2B"
+ * @param {string} [lang] 'nl' for the Dutch name, English otherwise
  * @returns {string|null} a readable name, or null when the type prefix is unknown
  */
-export function roomNameFromCode(code) {
+export function roomNameFromCode(code, lang) {
   const raw = String(code || '').trim().toUpperCase();
   if (!raw) return null;
 
@@ -77,6 +118,8 @@ export function roomNameFromCode(code) {
   const parts = String(characteristicPart || '')
     .split('-')
     .filter((p) => p && !/^\d+$/.test(p));
+
+  if (String(lang || '').slice(0, 2).toLowerCase() === 'nl') return dutchName(typePart, parts);
 
   const qualifiers = parts.map((p) => CHARACTERISTICS[p]).filter(Boolean);
 

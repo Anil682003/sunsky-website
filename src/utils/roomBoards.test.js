@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { groupRoomsByBoard, boardCount, NO_BOARD_LABEL } from './roomBoards';
+import { groupRoomsByBoard, findRateAgain, boardCount, NO_BOARD_LABEL } from './roomBoards';
 
 // Shapes mirror what HotelDetail builds from /hotel-availability/search.
 const rate = (o) => ({
@@ -229,5 +229,26 @@ describe('boardCount', () => {
   it('is zero for nothing', () => {
     expect(boardCount([])).toBe(0);
     expect(boardCount(undefined)).toBe(0);
+  });
+});
+
+describe('rooms under their Dutch name', () => {
+  const rates = [
+    rate({ name: 'DOUBLE SEA VIEW', nameNl: 'Tweepersoonskamer met zeezicht', price: 120, rateKey: 'hb' }),
+    rate({ name: 'Double Room Sea View', nameNl: 'Tweepersoonskamer met zeezicht', price: 100, supplier: 'w2m', rateKey: 'w2m' }),
+    rate({ name: 'Lagoon Pavilion', nameNl: null, price: 200 }),
+  ];
+  it('one heading per visible name: the Dutch one in Dutch, the supplier\'s in English', () => {
+    const nl = groupRoomsByBoard(rates, 'nl');
+    expect(nl.map((g) => g.name)).toEqual(['Tweepersoonskamer met zeezicht', 'Lagoon Pavilion']);
+    expect(nl[0].cheapest).toMatchObject({ rateKey: 'w2m', index: 1, name: 'Double Room Sea View' });
+    expect(groupRoomsByBoard(rates, 'en').map((g) => g.name)).toEqual(['Double Room Sea View', 'DOUBLE SEA VIEW', 'Lagoon Pavilion']);
+  });
+  it('finds a rate again in the language of the groups, or by the supplier\'s own name', () => {
+    expect(findRateAgain(groupRoomsByBoard(rates, 'nl'), rates[0], 'nl')).toMatchObject({ index: 1 });
+    // The next answer came without Dutch names: the room is still there.
+    const bare = rates.map((r) => ({ ...r, nameNl: null }));
+    expect(findRateAgain(groupRoomsByBoard(bare, 'nl'), rates[0], 'nl')).toBeNull();
+    expect(findRateAgain(groupRoomsByBoard(bare), rates[0])).toMatchObject({ index: 0 });
   });
 });

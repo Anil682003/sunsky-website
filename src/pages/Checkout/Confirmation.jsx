@@ -9,6 +9,7 @@ import i18n from '../../i18n';
 import './Confirmation.css';
 import { formatDiscount } from '../../utils/promotions';
 import { moneyFull } from '../../utils/money';
+import { bookedRoomName } from '../../utils/roomLabel';
 import HotelInfoBox from '../../components/HotelInfoBox/HotelInfoBox';
 import SupplierRemarks from '../../components/SupplierRemarks/SupplierRemarks';
 
@@ -215,7 +216,7 @@ export default function Confirmation({
             dob: fmtDate(t.dateOfBirth),
           })),
           rooms: [{
-            label: 'ROOM 1', type: booking.room,
+            label: 'ROOM 1', type: bookedRoomName(booking, i18n.language),
             occupancy: `${adt} ${adt === 1 ? 'Adult' : 'Adults'}${chd > 0 ? ` + ${chd} ${chd === 1 ? 'Child' : 'Children'}` : ''}`,
             board: booking.meal || booking.board, status: 'Confirmed',
             // No fabricated per-room confirmation number — the booking reference
@@ -362,7 +363,7 @@ export default function Confirmation({
               {!isFlight && !isTransfer && (
                 <div className="ckc-ticket-room">
                   {ICON.bed}
-                  <div><b>{booking.room}</b><span>{booking.meal} · {t('checkout:confirmation.includedInPrice', 'included in price')}</span></div>
+                  <div><b>{bookedRoomName(booking, i18n.language)}</b><span>{booking.meal} · {t('checkout:confirmation.includedInPrice', 'included in price')}</span></div>
                 </div>
               )}
             </div>

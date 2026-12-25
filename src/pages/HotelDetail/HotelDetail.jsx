@@ -83,7 +83,7 @@ import { useToast } from '../../context/ToastContext';
 import { fetchUnpricedHotels } from '../../api/unpricedHotels';
 import { splitFareTypes } from '../../utils/fareTypes';
 import { roomDelta } from './roomDelta';
-import { roomNamesOf } from '../../utils/roomLabel';
+import { roomNamesOf, shownRoomName, shownRoomNames } from '../../utils/roomLabel';
 import { readRestore, makeRestore, saveRestore, consumeRestore } from './selectionRestore';
 import {
   packageFromParams, packageApplies, flightQuestion, confirmBody, mergePackageFlight, PACKAGE_FLIGHT,
@@ -290,6 +290,10 @@ function readRoomsAnswer(data, checkin, checkout) {
     // the entity intact and React — correctly — prints it literally. Decode on the way in,
     // so every consumer downstream (card, grouping, checkout hand-off) gets real characters.
     name: decodeEntities(r.roomName) || 'Room',
+    // The Dutch name from the admin's Room Translations, for the Dutch site (utils/roomLabel).
+    // `name` stays the supplier's own: the booking and finding this rate again work on it.
+    nameNl: decodeEntities(r.roomNameNl) || null,
+    roomNamesNl: roomNamesOf((r.roomNamesNl || []).map(decodeEntities)),
     // A multi-room offer: one name per room, listed room by room in the trip summary and at
     // the checkout (Levent, 5 Dec 2026). The room card keeps the offer's own name.
     roomNames: roomNamesOf((r.roomNames || []).map(decodeEntities)),
@@ -414,7 +418,7 @@ const tripKey = (from, checkin, checkout) => [from, checkin, checkout].join('|')
  * priced rate already is that offer. */
 const roomKeyOf = (r) => String(r?.roomCode || r?.name || 'Room').trim().toLowerCase() || 'room';
 const boardKeyOf = (r) => String(r?.boardCode || r?.board || '').trim().toUpperCase() || '__none__';
-function withUnpricedRooms(pricedGroups, unpriced) {
+function withUnpricedRooms(pricedGroups, unpriced, lang) {
   if (!Array.isArray(unpriced) || !unpriced.length) return pricedGroups;
   const pricedByRoom = new Map(pricedGroups.map((g) => [g.key, g]));
   const extra = new Map();
@@ -422,7 +426,7 @@ function withUnpricedRooms(pricedGroups, unpriced) {
     const rk = roomKeyOf(r);
     const bk = boardKeyOf(r);
     if (pricedByRoom.get(rk)?.boards.some((b) => boardKeyOf(b) === bk)) return;
-    if (!extra.has(rk)) extra.set(rk, { key: rk, name: String(r?.name || 'Room').trim() || 'Room', boards: new Map() });
+    if (!extra.has(rk)) extra.set(rk, { key: rk, name: shownRoomName(r, lang).trim() || 'Room', boards: new Map() });
     const boards = extra.get(rk).boards;
     if (!boards.has(bk)) {
       boards.set(bk, {
@@ -3364,7 +3368,7 @@ export default function HotelDetail() {
 
   // Live rates as "room type → its board options". Selection still addresses the flat
   // `liveRooms.rooms` array by index, so the booking hand-off keeps the exact rateKey.
-  const allRoomGroups = useMemo(() => groupRoomsByBoard(liveRooms?.rooms), [liveRooms]);
+  const allRoomGroups = useMemo(() => groupRoomsByBoard(liveRooms?.rooms, i18n.language), [liveRooms, i18n.language]);
   // "Care (Meals)" narrows the rates on show. Filtering happens AFTER grouping so each
   // surviving board keeps its original `index` — that handle is the rateKey the booking
   // hand-off needs, and re-indexing a filtered input would book the wrong rate.
@@ -3385,8 +3389,8 @@ export default function HotelDetail() {
     const pref = BOARD_PREFS.find((b) => b.id === boardPref);
     const unpriced = (liveRooms?.unpriced || [])
       .filter((r) => !pref?.match || pref.match.test(`${r.board || ''} ${r.boardCode || ''}`));
-    return withUnpricedRooms(roomGroups, unpriced);
-  }, [roomGroups, liveRooms, boardPref]);
+    return withUnpricedRooms(roomGroups, unpriced, i18n.language);
+  }, [roomGroups, liveRooms, boardPref, i18n.language]);
   const boardFilterHidAll = (allRoomGroups.length > 0 || liveRooms?.unpriced?.length > 0) && listGroups.length === 0;
 
   // ── which rate the page is quoting ───────────────────────────────────────────
@@ -4465,7 +4469,10 @@ export default function HotelDetail() {
     try {
       const { data } = await searchRooms(checkin, checkout);
       const live = readRoomsAnswer(data, checkin, checkout);
-      const rate = findRateAgain(groupRoomsByBoard(live.rooms), liveRoom);
+      // By the name on screen first, so the rate found is one the list shows; then by the supplier's
+      // own name, because an answer that came without its Dutch names has not lost the room.
+      const rate = findRateAgain(groupRoomsByBoard(live.rooms, i18n.language), liveRoom, i18n.language)
+        || findRateAgain(groupRoomsByBoard(live.rooms), liveRoom);
       if (rate) return { live, rate };
       // Gone only when the room's own supplier answered without it, never when it did not answer.
       const own = data?.results?.[String(liveRoom.supplier || 'hotelbeds').toLowerCase()];
@@ -4482,7 +4489,7 @@ export default function HotelDetail() {
       invalidateRooms();
       setLiveRooms(room.live);
       // The room they had, wherever it now sits; still the page's own default when it is that.
-      const first = groupRoomsByBoard(room.live.rooms)[0]?.boards?.[0]?.index;
+      const first = groupRoomsByBoard(room.live.rooms, i18n.language)[0]?.boards?.[0]?.index;
       setSelectedRoom((p) => ({ ...p, live: p.live == null && room.rate.index === first ? null : room.rate.index }));
     }
     setFlightPick({ sig: flightSig(flight), flight, trip: liveTrip });
@@ -4776,6 +4783,10 @@ export default function HotelDetail() {
           room: roomName,
           // One name per room for a multi-room offer, listed line by line at the checkout.
           roomNames: useLive ? (liveRoom.roomNames || null) : null,
+          // Their Dutch names, shown by the checkout on the Dutch site. The booking itself
+          // (api.hotel.room) keeps the supplier's name.
+          roomNl: useLive ? (liveRoom.nameNl || null) : null,
+          roomNamesNl: useLive ? (liveRoom.roomNamesNl || null) : null,
           roomExtra: 0,
           // The board the supplier actually quoted, never a demo meal plan at a made-up price.
           meal: useLive ? (liveRoom.board || 'Room only') : '',
@@ -6434,7 +6445,7 @@ export default function HotelDetail() {
                             <span className="overview-trip-room" key={i}>
                               <b>{t('overview.roomN', { n: i + 1, defaultValue: `Room ${i + 1}` })}</b>
                               {/* Each room its own name, not the offer's label once per room. */}
-                              <em>{liveRoom.roomNames?.[i] || liveRoom.name}</em>
+                              <em>{shownRoomNames(liveRoom, i18n.language)?.[i] || shownRoomName(liveRoom, i18n.language)}</em>
                               {liveBoard && <em>{liveBoard}</em>}
                             </span>
                           )) : (
@@ -7066,7 +7077,7 @@ export default function HotelDetail() {
                   // lost every supplier name and would have thrown the moment a stay was priced.
                   const nameByCode = new Map();
                   for (const lr of liveRooms?.rooms || []) {
-                    if (lr?.roomCode && lr?.name && !nameByCode.has(lr.roomCode)) nameByCode.set(lr.roomCode, lr.name);
+                    if (lr?.roomCode && lr?.name && !nameByCode.has(lr.roomCode)) nameByCode.set(lr.roomCode, shownRoomName(lr, i18n.language));
                   }
                   // Hotelbeds files a row per room/characteristic combination, so a large resort
                   // arrives with ~180 of them. Everything past the first dozen is noise in a
@@ -7078,7 +7089,7 @@ export default function HotelDetail() {
                       code: rm.roomCode,
                       // A searched stay carries the supplier's own room name; without one the
                       // code is decoded as far as it can be vouched for. Never invented.
-                      name: nameByCode.get(rm.roomCode) || roomNameFromCode(rm.roomCode),
+                      name: nameByCode.get(rm.roomCode) || roomNameFromCode(rm.roomCode, i18n.language),
                       img: imagesByRoom.get(rm.roomCode) || null,
                       minPax: rm.minPax,
                       maxPax: rm.maxPax,
@@ -7444,7 +7455,7 @@ export default function HotelDetail() {
         <HotelAboutModal
           title={t('info.about', { hotelName, defaultValue: `About ${hotelName}` })}
           description={description}
-          rateLabel={aboutHasRateInfo ? [liveRoom?.name, liveRoom?.board || liveBoard].filter(Boolean).join(' · ') : ''}
+          rateLabel={aboutHasRateInfo ? [shownRoomName(liveRoom, i18n.language), liveRoom?.board || liveBoard].filter(Boolean).join(' · ') : ''}
           onClose={() => setAboutOpen(false)}
         >
           {aboutHasRateInfo ? (

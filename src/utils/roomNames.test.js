@@ -47,3 +47,20 @@ describe('roomNameFromCode', () => {
     expect(roomNameFromCode('STU')).toBe('Studio');
   });
 });
+
+describe('roomNameFromCode in Dutch', () => {
+  it('names the room as the admin dictionary does', () => {
+    expect(roomNameFromCode('DBL.ST', 'nl')).toBe('Standaard tweepersoonskamer');
+    expect(roomNameFromCode('JSU.DX', 'nl-BE')).toBe('Deluxe junior suite');
+    expect(roomNameFromCode('FAM.1B', 'nl')).toBe('Familiekamer met een slaapkamer');
+    expect(roomNameFromCode('TWN.2B', 'nl')).toBe('Kamer met twee aparte bedden en twee slaapkamers');
+    expect(roomNameFromCode('DBL.VM', 'nl')).toBe('Tweepersoonskamer');
+  });
+  it('has a Dutch name for every type it knows in English, and none for an unknown one', () => {
+    for (const code of ['DBL', 'ROO', 'DBT', 'TWN', 'SGL', 'SUI', 'TPL', 'FAM', 'DUS', 'APT', 'QUA', 'JSU', 'STU', 'BED', 'VIL', 'CTG', 'BUN', 'CUE', 'CHA', 'HOM', 'CAB', 'TWH', 'TLN', 'LOD', 'MH', 'BOA']) {
+      expect(roomNameFromCode(code)).toBeTruthy();
+      expect(roomNameFromCode(code, 'nl')).not.toMatch(/undefined|^$/);
+    }
+    expect(roomNameFromCode('ZZZ.ST', 'nl')).toBeNull();
+  });
+});
