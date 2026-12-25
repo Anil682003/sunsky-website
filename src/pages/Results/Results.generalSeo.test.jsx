@@ -63,6 +63,7 @@ beforeEach(() => {
   seoDown = false;
   records = {
     '/alle-vakanties/turkije': record('/alle-vakanties/turkije', 'Vakantie naar Turkije boeken'),
+    '/alle-vakanties/egypte': record('/alle-vakanties/egypte', 'Welke vakantieregio in Egypte past bij jou?'),
     '/alle-vakanties/turkije/antalya': record('/alle-vakanties/turkije/antalya', 'Vakantie Antalya'),
     '/alle-vakanties/zuid-korea': { status: 'OK', authored: false, canonicalPath: '/alle-vakanties/zuid-korea', h1: null },
   };
@@ -71,7 +72,7 @@ beforeEach(() => {
     if (u.includes('/website/seo/')) asked.push(decodeURIComponent(u));
     if (u.includes('/website/seo/') && seoDown) return Promise.reject(new Error('Network Error'));
     if (u.includes('/seo/place-paths')) {
-      return Promise.resolve({ data: { data: { countries: { TR: 'turkije', KR: 'zuid-korea' }, destinations: { AYT: 'turkije/antalya', BJV: 'turkije/bodrum' }, combined: {} } } });
+      return Promise.resolve({ data: { data: { countries: { TR: 'turkije', EG: 'egypte', KR: 'zuid-korea' }, destinations: { AYT: 'turkije/antalya', BJV: 'turkije/bodrum' }, combined: {} } } });
     }
     if (u.includes('/seo/resolve')) {
       const page = records[decodeURIComponent(u.split('path=')[1])];
@@ -96,6 +97,24 @@ describe('general SEO text on the results page', () => {
     expect(screen.queryByRole('heading', { level: 2, name: /^Over/ })).toBeNull();
     fireEvent.click(more());
     expect(screen.getByRole('heading', { level: 2, name: 'Over Vakantie naar Turkije boeken' })).toBeTruthy();
+  });
+
+  // Levent, 25 Dec 2026: Turkey and Egypt searched from the homepage kept the general heading.
+  it.each([
+    ['TR', 'Turkije', 'Vakantie naar Turkije boeken'],
+    ['EG', 'Egypte', 'Welke vakantieregio in Egypte past bij jou?'],
+  ])('the homepage search, which names the country twice (%s)', async (code, label, title) => {
+    show(`destination=${code}&destinationLabel=${label}&countries=${code}`);
+    await waitFor(() => expect(h1()).toBe(title));
+    expect(screen.getByText(`Intro ${title}.`)).toBeTruthy();
+    expect(more()).toBeTruthy();
+  });
+
+  it('two countries from the homepage: no text of either', async () => {
+    show('destination=TR&destinationLabel=2%20landen&countries=TR,EG');
+    await settled();
+    expect(h1()).toBe('Ontdek onze vakanties');
+    expect(more()).toBeNull();
   });
 
   it('one destination: its own text, not its country\'s', async () => {

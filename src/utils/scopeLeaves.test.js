@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { scopeLeaves, scopeLeafCount, zoneKey, zoneCity } from './scopeLeaves';
+import { scopeLeaves, scopeLeafCount, zoneKey, zoneCity, singleDestination } from './scopeLeaves';
 
 // Antalya and Bodrum are Turkish, Malaga is Spanish — the cascade's level-2 list.
 const CITIES = [
@@ -57,5 +57,17 @@ describe('scopeLeaves', () => {
   it('keys an area by city and zone, since a zoneCode repeats across cities', () => {
     expect(zoneKey({ destinationCode: 'AYT', zoneCode: 16 })).toBe('AYT:16');
     expect(zoneCity('AYT:16')).toBe('AYT');
+  });
+});
+
+describe('singleDestination', () => {
+  it('a country named twice is that country, not a second place', () => {
+    expect(singleDestination('TR', ['TR'])).toBe('');
+    expect(singleDestination('TR', ['EG', 'TR'])).toBe('');
+  });
+  it('a real destination stays, with or without a country', () => {
+    expect(singleDestination('AYT', ['TR'])).toBe('AYT');
+    expect(singleDestination('AYT')).toBe('AYT');
+    expect(singleDestination(null, ['TR'])).toBe('');
   });
 });

@@ -14,6 +14,15 @@ export const zoneKey  = (z) => `${z.destinationCode}:${z.zoneCode}`;
 export const zoneCity = (key) => String(key).split(':')[0];
 
 /**
+ * PURE. The single `destination` of a results address, or '' when it only repeats a country.
+ * The homepage search sends a whole country twice, ?destination=TR&countries=TR. Read as a place
+ * of its own, "TR" made one country two places: the general heading, and no country SEO text
+ * (Levent, 25 Dec 2026, 04B.6.13).
+ */
+export const singleDestination = (destination, countries = []) =>
+  (destination && !countries.includes(destination) ? destination : '');
+
+/**
  * The leaves of a scope, tier by tier.
  *
  * @param {{countries?:string[], destinations?:string[], zones?:string[]}} scope

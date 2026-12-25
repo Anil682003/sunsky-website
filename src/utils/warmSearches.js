@@ -11,6 +11,7 @@
 
 import { bandByLabel, bandForNights, daysToNights, stayNights, stayCheckOut, withinStayNightLimit, MAX_TRAVEL_DAYS } from './durations.js';
 import { defaultSearchContext } from './searchDefaults.js';
+import { singleDestination } from './scopeLeaves.js';
 
 export const PAGE_SIZE = 20;          // Results.jsx PAGE_SIZE
 export const COUNT_PAGE_SIZE = 100;   // the Travel-time counts ask for 100 (Results.jsx)
@@ -28,7 +29,7 @@ const nightsBetween = (ci, co) => {
 export function linkScope(params) {
   const countries = csv(params.get('countries'));
   const dests = [...new Set([...csv(params.get('destinations')), ...csv(params.get('cities'))])];
-  const legacy = params.get('destination') || '';
+  const legacy = singleDestination(params.get('destination'), countries);
   const explicit = dests.length ? dests : (legacy ? [legacy] : []);
   const emptySearch = !countries.length && !explicit.length;
   return { countries, destinations: explicit, zones: csv(params.get('zones')), emptySearch };

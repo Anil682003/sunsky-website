@@ -20,7 +20,7 @@ import {
   packageTotal, cheapestPackage,
 } from './packageResults';
 import { readSearchState, writeSearchState } from './searchState';
-import { zoneKey, scopeLeaves } from '../../utils/scopeLeaves';
+import { zoneKey, scopeLeaves, singleDestination } from '../../utils/scopeLeaves';
 import HotelImg from '../../components/HotelImg/HotelImg';
 import { hotelImageChain, cardPhotoVariant } from '../../utils/hotelImage';
 import HotelPhotoFallback from '../../components/HotelPhotoFallback/HotelPhotoFallback';
@@ -717,7 +717,7 @@ function ResultsSearch({ baseQuery = null, seo = null }) {
   // (Hotelbeds destination codes) — treat them as scope destinations, same as `destinations`.
   const urlCities       = params.get('cities')       || '';
   const urlZones        = params.get('zones')        || '';
-  const legacyDest      = params.get('destination')  || '';
+  const legacyDest      = singleDestination(params.get('destination'), csv(urlCountries));
   const urlLabel        = params.get('destinationLabel') || params.get('label') || '';
   // A holiday type's "Show all" (Zonvakanties, Stedentrips…): the type travels by name and its
   // places are looked up here, so nothing appears ticked in the Where filter (Levent 23 Oct:
