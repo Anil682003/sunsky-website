@@ -1,6 +1,6 @@
 /* Header destination/hotel search: a plain rounded field with a magnifier, white with a warm
    hairline so it sits cleanly on the cream bar (--nav-bg), and a blue ring while focused.
-   The dropdown hangs from it at exactly its width. */
+   The dropdown hangs from it, centred, as wide as the hotel names need (dropdownWidth.js). */
 .wrap {
   display: flex; align-items: center;
   width: 100%; height: 42px;
@@ -63,11 +63,10 @@
 .clear:hover { background: rgba(15, 40, 100, 0.12); color: var(--text, #10203a); }
 
 /* ── Dropdown (shared by idle panel and results manifest) ── */
-/* Exactly the width of the field it drops from — left:0/right:0 against the
-   relatively-positioned .wrap, not an independently-sized panel. The manifest
-   is never wider than the field that opened it. */
+/* At least the width of the field it drops from (left:0/right:0 until measured), and up to 700px
+   when a hotel name needs it: dropdownWidth.js sets the width and keeps it centred. */
 .dropdown {
-  position: absolute; top: calc(100% + 11px); left: 0; right: 0;
+  position: absolute; top: calc(100% + 11px); left: 0; right: 0; box-sizing: border-box;
   background: #fff;
   border: 1px solid rgba(15, 40, 100, 0.08);
   border-radius: 16px;
@@ -76,6 +75,12 @@
   animation: dsIn 0.2s var(--ease, ease) both;
 }
 @keyframes dsIn { from { opacity: 0; transform: translateY(-6px) scale(0.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+/* A longer name arrived while the panel is open. */
+.dropdownGrows { transition: width 0.2s var(--ease, ease), left 0.2s var(--ease, ease); }
+/* While the names are measured (never painted): each on one line, and nothing else counts. */
+.dropdown[data-measuring] .itemMain { white-space: nowrap; }
+.dropdown[data-measuring] :is(.itemSub, .chipRow, .state, .browse, .tallyStrip) { display: none; }
 
 /* The header row of the results list. */
 .tallyStrip {
@@ -157,14 +162,16 @@
 .flagEmoji { font-size: var(--fs-card-title); line-height: 1; }
 
 .itemText { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 2px; }
-.itemMainRow { display: flex; align-items: center; gap: 7px; min-width: 0; }
+/* The stars drop below a name that needs the whole line, rather than squeezing it. */
+.itemMainRow { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; min-width: 0; }
 .itemMain {
   font-size: var(--fs-body); font-weight: 600; color: var(--text, #10203a);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.1px;
+  /* The whole name, always: on a second line when it does not fit, never cut off with "...". */
+  min-width: 0; overflow-wrap: anywhere; letter-spacing: -0.1px;
 }
 .itemSub {
   font-size: var(--fs-small); font-weight: var(--fw-small); color: var(--text-sec, #5e7291);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .stars { display: inline-flex; align-items: center; gap: 1px; color: var(--sun-gold, #ffc233); flex-shrink: 0; }
 
@@ -177,6 +184,9 @@
 .tagDest  { background: rgba(31, 79, 216, 0.05); border: 1px solid rgba(31, 79, 216, 0.30); color: var(--blue-deep, #1f4fd8); }
 /* Same blue as Place, filled rather than outlined — an area is a narrower kind of place. */
 .tagZone  { background: rgba(31, 79, 216, 0.13); border: 1px solid rgba(31, 79, 216, 0.42); color: var(--blue-deep, #1f4fd8); }
+
+/* On a phone the name gets the label's room; the heading above the rows says the same. */
+@media (max-width: 600px) { .tag { display: none; } }
 
 /* ── Popular chips (idle panel) ── */
 .chipRow { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 12px 12px; }
@@ -220,5 +230,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .dropdown, .spinner, .itemRise, .chip, .caret { animation: none; }
-  .wrap, .stub { transition: none; }
+  .wrap, .stub, .dropdownGrows { transition: none; }
 }

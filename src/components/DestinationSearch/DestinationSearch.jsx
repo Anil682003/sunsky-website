@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { searchDestinationsAndHotels } from '../../api/filters';
 import { preferenceStorage } from '../../utils/deviceStorage';
 import styles from './DestinationSearch.module.css';
+import useDropdownWidth from './dropdownWidth';
 import { useTranslation } from 'react-i18next';
 import { localLabel } from '../../utils/englishLabel';
 import { geoCountryName } from '../../utils/countryName';
@@ -302,6 +303,9 @@ export default function DestinationSearch({ onSelect, onGo, onBrowseAll, suggest
   const showResults = open && hasQuery;
   // Before typing: recents (returning visitors) + popular chips (everyone).
   const showIdle = open && !hasQuery && (recents.length > 0 || suggestions.length > 0);
+  // One panel for both lists, so going from the recent searches to the results grows it in place.
+  const listed = useMemo(() => [results, recents, language], [results, recents, language]);
+  const { panelRef, box } = useDropdownWidth(boxRef, showIdle || showResults, showIdle ? 'idle' : listed);
   const nHotels = results.hotels.length;
   const nDests = results.destinations.length;
   const nZones = results.zones.length;
@@ -334,9 +338,15 @@ export default function DestinationSearch({ onSelect, onGo, onBrowseAll, suggest
       </div>
       {query && <button type="button" className={styles.clear} onClick={clear} aria-label={t('destSearch.clear', 'Clear')}>×</button>}
 
+      {(showIdle || showResults) && (
+      <div
+        ref={panelRef}
+        className={`${styles.dropdown} ${box?.grows ? styles.dropdownGrows : ''}`}
+        style={box ? { left: box.left, right: 'auto', width: box.width } : undefined}
+      >
       {/* ── Idle panel: recents + popular, before anything is typed ── */}
       {showIdle && (
-        <div className={styles.dropdown}>
+        <>
           {recents.length > 0 && (
             <div className={styles.section}>
               <div className={styles.group}><ClockIcon /><span>{t('destSearch.recentSearches', 'Recent searches')}</span></div>
@@ -388,12 +398,12 @@ export default function DestinationSearch({ onSelect, onGo, onBrowseAll, suggest
               </div>
             </div>
           )}
-        </div>
+        </>
       )}
 
       {/* ── Results manifest ── */}
       {showResults && (
-        <div className={styles.dropdown}>
+        <>
           {flat.length > 0 && (
             <div className={styles.tallyStrip}>
               <span className={styles.tally}>
@@ -506,7 +516,9 @@ export default function DestinationSearch({ onSelect, onGo, onBrowseAll, suggest
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M5 12h14M12 5l7 7-7 7" /></svg>
             </button>
           )}
-        </div>
+        </>
+      )}
+      </div>
       )}
     </div>
   );
