@@ -62,7 +62,6 @@ import ShareSheet from '../../components/ShareSheet/ShareSheet';
 import StayBar from '../../components/StayBar/StayBar';
 import { ratingLabel } from '../../utils/rating';
 import { dobsMatchAges, cleanChildAges } from '../../utils/childDob';
-import { useTicketTerms } from '../../utils/ticketTerms';
 import { loadPax, savePax, hasPaxParams, agesForCheckIn, validOccupancy } from '../../utils/paxStore';
 import { earliestCheckInISO, lastDateFor, departsTooSoon, MIN_LEAD_HOURS } from '../../utils/leadTime';
 import {
@@ -1874,7 +1873,6 @@ function HeroPhoto({ src, seed, onFail, ...rest }) {
 
 export default function HotelDetail() {
   const { t } = useTranslation('hotelDetail');
-  const ticketTerms = useTicketTerms();
   /**
    * Two routes reach this page and only one of them has the code in the URL.
    *
@@ -6456,12 +6454,6 @@ export default function HotelDetail() {
                           )}
                         </span>
                       </div>
-                      {liveFlight && (
-                        <div className="overview-trip-row">
-                          <span className="overview-trip-k">{ICON.plane}<span>{t('common:ticketTerms.title', 'Cancelling the flight')}</span></span>
-                          <span className="overview-trip-v">{t('common:ticketTerms.short', 'Non-refundable')}<FilterHint text={ticketTerms} /></span>
-                        </div>
-                      )}
                       {liveFlight?.baggage && (() => {
                         const checked = checkedAllowance(liveFlight.baggage);
                         const cabin = cabinAllowance(liveFlight.baggage);

@@ -245,6 +245,8 @@ describe('the live check asks about the package the card priced', () => {
     expect(row('bagage')).toHaveTextContent(/persoonlijk item: inbegrepen/i);
     expect(row('bagage')).toHaveTextContent(/handbagage: 8 kg/i);
     expect(row('bagage')).toHaveTextContent(/ruimbagage: 20 kg/i);
+    // The ticket's cancellation term is in the conditions, not repeated here (Levent, 25 Dec 2026).
+    expect(row('annulering van de vlucht')).toBeUndefined();
 
     // Price details: the party and the trip price; the total band naming the party; and the
     // average per person DIRECTLY UNDER the total (Price Display brief, 26 Nov 2026).
