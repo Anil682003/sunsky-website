@@ -209,10 +209,11 @@ describe('flight type — direct, with stop(s), or all', () => {
     expect(applyFlightFilters(flights, { direct: true })).toHaveLength(1);
   });
 
-  it('offers the group only when the set holds both kinds', () => {
+  it('offers the group whenever there are flights, with its count, also at 0 (V2.1 REV D §5.1A)', () => {
     expect(flightFacets(flights).type).toEqual({ direct: 1, stops: 2, all: 3 });
-    expect(flightFacets([flight(), flight()]).type).toBeNull();
-    expect(flightFacets([flight({ stops: 1 })]).type).toBeNull();
+    expect(flightFacets([flight(), flight()]).type).toEqual({ direct: 2, stops: 0, all: 2 });
+    expect(flightFacets([flight({ stops: 1 })]).type).toEqual({ direct: 0, stops: 1, all: 1 });
+    expect(flightFacets([]).type).toBeNull();
   });
 });
 

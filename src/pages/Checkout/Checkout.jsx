@@ -1306,7 +1306,7 @@ function CheckoutContent({ stripe, elements }) {
   // The flight's own times against the hotel dates being booked, checked again here (Levent,
   // 3 Dec 2026: "Revalidate the selected flight and hotel dates in checkout"; Frontend Logic
   // Master §2): check-in is the outbound's local landing date, check-out the return's local
-  // departure date, the day before when it leaves before 04:00. A flight whose times make another
+  // departure date, whatever the hour. A flight whose times make another
   // stay is not booked with these hotel dates. Only a proven difference stops the booking: legs
   // whose dates cannot be read are left to the supplier checks, as before.
   const stayMismatch = (() => {
@@ -1871,9 +1871,9 @@ function CheckoutContent({ stripe, elements }) {
      Everything here is derived from what the booking already carries. Where a fact is not
      in the data — travel class, for one, which no supplier on this page sends — the line
      is left out rather than filled with a plausible guess. */
-  // A trip with flights runs from the outbound to the return departure (booking.trip, from the
+  // A trip with flights runs from the outbound departure to the landing home (booking.trip, from the
   // hotel page), which is what the traveller picked ("9 days"); its hotel nights can be fewer
-  // (a night flight out, an early flight home), and printing them as the trip read as a shorter
+  // (a night flight out or home), and printing them as the trip read as a shorter
   // holiday than the one chosen (Levent, 3 Dec 2026). Without a flight the stay is the trip.
   const trip = booking.trip?.from && booking.trip?.to && Number(booking.trip?.days) > 0 ? booking.trip : null;
   const travelDays = trip ? Number(trip.days) : Number(booking.nights) > 0 ? Number(booking.nights) + 1 : null;

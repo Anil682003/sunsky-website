@@ -3,18 +3,20 @@
 // cheapest live fare of the hotel stay dates (7 Oct 2026).
 //
 // A package's flight dates are not its stay dates: an overnight flight lands the day after it
-// leaves, and an early-morning return leaves the hotel the evening before. Searching flights on
+// leaves. Searching flights on
 // the stay dates priced a different flight than the card had, sometimes on the wrong day.
 //
 // The card opens the hotel page in a NEW TAB, so everything rides in the query string:
 //   pkgOut / pkgBack  the legs of each direction, `AIRLINE|NUMBER|YYYY-MM-DDTHH:MM` joined by `~`
 //   pkgDep / pkgRet   the flight departure dates (outbound, return)
+//   pkgHome           the date the return lands home (the day after pkgRet when it flies overnight)
 //   pkgFrom / pkgTo   the departure and arrival airports
 //   pkgFlight         the flight price the card was priced with (the whole party)
 //   pkgDays           the trip length in days
 // The stay is `checkIn` / `checkOut`, as before.
 
 import { baggageOf } from './flightFilters';
+import { packageTravelDays } from './durations';
 
 const up = (s) => String(s ?? '').trim().toUpperCase();
 const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v ?? ''));
@@ -98,6 +100,24 @@ export function legsMatch(pkgLegs = [], liveLegs = []) {
   });
 }
 
+/** The local date a cached offer's return lands home, or null when it is not stated (never guessed). */
+const homeDateOfOffer = (f) => {
+  const legs = f?.inbound?.legs || [];
+  const d = String(f?.inbound?.arrivalDate || legs[legs.length - 1]?.arrival || '').slice(0, 10);
+  return isDate(d) ? d : null;
+};
+
+/**
+ * PURE. The days a trip really takes, home to home: from the day the outbound leaves to the day the
+ * return lands, both counted (V2.1 REV D §4.1). An 8-day search whose return lands after midnight
+ * is a 9-day trip. `flight.travelDays`, the length searched, when the landing is not stated.
+ */
+export const actualTravelDays = (flight) =>
+  packageTravelDays(flight?.outbound?.departureDate, homeDateOfOffer(flight)) ?? (Number(flight?.travelDays) || null);
+
+/** The local date a flight of the page (retLegs) lands home, or null. */
+export const homeDateOf = (f) => datePartOf(f?.retLegs?.[f.retLegs.length - 1]?.arrival);
+
 /**
  * A package from the admin's package search (a /packages hotel) or the hotel page's matrix (a
  * cell), in the one shape this page reads. Null when it does not carry a complete round trip.
@@ -111,7 +131,7 @@ export function packageFromOffer(offer) {
   const pkg = {
     from: up(offer?.departureAirport || f?.outbound?.origin),
     to: up(offer?.arrivalAirport || f?.outbound?.destination),
-    depdate, retdate,
+    depdate, retdate, homedate: homeDateOfOffer(f),
     checkin: offer?.stay?.checkin || null,
     checkout: offer?.stay?.checkout || null,
     nights: nightsOf(offer?.stay?.checkin, offer?.stay?.checkout),
@@ -137,6 +157,7 @@ export function packageParams(offer) {
     pkgDep: p.depdate, pkgRet: p.retdate, pkgFrom: p.from, pkgTo: p.to,
   };
   if (p.flightPrice != null) out.pkgFlight = String(p.flightPrice);
+  if (p.homedate) out.pkgHome = p.homedate;
   if (p.travelDays) out.pkgDays = String(p.travelDays);
   if (p.checkedBag != null) out.pkgBag = p.checkedBag ? '1' : '0';
   return out;
@@ -150,7 +171,7 @@ export function packageFromParams(get) {
   const checkout = g('checkOut');
   const pkg = {
     from: up(g('pkgFrom')), to: up(g('pkgTo')),
-    depdate: g('pkgDep'), retdate: g('pkgRet'),
+    depdate: g('pkgDep'), retdate: g('pkgRet'), homedate: isDate(g('pkgHome')) ? g('pkgHome') : null,
     checkin, checkout,
     nights: nightsOf(checkin, checkout),
     travelDays: Number(g('pkgDays')) || null,
@@ -251,6 +272,8 @@ export function matrixDays(cells) {
       perPerson: priced ? Number(c.pricePerPerson) || null : null,
       nights: pkg?.nights || Number(c.stay?.nights) || null,
       travelDays: Number(c.travelDays) || null,
+      // What the date shows: the days up to the landing at home (`travelDays` is the length searched).
+      tripDays: actualTravelDays(c.flight) ?? (Number(c.travelDays) || null),
       state: c.state,
       cheapest: !!c.cheapest,
       currency: c.currency || 'EUR',
@@ -272,35 +295,24 @@ export function matrixDays(cells) {
 }
 
 // ── the hotel stay a flight's own times give ─────────────────────────────────────
-// The admin builds every package's stay from its flight (sunsky-admin packageDates.service.js,
-// rule 18): check-in is the outbound's LOCAL landing date, check-out the return's LOCAL departure
-// date, the day before when it leaves before 04:00. The live list holds other flights on the same
+// The admin builds every package's stay from its flight (sunsky-admin packageDates.service.js):
+// check-in is the outbound's LOCAL landing date, check-out the return's LOCAL departure date,
+// whatever the hour (V2.1 REV D §4.1, 25 Dec 2026). The live list holds other flights on the same
 // days, and the cheapest of them can land a day earlier than the stay starts: Jasmine Palace,
 // 5 Apr 2027 from CGN, 9 days (Levent, 3 Dec 2026): the package flew VF 12:05 → HRG 01:30 on
 // 6 Apr, stay 6 → 12 Apr; the page took Pegasus 01:50 → 09:15 on 5 Apr, a night with no hotel.
 
 const datePartOf = (v) => { const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(v ?? '').trim()); return m ? m[1] : null; };
-const minutesOf = (v) => {
-  const m = /(?:^|[T\s])(\d{1,2}):(\d{2})/.exec(String(v ?? '').trim());
-  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return null;
-  return Number(m[1]) * 60 + Number(m[2]);
-};
-const dayBefore = (iso) => new Date(Date.parse(`${iso}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-
 /**
  * PURE. The stay a flight of the page (outLegs / retLegs) makes: { checkin, checkout }, by the
- * admin's rule above. Null when its landing date or its return date cannot be read. A return with
- * no time keeps its own date (the admin's rule: never shorten a stay on a guess).
+ * admin's rule above. Null when its landing date or its return date cannot be read.
  */
 export function stayOfFlight(f) {
   const outLegs = f?.outLegs || [];
   const retLegs = f?.retLegs || [];
   const checkin = datePartOf(outLegs[outLegs.length - 1]?.arrival);
-  const back = retLegs[0]?.departure;
-  const backDate = datePartOf(back);
-  if (!checkin || !backDate) return null;
-  const min = minutesOf(back);
-  return { checkin, checkout: min != null && min < 4 * 60 ? dayBefore(backDate) : backDate };
+  const checkout = datePartOf(retLegs[0]?.departure);
+  return checkin && checkout ? { checkin, checkout } : null;
 }
 
 /**

@@ -13,12 +13,13 @@
 //
 //   HOTEL ONLY  stay days = (check-out − check-in) + 1, nights = check-out − check-in.
 //               8 days from 25 Oct is check-out 1 Nov and 7 nights.
-//   PACKAGE     travel days run from the OUTBOUND DEPARTURE date to the RETURN DEPARTURE date.
+//   PACKAGE     the travel days a customer searches run from the OUTBOUND DEPARTURE date to the
+//               RETURN DEPARTURE date (the days shown run to the landing at home, one more when
+//               the return flies overnight: packageHandoff.actualTravelDays).
 //               The hotel nights come separately from the flight TIMES and are NOT days − 1:
 //               check-in is the local arrival date, check-out is the return flight's local
-//               departure date, except a departure between 00:00 and 03:59, which checks out
-//               the PREVIOUS day (04:00 exactly checks out the same day). A red-eye home is one
-//               night fewer than the day count suggests, and quoting it as one more is a room
+//               departure date, whatever the hour (V2.1 REV D §4.1). An overnight flight out is
+//               one night fewer than the day count suggests, and quoting it as one more is a room
 //               the customer was never sold.
 //
 // So package hotel nights are NOT derivable here: they need the chosen flight's times, which is
@@ -214,9 +215,9 @@ export function stayCheckOut(checkIn, days) {
  * PACKAGE travel days: outbound departure date to return departure date, inclusive.
  *
  * Both arguments are DEPARTURE dates (spec 3.4), so a trip leaving 25 Oct and flying home on
- * 1 Nov is 8 travel days. It deliberately says nothing about hotel nights: a return flight at
- * 01:30 checks the room out on 31 Oct, so the same 8 travel days can be 6 nights or 7 depending
- * on the flight times, and only the API knows which. Never pass this through `stayDaysToNights`.
+ * 1 Nov is 8 travel days. It deliberately says nothing about hotel nights: an outbound
+ * landing after midnight checks in on 26 Oct, so the same 8 travel days can be 6 nights or 7
+ * depending on the flight times, and only the API knows which. Never pass this through `stayDaysToNights`.
  *
  * @returns {number|null} null when either date is unusable or the return precedes the outbound.
  */

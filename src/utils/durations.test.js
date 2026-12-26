@@ -167,8 +167,8 @@ describe('packageTravelDays / packageReturnDate (PACKAGE)', () => {
   });
 
   // THE BUG THIS SPLIT EXISTS FOR. A package's hotel nights are not its travel days minus one:
-  // they come from the flight times, and a return flight before 04:00 checks the room out the
-  // previous day (spec 3.4). So nothing here may be fed through the stay formulas, and nothing
+  // they come from the flight times, and an outbound landing after midnight starts the stay the
+  // next day. So nothing here may be fed through the stay formulas, and nothing
   // here pretends to know the nights.
   it('says nothing about hotel nights', () => {
     const days = packageTravelDays('2026-10-25', '2026-11-01');

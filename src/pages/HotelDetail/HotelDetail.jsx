@@ -17,7 +17,6 @@ import { moneyCompact, moneyFull, formatAmount, NBSP } from '../../utils/money';
 import { localLabel } from '../../utils/englishLabel';
 import { rememberDestCode } from '../../utils/favDest';
 import { roundHotelStay, roundStayTotal, perPersonFrom } from '../../utils/priceRounding';
-import { roundSelling } from '../../utils/pricingRounding';
 import { partyRoundingActive, baseForParty } from '../../utils/partyRounding';
 import { NO_MARGINS, fetchMargins, withRoomMargins, packageMarginOf } from '../../utils/margins';
 import { round2 } from '../../utils/marginRules';
@@ -55,7 +54,7 @@ import { journeyMinutes, legMinutes, layoverMinutes } from '../../utils/flightTi
 // here (spec 3.6). `useDepartureAirports` is what loads it on a hotel page opened in a new tab.
 import { DEFAULT_ORIGIN, normaliseOrigin, getDepartureAirports } from '../../utils/airports';
 import { useDepartureAirports } from '../../hooks/useDepartureAirports';
-import { pickPriorityIndex, pickPriorityFlight } from '../../utils/flightPriority';
+import { pickPriorityIndex } from '../../utils/flightPriority';
 import AirlineMark from '../../components/AirlineMark/AirlineMark';
 import RatingMarks from '../../components/RatingMarks/RatingMarks';
 import ShareSheet from '../../components/ShareSheet/ShareSheet';
@@ -86,9 +85,10 @@ import { roomNamesOf, shownRoomName, shownRoomNames } from '../../utils/roomLabe
 import { readRestore, makeRestore, saveRestore, consumeRestore } from './selectionRestore';
 import {
   packageFromParams, packageApplies, flightQuestion, confirmBody, mergePackageFlight, PACKAGE_FLIGHT,
-  stayFitIndexes, matchStayFlights, flightIsPackage,
+  stayFitIndexes, matchStayFlights, flightIsPackage, homeDateOf,
 } from '../../utils/packageHandoff';
 import { flightAsPackage, saveChanges, losesCheckedBag, withLiveFare } from './flightSave';
+import { airportsFromStored, airportOffer } from './storedAirports';
 import { usePackageMatrix, sevenColumns } from './usePackageMatrix';
 import { usePackageAirports } from '../../hooks/usePackageAirports';
 import { usePackageDepartureDates, makeIsUnavailable, makeDurationUnavailable, departureSummary } from '../../hooks/usePackageDepartureDates';
@@ -524,10 +524,10 @@ const dayLabel = (nights) => {
   const d = nightsToDays(nights);
   return i18n.t('hotelDetail:stayBar.daysChip', { count: d, defaultValue: `${d} ${d === 1 ? 'day' : 'days'}` });
 };
-// A matrix date's length is its TRIP (travelDays), not hotel nights + 1: a flight landing after
+// A matrix date's length is its TRIP (tripDays, home to home), not hotel nights + 1: a flight landing after
 // midnight starts the hotel a day later, so a 6-day trip can have 4 hotel nights (1046866, 1 Nov 2026).
-const cellDayLabel = (p) => (p.travelDays
-  ? i18n.t('hotelDetail:stayBar.daysChip', { count: p.travelDays, defaultValue: `${p.travelDays} ${p.travelDays === 1 ? 'day' : 'days'}` })
+const cellDayLabel = (p) => (p.tripDays
+  ? i18n.t('hotelDetail:stayBar.daysChip', { count: p.tripDays, defaultValue: `${p.tripDays} ${p.tripDays === 1 ? 'day' : 'days'}` })
   : dayLabel(p.nights));
 // The floor for the fare strip and every date field on this page: 24 hours from now, in
 // BELGIAN time (see utils/leadTime.js). The strip pages backwards to that day and no further,
@@ -1719,7 +1719,7 @@ function FlightCard({ f, selected, cheapest, banner, option, onSelect, onChange,
                       : <b>{moneyCompact(perPerson, { sign: true })}</b>}
                   </span>
                 )}
-                <span className="fc-swing-cap">{i18n.t('hotelDetail:flightCard.perPerson', 'per person')}</span>
+                <span className="fc-swing-cap">{perPerson == null ? i18n.t('hotelDetail:rooms.checkPrice', 'Check price') : i18n.t('hotelDetail:flightCard.perPerson', 'per person')}</span>
                 <span className="fc-radio" aria-hidden="true" />
               </button>
             )}
@@ -2218,6 +2218,10 @@ export default function HotelDetail() {
   const urlPkg = useMemo(() => packageFromParams((k) => searchParams.get(k)), [searchParams]);
   const [pkgPick, setPkgPick] = useState(() => restored?.pkgPick ?? null);
   const pkgMode = transport === 'package';
+  // Hotel Only + Add Flight (V2.1 REV D §4.3): the stay the traveller chose is binding. Only flights
+  // leaving and landing on its check-in date and leaving on its check-out date fit it; the date's own
+  // package never changes its nights. Until the traveller picks other dates here.
+  const stayFixed = pkgMode && (ovr.fixedStay ?? qp('fixedStay') === '1');
   // The airport on the results card the traveller opened (Levent, 26 Nov 2026). With no airport
   // chosen, Results may pick the cheapest one; once a card is opened, ITS airport is the offer.
   // The live check prices that airport on every date; a cheaper airport is only offered, with the
@@ -2502,7 +2506,7 @@ export default function HotelDetail() {
   // state is only a FALLBACK for a hotel the harvest hasn't covered yet: if the traveller picks
   // a date, the availability response carries a live rating we adopt (see checkAvailability).
   const [review, setReview]         = useState(() => restoredLive?.review ?? null);
-  const [liveFlights, setLiveFlights] = useState(() => restoredLive?.flights ?? null); // {av, flights[]?, cheapest?, from?, checkin?, checkout?, probing?, alternatives?, unprobed?, serverMsg?}
+  const [liveFlights, setLiveFlights] = useState(() => restoredLive?.flights ?? null); // {av, flights[]?, cheapest?, from?, checkin?, checkout?, probing?, alternatives?, airportsUnknown?, checkingAirport?, askedPkg?, serverMsg?}
 
   // ── the page's one reading of "can this be booked" ──────────────────────────
   // Everything below asks these, never the raw objects. `unavailable()` cannot be built
@@ -2649,7 +2653,7 @@ export default function HotelDetail() {
   };
   useEffect(() => {
     if (autoLandRef.current || qp('auto') !== '1' || transport !== 'package' || !hotelCode || !destination) return;
-    if (ovr.checkIn || ovr.nights != null) return;
+    if (ovr.checkIn || ovr.nights != null || stayFixed) return;
     autoLandRef.current = true;
     landOnCheapestPackage(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2990,7 +2994,7 @@ export default function HotelDetail() {
     // package left from another one, and confirmed nothing.
     ? matrixColumns.days.map((d) => ({
       iso: d.iso, day: calDay(d.departure), date: calDate(d.departure), departure: d.departure,
-      price: d.price, pp: d.perPerson, currency: d.currency || 'EUR', nights: d.nights || nights, travelDays: d.travelDays || null,
+      price: d.price, pp: d.perPerson, currency: d.currency || 'EUR', nights: d.nights || nights, tripDays: d.tripDays || null,
       state: d.state, cheapest: d.cheapest, pkg: d.pkg, from: d.from, filler: !!d.filler,
     }))
     : usingLive
@@ -3105,7 +3109,7 @@ export default function HotelDetail() {
   // this ONE rule — before, the tick showed the link's date while the button still said "pick a
   // date", and only picking another day and back made it work.
   const urlDayChosen = !!(urlPkg && pickedISO && urlPkg.checkin === pickedISO);
-  const mustPickDay = pkgMode && useMatrix && !selectedISO && !urlDayChosen;
+  const mustPickDay = pkgMode && useMatrix && !selectedISO && !urlDayChosen && !stayFixed;
   // Position of the picked day IN THE VISIBLE WEEK, for the highlight alone. -1 once the
   // traveller has paged away from it, which correctly leaves no bar selected on screen — and -1
   // while no day is selected (mustPickDay), so the strip never ticks a day the button ignores.
@@ -3149,20 +3153,22 @@ export default function HotelDetail() {
   }, [fcStripEl, pickedIdx, fcStripDays]);
   // The picked day itself is read from the whole cache, NOT the visible week, so paging never
   // silently drops the traveller's chosen date out of the action card and the checkout hand-off.
-  const pickedEntry = (selectedISO && selectedDep && useMatrix && matrix.days.find((d) => d.departure === selectedDep && d.iso === selectedISO))
+  const keepsStay = (p) => !stayFixed
+    || (!!p && p.depdate === pickedISO && packageApplies(p, pickedISO, addDaysISO(pickedISO, nights)));
+  const pickedEntry = stayFixed ? (matrix.days.find((d) => d.pkg && keepsStay(d.pkg)) || null) : (selectedISO && selectedDep && useMatrix && matrix.days.find((d) => d.departure === selectedDep && d.iso === selectedISO))
     || (pickedISO ? byDate[pickedISO] : null);
   // The package the live check asks about: a date picked in the matrix, else the results card's
   // package on its own day, else the matrix's package for the day on screen (a date typed in the
   // search bar). It answers only its own stay (packageApplies); any other stay asks its dates.
   const pkgOffer = !pkgMode ? null
-    : (pkgPick || (urlPkg && urlPkg.checkin === pickedISO ? urlPkg : null) || pickedEntry?.pkg || null);
+    : (pkgPick || (urlPkg && urlPkg.checkin === pickedISO && keepsStay(urlPkg) ? urlPkg : null) || pickedEntry?.pkg || null);
   // The date on screen is the matrix's package for it — also when it was never clicked: the
   // page opens on the check-in of its link, and a trip-length chip only changes the nights. A
   // 7-day package of an overnight flight has 5 nights; kept at the link's 6, the live check asked
   // (and the checkout would have booked) 2 → 8 Jul, an 8-day trip, under "7 days" (Levent,
   // 16 Nov 2026, Delphin Diva). So adopt the package's nights as a click on the date does
   // (pickDay), keeping the trip length the matrix was asked for so it is not asked again.
-  const adoptNights = pkgMode && useMatrix && !pkgPick && !(urlPkg && urlPkg.checkin === pickedISO)
+  const adoptNights = pkgMode && useMatrix && !stayFixed && !pkgPick && !(urlPkg && urlPkg.checkin === pickedISO)
     && pickedEntry?.pkg?.checkin === pickedISO && Number(pickedEntry.pkg.nights) > 0
     ? Number(pickedEntry.pkg.nights) : null;
   useEffect(() => {
@@ -3191,13 +3197,16 @@ export default function HotelDetail() {
   const stayCo = stayCi ? addDaysISO(stayCi, nights) : baseCheckOut;
   const ownPkg = pkgMode && packageApplies(pkgOffer, stayCi, stayCo);
   const tripFrom = pkgMode ? ((ownPkg && pkgOffer.depdate) || pickedEntry?.departure || stayCi) : stayCi;
-  const tripTo = pkgMode ? ((ownPkg && pkgOffer.retdate) || pickedEntry?.pkg?.retdate || stayCo) : stayCo;
-  const tripDays = pkgMode && tripFrom && tripTo
-    ? Math.round((Date.parse(`${tripTo}T00:00:00Z`) - Date.parse(`${tripFrom}T00:00:00Z`)) / 86400000) + 1
-    : null;
-  const tripDayLabel = tripDays > 0
-    ? t('stayBar.daysChip', { count: tripDays, defaultValue: `${tripDays} ${tripDays === 1 ? 'day' : 'days'}` })
-    : dayLabel(nights);
+  // The day the return flight leaves, and the trip's last day: the day it lands home, which is the
+  // next one when it flies overnight (V2.1 REV D §4.1).
+  const backLeaves = pkgMode ? ((ownPkg && pkgOffer.retdate) || pickedEntry?.pkg?.retdate || stayCo) : stayCo;
+  const pkgHome = pkgMode ? (ownPkg ? pkgOffer.homedate : pickedEntry?.pkg?.homedate) : null;
+  const tripTo = pkgHome || backLeaves;
+  const daysLabelTo = (to) => {
+    const days = pkgMode ? packageTravelDays(tripFrom, to) : null;
+    return days ? t('stayBar.daysChip', { count: days, defaultValue: `${days} ${days === 1 ? 'day' : 'days'}` }) : dayLabel(nights);
+  };
+  const tripDayLabel = daysLabelTo(tripTo);
 
   // The picked day was live-checked and came back with NO bookable rooms. It stays selected
   // on screen (pickDay refuses re-picks, not the original selection), so the action card must
@@ -3326,6 +3335,8 @@ export default function HotelDetail() {
     // The results card's airport, held while the traveller has not chosen another (see cardFrom).
     if (holdCardAirport) url.searchParams.set('fromCard', cardFrom);
     else url.searchParams.delete('fromCard');
+    if (stayFixed) url.searchParams.set('fixedStay', '1');
+    else url.searchParams.delete('fixedStay');
     if (ovr.originPicked && ovr.origin) url.searchParams.set('pickedFrom', ovr.origin);
     else url.searchParams.delete('pickedFrom');
     // The birthdays survive a refresh with everything else, and LEAVE the URL the moment they
@@ -3338,14 +3349,14 @@ export default function HotelDetail() {
     // The card's package belongs to its own stay: a stay edited away from it leaves the link, so a
     // refresh never asks that package's flights for another stay.
     if (urlPkg && (urlCheckIn !== urlPkg.checkin || urlCheckOut !== urlPkg.checkout)) {
-      for (const k of ['pkgOut', 'pkgBack', 'pkgDep', 'pkgRet', 'pkgFrom', 'pkgTo', 'pkgFlight', 'pkgDays']) url.searchParams.delete(k);
+      for (const k of ['pkgOut', 'pkgBack', 'pkgDep', 'pkgRet', 'pkgHome', 'pkgFrom', 'pkgTo', 'pkgFlight', 'pkgDays']) url.searchParams.delete(k);
     }
     // The card's total goes with it, for the same reason: refreshed onto another stay, the page
     // falls back to that figure (`stayFrom`) until the strip answers, and would quote the card's
     // price for a date the card never priced.
     if (urlCheckIn !== paramCheckIn || urlCheckOut !== paramCheckOut) url.searchParams.delete('total');
     if (url.toString() !== window.location.href) window.history.replaceState(window.history.state, '', url);
-  }, [filtersTouched, selectedISO, urlCheckIn, urlCheckOut, paramCheckIn, paramCheckOut, sAdults, sChildren, sRooms, sOccupancy, sChildAges, sChildDobs, nights, transport, origin, urlPkg, holdCardAirport, cardFrom, ovr.originPicked, ovr.origin]);
+  }, [filtersTouched, selectedISO, urlCheckIn, urlCheckOut, paramCheckIn, paramCheckOut, sAdults, sChildren, sRooms, sOccupancy, sChildAges, sChildDobs, nights, transport, origin, urlPkg, stayFixed, holdCardAirport, cardFrom, ovr.originPicked, ovr.origin]);
 
   // Only a REAL "from" figure goes in the message; `stayFrom` already refuses the €0 the price
   // cache returns for an uncosted day and the total of a search that has since been edited.
@@ -3817,6 +3828,11 @@ export default function HotelDetail() {
   // made, leaves no bookable total: never the room alone, quietly booked as a hotel-only stay.
   const flightBlocked = transport === 'package' && (flightsFailed || flightsPriceUnknown || flightNeedsChoice);
   const liveFlight = !flightBlocked && selectedFlight >= 0 ? (allFlights[selectedFlight] || null) : null;
+  // The trip on screen ends when the flight on screen lands: another flight of the same return day
+  // can be home that evening or the next morning.
+  const shownTripTo = (pkgMode && liveFlight && liveFlight.retLegs?.[0]?.departure?.slice(0, 10) === backLeaves
+    && homeDateOf(liveFlight)) || tripTo;
+  const shownDayLabel = daysLabelTo(shownTripTo);
   // The card said "Ruimbagage inbegrepen" and the page's own choice has none: no fare with checked
   // baggage was sold live for this trip. Said next to the price, never a silent swap (Levent,
   // 22 Dec 2026). Not for a flight the traveller picked: that one is their choice.
@@ -3997,7 +4013,16 @@ export default function HotelDetail() {
     // so they stay on screen — clearing them forced a pointless second availability check.
     // Only the flight is re-resolved (and the transfer, when flights are toggled).
     if (keys.length && keys.every((k) => k === 'origin' || k === 'originPicked' || k === 'transport')) {
-      setOvr((p) => ({ ...p, ...patch }));
+      const addsFlight = patch.transport === 'package' && transport === 'hotel_only';
+      setOvr((p) => ({ ...p, ...patch, ...(addsFlight ? { fixedStay: true } : patch.transport === 'hotel_only' ? { fixedStay: false } : {}) }));
+      if (addsFlight) {
+        // Their hotel stay stays selected, and so does its room when the check below still has it.
+        const day = pd?.iso || baseCheckIn;
+        setPkgPick(null);
+        setSelectedISO(day); setSelectedDep(day);
+        setMCentre({ base: matrixBase, date: day });
+        keepRoomRef.current = liveRoom;
+      }
       invalidateFlights();          // orphan any in-flight flight response
       // A new airport (or flights switched off) is the traveller's own new choice, and a flight
       // picked from the old airport cannot fly from the new one.
@@ -4028,7 +4053,11 @@ export default function HotelDetail() {
     }
     // A new length of stay is a new trip length for the matrix (a picked date's length is kept
     // only until the traveller sets one), and a new check-in or party is a new package question.
-    setOvr((p) => ({ ...p, ...patch, ...(keys.includes('nights') ? { travelDays: undefined } : {}) }));
+    setOvr((p) => ({
+      ...p, ...patch, ...(keys.includes('nights') ? { travelDays: undefined } : {}),
+      ...(keys.includes('checkIn') || keys.includes('nights') ? { fixedStay: false } : {}),
+    }));
+    keepRoomRef.current = null;
     if (!keys.every((k) => k === 'childDobs' || k === 'board')) setPkgPick(null);
     // Every live result was priced under the OLD parameters, so it goes — a rate fetched for
     // dates the traveller has just changed must never stay on screen, let alone be bookable.
@@ -4123,12 +4152,18 @@ export default function HotelDetail() {
   // `liveFlights` without starting a new fetch must bump the id too (invalidateFlights),
   // or the orphaned response would land on the cleared screen.
   //
-  // Cache: raw supplier responses keyed by route+dates+pax, TTL 5 min. This is what makes
-  // the fallback probe free to apply — clicking "fly from AMS instead" replays the probe's
-  // cached response through the same transform instead of paying a second supplier call.
+  // Cache: raw supplier responses keyed by route+dates+pax, TTL 5 min, so going back to an
+  // airport that was just checked does not pay a second supplier call.
   const flightSeqRef = useRef(0);
   const flightCacheRef = useRef(new Map());
-  const invalidateFlights = () => { flightSeqRef.current += 1; };
+  // The live check of ANOTHER airport the traveller clicked, numbered apart: the package on screen
+  // stays while it runs, and anything that replaces that package drops its answer.
+  const altSeqRef = useRef(0);
+  // The room of a Hotel Only stay a flight is being added to: looked up again by the next check.
+  const keepRoomRef = useRef(null);
+  const roomPickRef = useRef(selectedRoom);
+  useEffect(() => { roomPickRef.current = selectedRoom; }, [selectedRoom]);
+  const invalidateFlights = () => { flightSeqRef.current += 1; altSeqRef.current += 1; };
   // The same race guard for the room check, which had none: an answer for a day the traveller
   // has since moved off landed on the new selection and quoted its rate there, as if it had
   // been checked for the new day. Anything that clears `liveRooms` bumps it (invalidateRooms).
@@ -4158,8 +4193,17 @@ export default function HotelDetail() {
     const codes = Object.entries(a).filter(([, st]) => (st?.trips || 0) > 0).map(([c]) => String(c).toUpperCase()).sort();
     return codes.length >= 2 ? codes : null;
   }, [pkgAirportsAround.arrivals]);
-  const searchFlightsRaw = (from, checkin, checkout) => {
-    const fq = flightQuestion(pkgOffer, checkin, checkout, destination);
+  // The package an airport is asked for on this stay: the offer's own, or the stored flight that
+  // airport was shown with (storedAirports), so the live check asks exactly that flight's dates.
+  const packageOfAirport = (from, checkin, checkout) => {
+    if (packageApplies(pkgOffer, checkin, checkout) && pkgOffer.from === from) return pkgOffer;
+    if (liveFlights?.checkin !== checkin || liveFlights?.checkout !== checkout) return null;
+    if (liveFlights.from === from) return liveFlights.askedPkg || null;
+    const alt = (liveFlights.alternatives || []).find((a) => a.code === from);
+    return alt?.flight ? { ...flightAsPackage(alt.flight, { from }), checkin, checkout } : null;
+  };
+  const searchFlightsRaw = (from, checkin, checkout, pkg = pkgOffer) => {
+    const fq = flightQuestion(pkg, checkin, checkout, destination);
     // Every arrival airport, on the package's own dates when there is one; the package's own
     // airport is always among them, so its flight is still found and confirmed as it is.
     const tos = arrivalCodes ? [...new Set([String(fq.to).toUpperCase(), ...arrivalCodes])] : [fq.to];
@@ -4207,20 +4251,33 @@ export default function HotelDetail() {
     setFlightPick((p) => (p && p.trip !== trip ? null : p));
     // No `keep`: this is a new question (a new day, a new airport), and carrying the old fare
     // forward would park a price nobody has quoted for this choice underneath it.
+    altSeqRef.current += 1;
+    const pkgHere = packageOfAirport(from, checkin, checkout);
     setLiveFlights({ av: checking({ sources: ['airtuerk'] }) });
+    askFlights(from, checkin, checkout, pkgHere).then((live) => {
+      if (seq !== flightSeqRef.current) return;
+      setLiveFlights(live);
+      // The other airports are read from the stored flights, never searched live here (REV D §3.4).
+      // Not after a failure: then the next step is a retry, not another airport.
+      if (live.probing) loadOtherAirports(from, checkin, checkout, seq);
+    });
+  };
+
+  // Ask one airport live for one stay: the search, and `pkgHere`'s own flight confirmed. Resolves
+  // to what `liveFlights` becomes; never rejects (a failure is an answer of its own).
+  const askFlights = (from, checkin, checkout, pkgHere) => {
     // The package's own flight is confirmed alongside the search: the search returns a capped
     // list, the confirm looks for exactly these flights (no cap). Only from the package's own
     // departure airport, and only for its own stay.
-    const pkgHere = packageApplies(pkgOffer, checkin, checkout) && pkgOffer.from === from ? pkgOffer : null;
     const confirmReq = pkgHere
       ? axiosInstance.post('/flight-availability/cached-search/confirm', confirmBody(pkgHere, flightParty), { timeout: SUPPLIER_TIMEOUT }).then(({ data }) => data)
       : Promise.resolve(null);
-    Promise.allSettled([searchFlightsRaw(from, checkin, checkout), confirmReq]).then(([searched, confirmed]) => {
-      if (seq !== flightSeqRef.current) return;
+    const asked = { from, checkin, checkout, askedPkg: pkgHere && pkgHere !== pkgOffer ? pkgHere : null };
+    return Promise.allSettled([searchFlightsRaw(from, checkin, checkout, pkgHere || pkgOffer), confirmReq]).then(([searched, confirmed]) => {
       // A 502 (the supplier failed) carries its answer in the body: SOURCE_ERROR, never "gone".
       const conf = confirmed.status === 'fulfilled' ? confirmed.value : (confirmed.reason?.response?.data || null);
       const confFlights = conf?.flight && (conf.status === 'CONFIRMED' || conf.status === 'PRICE_CHANGED')
-        ? transformFlights({ results: { airtuerk: { flights: [conf.flight] } } }, from)
+        ? transformFlights({ results: { airtuerk: { flights: [conf.flight] } } }, from).filter((f) => flightIsPackage(f, pkgHere))
         : [];
       // The search failed: the package flight alone is still an answer; without it, the failure is.
       if (searched.status === 'rejected' && !confFlights.length) throw searched.reason;
@@ -4250,127 +4307,105 @@ export default function HotelDetail() {
         const av = noStayMatch
           ? unavailable({ confirmedBy: ['airtuerk'], detail: 'no-flight-for-stay' })
           : emptyFlightAnswer(data);
-        // No alternative probe on a failure, for the same reason the catch block below skips
-        // it: a supplier that is down is down for every airport. Both honest negatives DO get
-        // the probe: the airport an hour up the motorway is exactly what comes next.
-        if (av.state === AVAILABILITY.SOURCE_ERROR) {
-          setLiveFlights({ av, serverMsg: null, flights: [], from, checkin, checkout });
-          return;
-        }
-        setLiveFlights({ av, flights: [], from, checkin, checkout, probing: true, alternatives: null, unprobed: [], noStayMatch, ...pkgInfo });
-        probeAlternatives(from, checkin, checkout, seq);
-        return;
+        if (av.state === AVAILABILITY.SOURCE_ERROR) return { av, serverMsg: null, flights: [], ...asked };
+        return { av, flights: [], ...asked, probing: true, alternatives: null, noStayMatch, ...pkgInfo };
       }
       // Found flights — and the traveller still deserves to know what the airport an hour up
-      // the motorway would have cost. The same bounded probe runs (3-4 popular airports,
-      // cached 5 min, seq-guarded), and its results are shown as a DIFFERENCE against this
-      // fare rather than as a bare price: "+€35 p.p." is a decision, "€287 p.p." is homework.
-      setLiveFlights({
+      // the motorway would cost (loadOtherAirports), shown as a DIFFERENCE against this package
+      // rather than as a bare price: "+€35 p.p." is a decision, "€287 p.p." is homework.
+      return {
         // The fare a supplier has just quoted for exactly these dates is LIVE_CONFIRMED; the
         // list is cheapest-first, so flights[0] is the offer this state is about.
         av: available({
           price: flights[0].totalPrice, currency: flights[0].currency,
           validation: VALIDATION.LIVE_CONFIRMED, sources: ['airtuerk'],
         }),
-        flights, cheapest: data?.results?.cheapest || null, from,
-        checkin, checkout, probing: true, alternatives: null, ...pkgInfo,
-      });
-      // Every flight in the list makes the stay, so each airport is compared on the same one.
-      probeAlternatives(from, checkin, checkout, seq);
-    }).catch((e) => {
-      // NO alternative probe on error: a supplier that's down is down for every airport,
-      // and multiplying a failing call by four would only hammer it. Retry is offered.
+        flights, cheapest: data?.results?.cheapest || null, ...asked,
+        probing: true, alternatives: null, ...pkgInfo,
+      };
+    }).catch((e) => ({
       // fromFailure() cannot produce UNAVAILABLE, which is the whole point of routing every
       // catch block through it: a dead supplier can never surface as "no flights from here".
-      if (seq === flightSeqRef.current) {
-        setLiveFlights({
-          av: fromFailure(e, { sources: ['airtuerk'] }),
-          serverMsg: e?.response?.data?.message || null,
-          from, checkin, checkout,
-        });
-      }
-    });
+      av: fromFailure(e, { sources: ['airtuerk'] }),
+      serverMsg: e?.response?.data?.message || null,
+      ...asked,
+    }));
   };
 
-  // ── the smart fallback: price the other eligible airports in parallel ──
-  // Bounded (the airports with a package to this hotel, or the popular ones), allSettled so one
-  // dead airport can't sink the rest, seq-guarded so
-  // a probe for abandoned dates can never paint, and cached so applying a result is free.
-  const probeAlternatives = (from, checkin, checkout, seq) => {
-    // The live registry, read at the moment of probing: once the dashboard's master list has
-    // loaded, an airport the team deactivated is not asked about at all.
-    // Every active airport with a package to this hotel when that is known (usePackageAirports):
-    // "No preference" compares the ELIGIBLE airports (Levent, 3 Dec 2026), not only the popular
-    // ones. Unknown: the popular ones, as before, so the probe stays bounded.
-    const known = pkgAirportsAround.origins;
-    const candidates = getDepartureAirports()
-      .filter((a) => a.code !== from && (known ? known.has(a.code) : a.popular))
-      .map((a) => a.code);
-    const pax = (Number(sAdults) || 2) + (Number(sChildren) || 0);
-    Promise.allSettled(
-      candidates.map((code) => searchFlightsRaw(code, checkin, checkout).then((data) => ({ code, data })))
-    ).then((settled) => {
-      if (seq !== flightSeqRef.current) return;
-      const alternatives = [];
-      const ruledOut = new Set([from]);
-      // Airports whose probe settled nothing: it failed, or its fares came back unpriced. They
-      // are neither priced nor ruled out, and while there is one, no sentence may claim that
-      // none of our airports flies the route.
-      const unknown = [];
-      settled.forEach((s, i) => {
-        if (s.status !== 'fulfilled') { unknown.push(candidates[i]); return; } // failed probe: unknown, stays offerable
-        const { code, data } = s.value;
-        const answered = transformFlights(data, code);
-        // Eligible flights only: the ones that make this same hotel stay (see fetchFlights).
-        const flights = matchStayFlights(answered, checkin, checkout);
-        if (!flights.length) {
-          // Only a supplier that really answered "none" rules an airport out. An outage that
-          // replied 200, or fares with no price, used to be filed as "probed empty" here too.
-          // Flights that never make this stay are a real answer too: not eligible for it.
-          if (answered.length || emptyFlightAnswer(data).state === AVAILABILITY.UNAVAILABLE) ruledOut.add(code);
-          else unknown.push(code);
-          return;
-        }
-        // The flight this airport would be held with (the same default as the airport searched),
-        // so the difference shown is the difference the traveller gets on picking it.
-        const best = pickPriorityFlight(flights) || flights[0];
-        alternatives.push({
-          code,
-          total: best.totalPrice,
-          perPax: Math.max(1, Math.round(best.totalPrice / Math.max(1, pax))),
-          currency: best.currency,
-          options: flights.length,
-        });
-      });
-      alternatives.sort((a, b) => a.total - b.total);
-      alternatives.forEach((a) => ruledOut.add(a.code));
-      // Airports we did NOT probe (the long tail) stay available as plain chips — a manual
-      // pick runs a real search. Ones that priced or came back empty never repeat there.
-      const unprobed = getDepartureAirports().map((a) => a.code).filter((c) => !ruledOut.has(c));
-      // Lands on the result set it was started for, whether that set was empty or full — the
-      // `from` and seq checks are what stop a probe for abandoned dates from painting.
-      // The airport is never changed here, not even when this one has no flight for the stay
-      // (Levent, 3 Dec 2026: "Change the airport only when the customer selects that
-      // alternative."). The other airports are listed, cheapest first, for the traveller to pick.
+  // ── the other departure airports, from the stored flights ──
+  // One request to our own cache (admin /flight-availability/package-flights) with every valid
+  // stored flight for exactly this hotel stay: no live supplier call for an airport nobody chose
+  // (Levent, 25 Dec 2026, V2.1 REV D §2.3 / §3.4). These prices are indicative; an airport is
+  // checked live when the traveller clicks it (applyAlternative). The airport is never changed
+  // here, not even when this one has no flight for the stay (Levent, 3 Dec 2026).
+  const loadOtherAirports = (from, checkin, checkout, seq) => {
+    // The live registry: an airport the team deactivated on the dashboard is not asked about.
+    const codes = getDepartureAirports().map((a) => a.code).filter((c) => c !== from);
+    const params = {
+      hotelCode: String(hotelCode), destination, checkIn: checkin, checkOut: checkout,
+      origins: codes.join(','), adults: Number(sAdults) || 2, children: Number(sChildren) || 0,
+    };
+    if (sChildAges) params.childAges = sChildAges;
+    const asked = codes.length
+      ? axiosInstance.get('/flight-availability/package-flights', { params }).then(({ data }) => data).catch(() => null)
+      : Promise.resolve({ success: true, flights: [] });
+    asked.then((data) => {
+      // Leaving on the departure date on screen: another day is another trip (REV D §4.1, D03).
+      const depart = flightQuestion(pkgOffer, checkin, checkout, destination).depdate;
+      const { alternatives, known } = airportsFromStored(data, { from, checkin, checkout, depart });
+      // Only onto the result set it was asked for. `airportsUnknown`: the stored flights could not
+      // say, so no sentence may claim that none of our airports flies the route.
       setLiveFlights((prev) => (
         prev && prev.from === from && seq === flightSeqRef.current
-          ? { ...prev, probing: false, alternatives, unprobed, probeUnknown: unknown }
+          ? { ...prev, probing: false, alternatives, airportsUnknown: !known }
           : prev
       ));
     });
   };
 
-  // One click on a priced alternative: adopt that airport and show its flights. The raw
-  // response is already in the cache from the probe, so this paints without a supplier call.
-  const applyAlternative = (code) => {
-    const checkin = liveFlights?.checkin || pd?.iso || baseCheckIn;
-    const checkout = liveFlights?.checkout || (pd?.iso ? addDaysISO(pd.iso, nights) : baseCheckOut);
+  // The traveller clicked another airport: only now is that airport checked live, its flight and
+  // the room for the same stay. What they had stays on screen while it runs, and stays theirs when
+  // the check finds nothing or fails (V2.1 REV D §3.5, §8.4 d).
+  const applyAlternative = async (code) => {
+    const { checkin, checkout, from: heldFrom, flights: heldFlights } = liveFlights || {};
+    if (!checkin || !checkout || liveFlights.checkingAirport) return;
+    const seq = ++altSeqRef.current;
+    const roomPick = selectedRoom;
+    const pkg = packageOfAirport(code, checkin, checkout);
+    const heldAsOffer = heldFlights?.length ? heldFlights[selectedFlight] || heldFlights[0] : null;
+    const others = liveFlights.alternatives || [];
+    setLiveFlights((p) => (p ? { ...p, checkingAirport: code } : p));
+    const [live, room] = await Promise.all([
+      askFlights(code, checkin, checkout, pkg),
+      liveRoom ? findRoomAgain(checkin, checkout) : null,   // no room priced yet: the flight alone
+    ]);
+    if (seq !== altSeqRef.current) return;   // another day, airport or flight chosen meanwhile
+    const noFlight = !live.flights?.length;
+    if (noFlight || room?.gone || room?.failed) {
+      setLiveFlights((p) => (p ? {
+        ...p, checkingAirport: null,
+        // Confirmed: this airport has no flight for the stay any more, so it is not offered again.
+        alternatives: live.av.state === AVAILABILITY.UNAVAILABLE ? (p.alternatives || []).filter((a) => a.code !== code) : p.alternatives,
+      } : p));
+      showToast(live.av.state === AVAILABILITY.UNAVAILABLE
+        ? t('flights.airportGone', { airport: airportName(code), defaultValue: `No flight from ${airportName(code)} is available for this stay any more. Nothing has changed in your trip.` })
+        : room?.gone && !noFlight ? t('flights.airportRoomGone', 'Your room is no longer available for these dates. Nothing has changed in your trip.')
+          : t('flights.airportFailed', { airport: airportName(code), defaultValue: `We could not check ${airportName(code)} just now. Nothing has changed in your trip. Please try again.` }), 'error');
+      return;
+    }
+    flightSeqRef.current += 1;
     // `originPicked` separates THIS from the airport that merely follows a chosen date: only a
     // traveller naming an airport narrows the strip to it (UI-03). Without the distinction,
     // picking a date would re-price the other six from that date's airport and the strip would
     // shift under the hand that touched it.
     setOvr((p) => ({ ...p, origin: code, originPicked: true }));
-    fetchFlights(checkin, checkout, code);
+    setFlightPick(null);
+    // Another room chosen while this ran: theirs stays.
+    if (room && roomPickRef.current === roomPick) applyRoomAgain(room);
+    // The airport they came from joins the others with the fare it was just quoted at.
+    const alternatives = [...others.filter((a) => a.code !== code),
+      ...(heldAsOffer ? [airportOffer(heldFrom, heldAsOffer, heldFlights.length)] : [])].sort((a, b) => a.total - b.total);
+    setLiveFlights({ ...live, probing: false, alternatives, airportsUnknown: liveFlights.airportsUnknown });
   };
 
   const pickDay = (iso, entry = null) => {
@@ -4378,6 +4413,8 @@ export default function HotelDetail() {
     if (useMatrix) {
       // A matrix date with flights and no room for any of their stays has nothing to sell.
       if (entry?.state === 'NO_VALID_COMBINATION') return;
+      // Another date: a new trip, no longer the hotel stay a flight was added to.
+      if (stayFixed) { setOvr((p) => ({ ...p, fixedStay: false })); keepRoomRef.current = null; }
       // The date's own package. The results card's package stays when its own date is picked
       // again: that is the package the traveller came here for.
       const own = !!(urlPkg && entry?.pkg && entry.pkg.checkin === urlPkg.checkin && entry.pkg.depdate === urlPkg.depdate);
@@ -4479,17 +4516,19 @@ export default function HotelDetail() {
       return { failed: true };
     }
   };
+  const applyRoomAgain = (room) => {
+    invalidateRooms();
+    setLiveRooms(room.live);
+    // The room they had, wherever it now sits; still the page's own default when it is that.
+    const first = groupRoomsByBoard(room.live.rooms, i18n.language)[0]?.boards?.[0]?.index;
+    setSelectedRoom((p) => ({ ...p, live: p.live == null && room.rate.index === first ? null : room.rate.index }));
+  };
   const applySavedFlight = ({ chosen, flight, room }) => {
     const sigWas = flightSig(chosen);
     keepFiltersRef.current = true;   // the same list with one fare renewed, not a new search
-    setLiveFlights((p) => (p ? { ...p, flights: withLiveFare(p.flights, sigWas, flight, flightSig) } : p));
-    if (room) {
-      invalidateRooms();
-      setLiveRooms(room.live);
-      // The room they had, wherever it now sits; still the page's own default when it is that.
-      const first = groupRoomsByBoard(room.live.rooms, i18n.language)[0]?.boards?.[0]?.index;
-      setSelectedRoom((p) => ({ ...p, live: p.live == null && room.rate.index === first ? null : room.rate.index }));
-    }
+    altSeqRef.current += 1;   // an airport check still running answers for the flight they just left
+    setLiveFlights((p) => (p ? { ...p, checkingAirport: null, flights: withLiveFare(p.flights, sigWas, flight, flightSig) } : p));
+    if (room) applyRoomAgain(room);
     setFlightPick({ sig: flightSig(flight), flight, trip: liveTrip });
     setModalOpen(false);
   };
@@ -4550,7 +4589,14 @@ export default function HotelDetail() {
       // from ANY supplier before the meal filter runs, which is exactly the rate the card used
       // to quote while the list below showed something else. `liveIndex` resolves the default
       // from what is actually on screen.
-      setSelectedRoom((p) => ({ ...p, live: null }));
+      // A flight added to a Hotel Only stay keeps that stay's room and board (REV D §4.3, H07).
+      const kept = keepRoomRef.current;
+      keepRoomRef.current = null;
+      const same = kept && rooms?.length
+        ? findRateAgain(groupRoomsByBoard(rooms, i18n.language), kept, i18n.language) || findRateAgain(groupRoomsByBoard(rooms), kept)
+        : null;
+      setSelectedRoom((p) => ({ ...p, live: same ? same.index : null }));
+      if (kept && rooms?.length && !same) showToast(t('flights.addedRoomGone', 'Your room cannot be booked together with a flight. Please choose a room.'), 'error');
       setLiveRooms({ av, rooms, unpriced, cheapest });
       // The one and only door to the red card, the dead button and the grey bar, and it now
       // opens for a confirmed negative alone.
@@ -4582,7 +4628,7 @@ export default function HotelDetail() {
       const ownPkg = packageApplies(pkgOffer, checkin, checkout) ? pkgOffer : null;
       const dayFrom = ovr.originPicked ? null
         : holdCardAirport ? cardFrom
-          : (ownPkg?.from || pickedEntry?.from || matrixByDate[checkin]?.from || null);
+          : (ownPkg?.from || pickedEntry?.from || (stayFixed ? null : matrixByDate[checkin]?.from) || null);
       if (dayFrom && dayFrom !== origin) setOvr((p) => ({ ...p, origin: dayFrom }));
       // The live check asks the airport this day's offer shows, and keeps it: a cheaper airport,
       // or one that flies when this one no longer does, is listed below for the traveller to pick
@@ -4726,11 +4772,12 @@ export default function HotelDetail() {
 
     const outLabel = dispFlight?.outDate?.replace('.', '') || '';
     const retLabel = dispFlight?.retDate?.replace('.', '') || '';
-    // With a flight the trip is outbound departure → return departure, as this page shows it
+    // With a flight the trip is outbound departure → landing home, as this page shows it
     // ("5 Apr – 13 Apr, 9 days"); the hotel nights are only part of it. The cart printed the hotel
     // stay instead ("6 Apr – 12 Apr, 6 nights") under a 9-day pick (Levent, 3 Dec 2026).
-    const tripDaysOut = dispFlight && fq.depdate && fq.retdate ? packageTravelDays(fq.depdate, fq.retdate) : null;
-    const trip = tripDaysOut ? { from: fq.depdate, to: fq.retdate, days: tripDaysOut } : null;
+    const homeIso = dispFlight ? homeDateOf(liveFlight) || fq.retdate : null;
+    const tripDaysOut = homeIso && fq.depdate ? packageTravelDays(fq.depdate, homeIso) : null;
+    const trip = tripDaysOut ? { from: fq.depdate, to: homeIso, days: tripDaysOut } : null;
     const dateLabel = trip
       ? `${calDate(trip.from)} — ${calDate(trip.to)}`
       : useLive
@@ -4751,7 +4798,7 @@ export default function HotelDetail() {
       selectedRoom,
       live: {
         rooms: liveRoomsRaw,
-        flights: liveFlights ? { ...liveFlights, probing: false } : null,
+        flights: liveFlights ? { ...liveFlights, probing: false, checkingAirport: null } : null,
         review,
         // Answered rate checks only: one still running would never be asked again.
         checkedRates: Object.fromEntries(Object.entries(checkedRates).filter(([, v]) => v != null)),
@@ -4908,30 +4955,24 @@ export default function HotelDetail() {
     </div>
   ) : null;
 
-  // What the other-airport probe found, read against the CURRENT registry: the master list can
-  // land after a probe has run, and an airport it has since switched off is not offered again.
+  // The other airports with a stored flight, read against the CURRENT registry: the master list can
+  // land after they were read, and an airport it has since switched off is not offered again.
   const shownAlternatives = (liveFlights?.alternatives || []).filter((a) => activeAirports.has(a.code));
 
   // What another airport's package costs against the one on screen, for the whole party: the
   // same room with that airport's flight, margin and rounding included, minus the total shown
-  // (Levent, 26 Nov 2026). `complete` is false while the room is not in: then the fares' own
-  // difference stands in, for the chip only.
+  // (Levent, 26 Nov 2026). Null without both package totals (the room is not in): a fare
+  // difference never stands in for it (V2.1 REV D §2.3).
   const altPackageDiff = (alt) => {
     const altTotal = packageTotalWith(alt.total);
-    if (altTotal != null && liveTotal != null) {
-      return {
-        complete: true,
-        diff: partyOn && ovTotal != null ? baseForParty(altTotal - ovPromoAmt, ovPax) - ovTotal : altTotal - liveTotal,
-      };
-    }
-    const heldFare = Number(liveFlights?.flights?.[selectedFlight]?.totalPrice ?? cheapestFare);
-    return { complete: false, diff: heldFare > 0 ? roundSelling(alt.total) - roundSelling(heldFare) : null };
+    if (altTotal == null || liveTotal == null) return null;
+    return partyOn && ovTotal != null ? baseForParty(altTotal - ovPromoAmt, ovPax) - ovTotal : altTotal - liveTotal;
   };
 
   // What taking another flight changes on the FINAL price (Levent, 23 Dec 2026): the holiday's total
   // with that flight minus the total with the flight it is compared to, package margin and rounding
   // included, so the difference shown is the difference charged. A bare fare difference left out the
-  // margin's share. Before the room is in there is no total; the fares with their margin stand in.
+  // margin's share. Before the room is in there is no total, so no difference (REV D §2.3).
   const chargedWith = (fare) => {
     const total = packageTotalWith(fare);
     return total == null ? null : baseForParty(total - ovPromoAmt, ovPax);
@@ -4939,15 +4980,16 @@ export default function HotelDetail() {
   const flightPriceDiff = (fare, against) => {
     if (fare == null || against == null) return null;
     const [a, b] = [chargedWith(fare), chargedWith(against)];
-    if (a != null && b != null) return round2(a - b);
-    const sold = (f) => Number(f) + packageMarginOf(margins, { flightNet: f, hotelNet: 0 });
-    return round2(sold(fare) - sold(against));
+    return a != null && b != null ? round2(a - b) : null;
   };
 
   // What a card in the flight dialog costs per person against the flight marked "Selected" there:
   // the one just picked, or the one they hold while nothing is picked.
   const comparedFare = draftIdx == null ? selectedFare : (allFlights[draftIdx]?.totalPrice ?? null);
-  const diffPerPerson = (fare) => (comparedFare == null || fare == null ? null : flightPriceDiff(fare, comparedFare) / paxCount);
+  const diffPerPerson = (fare) => {
+    const diff = flightPriceDiff(fare, comparedFare);
+    return diff == null ? null : diff / paxCount;
+  };
 
   // The page's ONE headline flight card, for whichever flight the page is holding. The banner
   // says whose choice it is: the page's own default says it was picked automatically, and only
@@ -5062,7 +5104,7 @@ export default function HotelDetail() {
               <span className="sd-hero-rule" />
               <div className="sd-hero-chips">
                 {shownBoard && <span className="sd-chip">{ICON.board} {shownBoard}</span>}
-                <span className="sd-chip">{ICON.sun} {tripDayLabel}</span>
+                <span className="sd-chip">{ICON.sun} {shownDayLabel}</span>
                 <span className="sd-chip">{ICON.users} {t('chips.adults', { count: Number(sAdults) || 2, defaultValue: `${Number(sAdults) || 2} adult${(Number(sAdults) || 2) > 1 ? 's' : ''}` })}{Number(sChildren) > 0 ? t('chips.childrenSuffix', { count: Number(sChildren), defaultValue: `, ${sChildren} child${Number(sChildren) > 1 ? 'ren' : ''}` }) : ''}</span>
                 {fromPP != null && <span className="sd-chip sd-chip-price">{ICON.tag} {stayOnly
                   ? t('chips.fromStayTotal', { amount: pc(fromPP), defaultValue: 'from {{amount}} total stay' })
@@ -5569,7 +5611,7 @@ export default function HotelDetail() {
                               {mustPickDay
                                 ? t('prices.pickDateFirst', 'Choose a departure date in the calendar first.')
                                 : pd.iso
-                                ? `${calDay(tripFrom)} ${calDate(tripFrom)} – ${calDay(tripTo)} ${calDate(tripTo)}`
+                                ? `${calDay(tripFrom)} ${calDate(tripFrom)} – ${calDay(shownTripTo)} ${calDate(shownTripTo)}`
                                 : `${pd.day} ${pd.date}`}
                             </span>
                             {/* The hotel's name, not an "estimated from" price: the selected
@@ -5577,7 +5619,7 @@ export default function HotelDetail() {
                                 here said nothing new — while the name anchors WHAT is being
                                 checked right next to the button that checks it. */}
                             <span className="fc-act-meta">
-                              {tripDayLabel} · {hotelName}
+                              {shownDayLabel} · {hotelName}
                             </span>
                           </div>
                           <button type="button" className="fc-cta" onClick={checkAvailability} disabled={mustPickDay}>
@@ -5763,21 +5805,21 @@ export default function HotelDetail() {
                                     <span className="fcu-arrow" aria-hidden="true">{ICON.arrow}</span>
                                     <span className="fcu-leg">
                                       <em>{t('prices.returnShort', 'Return')}</em>
-                                      {shortDate(tripTo) || longDate(addDaysISO(pd.iso, nights))}
+                                      {shortDate(shownTripTo) || longDate(addDaysISO(pd.iso, nights))}
                                     </span>
                                   </span>
                                 ) : (
                                   <span className="fcu-v fcu-period">
                                     <span>{shortDate(tripFrom) || longDate(pd.iso)}</span>
                                     <span className="fcu-arrow" aria-hidden="true">{ICON.arrow}</span>
-                                    <span>{shortDate(tripTo) || longDate(addDaysISO(pd.iso, nights))}</span>
+                                    <span>{shortDate(shownTripTo) || longDate(addDaysISO(pd.iso, nights))}</span>
                                   </span>
                                 )}
                               </div>
                               <div className="fcu-item">
                                 <span className="fcu-ico">{ICON.sun}</span>
                                 <span className="fcu-k">{t('prices.numberOfDays', 'Number of days')}</span>
-                                <span className="fcu-v">{tripDayLabel}</span>
+                                <span className="fcu-v">{shownDayLabel}</span>
                               </div>
                               {transport !== 'hotel_only' && (
                                 <div className="fcu-item">
@@ -5872,7 +5914,7 @@ export default function HotelDetail() {
                       </div>
                     </div>
                     <button type="button" className="own-transport-add"
-                      onClick={() => applyFilter({ transport: 'package' })}>
+                      onClick={() => applyFilter({ transport: 'package', origin })}>
                       {ICON.plane} {t('flights.addFlightsFrom', { airport: airportName(origin), defaultValue: `Add flights from ${airportName(origin)}` })}
                     </button>
                   </div>
@@ -5943,9 +5985,9 @@ export default function HotelDetail() {
                           the price needs the gap, not two absolute numbers to subtract; and a
                           minus sign is as honest as a plus, so a cheaper airport says so
                           instead of being quietly re-ordered to the front and left unlabelled.
-                          Every figure is a real search — the same bounded, cached probe that
-                          serves the no-flights case. */}
-                      {liveFlights.probing ? (
+                          Every figure comes from our stored flights and is indicative: the
+                          airport is checked live when it is clicked (V2.1 REV D). */}
+                      {liveFlights.probing || liveFlights.checkingAirport ? (
                         <div className="alt-airports alt-airports-muted">
                           <div className="alt-airports-label">
                             <span className="live-spin" /> {t('flights.checkingOtherAirports', 'Checking prices from other airports…')}
@@ -5953,16 +5995,16 @@ export default function HotelDetail() {
                         </div>
                       ) : shownAlternatives.length ? (
                         <div className="alt-airports">
-                          <div className="alt-airports-label">{t('flights.orFlyFromAnother', 'Or fly from another airport?')}</div>
+                          <div className="alt-airports-label">{t('flights.orFlyFromAnother', 'Or fly from another airport? Indicative prices, checked live when you choose:')}</div>
                           <div className="alt-airport-chips">
                             {shownAlternatives.map((alt) => {
                               // Per person, against the CONFIRMED package price (Levent, 26 Nov
                               // 2026): the same room with that airport's flight, margin and
-                              // rounding included, minus the total shown. Before the room is in,
-                              // the fares' difference stands in.
+                              // rounding included, minus the total shown. Before the room is in
+                              // there is no package total to compare: "Check price".
                               const altPax = Math.max(1, (Number(sAdults) || 2) + (Number(sChildren) || 0));
                               // With the whole-euro rules on, as charged: each total rounded for the party.
-                              const { diff } = altPackageDiff(alt);
+                              const diff = altPackageDiff(alt);
                               const delta = diff == null ? null : Math.round((diff / altPax) * 100) / 100;
                               return (
                                 <button type="button" key={alt.code} className="alt-chip alt-chip-priced"
@@ -5970,7 +6012,7 @@ export default function HotelDetail() {
                                   <span className="alt-chip-name">{airportName(alt.code)}</span>
                                   <span className="alt-chip-code">{alt.code}</span>
                                   <span className={`alt-chip-delta${delta != null && delta < 0 ? ' down' : ''}`}>
-                                    {delta == null ? t('flights.ppPrice', { amount: pc(alt.perPax), defaultValue: `${pc(alt.perPax)} p.p.` })
+                                    {delta == null ? t('rooms.checkPrice', 'Check price')
                                       : delta === 0 ? t('flights.samePricePP', 'same price p.p.')
                                       : t('flights.deltaPP', { amount: pc(delta, { sign: true }), defaultValue: `${pc(delta, { sign: true })} p.p.` })}
                                   </span>
@@ -6005,38 +6047,37 @@ export default function HotelDetail() {
                               ? t('flights.noStayMatchFrom', { airport: airportName(liveFlights.from || origin), defaultValue: `No flight from ${airportName(liveFlights.from || origin)} matches the dates of this hotel stay.` })
                             : t('flights.noFlightsFrom', { airport: airportName(liveFlights.from || origin), defaultValue: `No flights from ${airportName(liveFlights.from || origin)} for these dates.` })}
                       </div>
-                      {liveFlights.probing ? (
+                      {liveFlights.probing || liveFlights.checkingAirport ? (
                         <div className="live-loading"><span className="live-spin" /> {t('flights.checkingNearbyAirports', 'Checking nearby departure airports…')}</div>
                       ) : shownAlternatives.length ? (
                         <div className="alt-airports">
-                          <div className="alt-airports-label">{t('flights.theseAirportsFly', 'These airports do fly this route — cheapest first:')}</div>
+                          <div className="alt-airports-label">{t('flights.theseAirportsFly', 'These airports do fly this route — indicative prices, cheapest first:')}</div>
                           <div className="alt-airport-chips">
                             {shownAlternatives.map((alt) => {
                               // The holiday's price p.p. from that airport (the room on screen with
                               // that flight, as the total would be), not the flight's alone: "from
                               // € 129 p.p." for Cologne became € 210,40 p.p. once picked (Taksim
-                              // Maxwell 5 Dec, 26 Nov 2026). The fare stands in until the room is in.
+                              // Maxwell 5 Dec, 26 Nov 2026). Until the room is in: "Check price".
                               const altTotal = packageTotalWith(alt.total);
                               const altPP = altTotal != null
                                 ? Math.round((baseForParty(altTotal, ovPax) / Math.max(1, (Number(sAdults) || 2) + (Number(sChildren) || 0))) * 100) / 100
-                                : alt.perPax;
+                                : null;
                               return (
                                 <button type="button" key={alt.code} className="alt-chip alt-chip-priced"
                                   onClick={() => applyAlternative(alt.code)}>
                                   <span className="alt-chip-name">{airportName(alt.code)}</span>
                                   <span className="alt-chip-code">{alt.code}</span>
-                                  <span className="alt-chip-price">{t('flights.fromPP', { amount: pc(altPP), defaultValue: `from ${pc(altPP)} p.p.` })}</span>
+                                  <span className="alt-chip-price">{altPP == null ? t('rooms.checkPrice', 'Check price') : t('flights.fromPP', { amount: pc(altPP), defaultValue: `from ${pc(altPP)} p.p.` })}</span>
                                 </button>
                               );
                             })}
                           </div>
                         </div>
-                      ) : (flightsNone && liveFlights.alternatives && !liveFlights.probeUnknown?.length) ? (
+                      ) : (flightsNone && liveFlights.alternatives && !liveFlights.airportsUnknown) ? (
                         // Probed, and NOBODY flies it on these dates. An honest dead end with
-                        // two real ways forward — not an empty panel. Only said when every
-                        // airport asked really answered "none": one probe that failed or came
-                        // back unpriced, or this airport's own fares arriving unpriced, and we
-                        // do not know that, so the sentence is not ours to print.
+                        // two real ways forward — not an empty panel. Only said when the stored
+                        // flights really answered "none": when they could not say, or this
+                        // airport's own fares arrived unpriced, we do not know that.
                         <div className="alt-airports">
                           <div className="alt-airports-label">
                             {/* Flights exist here, only not on times that make this stay: say that. */}
@@ -6381,11 +6422,11 @@ export default function HotelDetail() {
                     <div className="overview-dates">{ICON.cal} <span>
                       {(() => {
                         const ci = tripFrom;
-                        const co = tripTo;
+                        const co = shownTripTo;
                         // No invented April dates when the search carries none.
                         return (niceDate(ci) && niceDate(co)) ? `${niceDate(ci)} – ${niceDate(co)}` : t('overview.datesNotSelected', 'Dates not selected yet');
                       })()}
-                      {tripDayLabel && <em>· {tripDayLabel}</em>}
+                      {shownDayLabel && <em>· {shownDayLabel}</em>}
                     </span></div>
                     </div>
                   </div>
@@ -7541,8 +7582,8 @@ export default function HotelDetail() {
                       what can appear in this list at all, so clearing the box returns to what the
                       backend permitted and can never widen past it.
 
-                      The group renders only when the set holds both kinds (`facets.type`), so on
-                      a DIRECT_ONLY destination there is nothing to narrow and no box at all. */}
+                      Always there with its count, also at (0): ticked then, the list shows its
+                      "no flights match" message and the chosen flight stays (V2.1 REV D §5.1A). */}
                   <label className={`modal-filter-opt${fType === 'direct' ? ' checked' : ''}`}>
                     <input
                       type="checkbox"

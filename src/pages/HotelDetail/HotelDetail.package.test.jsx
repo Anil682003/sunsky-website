@@ -17,7 +17,8 @@ vi.mock('../../services/axiosInstance', () => ({
   default: { post: (...a) => post(...a), get: (...a) => get(...a) },
   SUPPLIER_TIMEOUT: 25000,
 }));
-vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
+const showToast = vi.fn();
+vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 vi.mock('../../api', () => ({ useHomepageConfig: () => ({ data: null }),
   useFavourites: () => ({ data: [], loading: false }), addFavourite: vi.fn(), removeFavourite: vi.fn(),
   fetchFavouriteCodes: vi.fn(() => Promise.resolve(new Set())),
@@ -41,6 +42,9 @@ const fare = (totalPrice, out, back, key) => ({
   totalPrice, currency: 'EUR', outbound: { legs: [out] }, inbound: { legs: [back] }, flightKeys: [key],
   baggage: { checkedKg: 20, checkedPieces: 0, handKg: 8 },
 });
+// The admin's stored flights for the stay (/package-flights): where the other airports come from.
+const storedFlights = (...fares) => ({ success: true, status: fares.length ? 'FEASIBLE' : 'NOT_FEASIBLE',
+  flights: fares.map((f) => ({ departureAirport: f.outbound.legs[0].from, arrivalAirport: 'AYT', price: f.totalPrice, currency: 'EUR', outbound: f.outbound, inbound: f.inbound })) });
 const PKG_FARE = fare(1000, PKG_OUT, PKG_BACK, 'k-pkg');
 const TK_FARE = fare(900, TK_OUT, TK_BACK, 'k-tk');
 // The same other flight when it costs MORE than the package's: the package flight is then still
@@ -368,6 +372,9 @@ describe('the live check asks about the package the card priced', () => {
   it('gone, and the only other flight lands the day before the check-in: nothing is offered, and the page says why', async () => {
     SEARCH = [TK_FARE];
     CONFIRM = { status: 200, data: { success: true, status: 'NOT_AVAILABLE', reason: 'OUTBOUND_NOT_FOUND' } };
+    // The stored flights answered: no other airport has one for this stay.
+    const base = get.getMockImplementation();
+    get.mockImplementation((url) => (String(url).includes('/package-flights') ? Promise.resolve({ data: storedFlights() }) : base(url)));
     const user = userEvent.setup();
     const { container } = renderPage();
     await runCheck(user);
@@ -663,16 +670,18 @@ describe('a package’s live price waits for its flight', () => {
 // cheapest airport is still taken (24 Nov 2026).
 describe('the results card\'s airport is kept for the live check (Levent, 26 Nov 2026)', () => {
   const AMS_FARE = fare(700, { ...PKG_OUT, from: 'AMS', airline: 'PC', flightNumber: 'PC1' }, { ...PKG_BACK, to: 'AMS', airline: 'PC', flightNumber: 'PC2' }, 'k-ams');
-  const withAms = () => {
+  const amsLive = () => Promise.resolve({ data: { results: { airtuerk: { flights: [AMS_FARE] } } } });
+  const withAms = (live = amsLive) => {
     get.mockImplementation((url) => {
       const u = String(url);
       if (u.includes('package-matrix')) return Promise.resolve({ data: MATRIX });
       if (u.includes('/feasibility')) return Promise.resolve({ data: { success: true, origins: ['FRA', 'AMS'], arrivals: { AYT: { status: 'FEASIBLE', trips: 3 } } } });
+      if (u.includes('/package-flights')) return Promise.resolve({ data: storedFlights(AMS_FARE) });
       return Promise.resolve({ data: {} });
     });
     const base = post.getMockImplementation();
     post.mockImplementation((url, body) => (String(url).includes('flight-availability/search') && body?.from === 'AMS'
-      ? Promise.resolve({ data: { results: { airtuerk: { flights: [AMS_FARE] } } } })
+      ? live(body)
       : base(url, body)));
   };
   const total = (c) => c.querySelector('.overview-total-val')?.textContent;
@@ -690,6 +699,75 @@ describe('the results card\'s airport is kept for the live check (Levent, 26 Nov
     expect(total(container)).toBe('€\u00A01.500,00');                        // never switched on its own
     await user.click(amsChip(container));
     await waitFor(() => expect(total(container)).toBe('€\u00A01.200,00'));   // the traveller's pick
+  });
+
+  // Levent, 25 Dec 2026, V2.1 REV D §2.3, §3.4 and §8.4: the live check is for the selected package
+  // alone; another airport is checked live only when the traveller clicks it.
+  const froms = () => flightSearches().map(([, b]) => b.from);
+  const roomChecks = () => post.mock.calls.filter(([u]) => String(u).includes('hotel-availability/search')).length;
+
+  it('checking the selected package asks no supplier about another airport; the click asks that one only', async () => {
+    withAms();
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    await runCheck(user);
+    await waitFor(() => expect(amsChip(container)).toBeTruthy());
+    expect(new Set(froms())).toEqual(new Set(['FRA']));
+    expect(roomChecks()).toBe(1);
+    const [, { params }] = get.mock.calls.find(([u]) => String(u).includes('/package-flights'));
+    expect(params).toMatchObject({ hotelCode: '592205', destination: 'TRAYT', checkIn: CHECK_IN, checkOut: CHECK_OUT, adults: 2 });
+    expect(params.origins.split(',')).not.toContain('FRA');
+    await user.click(amsChip(container));
+    await waitFor(() => expect(total(container)).toBe('€\u00A01.200,00'));
+    expect(new Set(froms())).toEqual(new Set(['FRA', 'AMS']));
+    expect(roomChecks()).toBe(2);   // the room for the same stay, with it
+    // The airport they came from can be chosen again.
+    expect([...container.querySelectorAll('.alt-chip-code')].map((e) => e.textContent)).toContain('FRA');
+  });
+
+  it('an airport whose stored flight leaves on another day than the trip on screen is not offered (REV D D03)', async () => {
+    const DAY = fare(700, { ...PKG_OUT, from: 'AMS', departure: `${CHECK_IN}T06:00:00`, arrival: `${CHECK_IN}T11:00:00` }, { ...PKG_BACK, to: 'AMS' }, 'k-day');
+    withAms();
+    const base = get.getMockImplementation();
+    get.mockImplementation((url) => (String(url).includes('/package-flights') ? Promise.resolve({ data: storedFlights(DAY) }) : base(url)));
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    await runCheck(user);
+    await waitFor(() => expect(total(container)).toBe('€\u00A01.500,00'));
+    await waitFor(() => expect(get.mock.calls.some(([u]) => String(u).includes('/package-flights'))).toBe(true));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(amsChip(container)).toBeFalsy();
+  });
+
+  it('without a room price there is no package to compare: "Check price", never a fare difference (REV D §2.3)', async () => {
+    withAms();
+    LIVE_ROOMS = [];
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    const base = post.getMockImplementation();
+    post.mockImplementation((url, body) => (String(url).includes('hotel-availability') ? Promise.reject(new Error('timeout')) : base(url, body)));
+    await runCheck(user);
+    await waitFor(() => expect(amsChip(container)).toBeTruthy());
+    expect(amsChip(container).textContent).toMatch(/controleer prijs|prijs controleren|prijs checken|check price/i);
+    expect(amsChip(container).textContent).not.toMatch(/€/);
+  });
+
+  it.each([
+    ['the supplier fails', () => Promise.reject(new Error('timeout')), true],
+    ['the flight is gone', () => Promise.resolve({ data: { results: { airtuerk: { flights: [] } } } }), false],
+  ])('%s on the clicked airport: the package they had stays, and it is said', async (_, live, stillOffered) => {
+    withAms(live);
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    await runCheck(user);
+    await waitFor(() => expect(amsChip(container)).toBeTruthy());
+    showToast.mockClear();
+    await user.click(amsChip(container));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/niets gewijzigd aan je reis/), 'error'));
+    expect(total(container)).toBe('€\u00A01.500,00');
+    // A check that failed is not "no flight": only a confirmed one takes the airport away.
+    expect(!!amsChip(container)).toBe(stillOffered);
+    expect(showToast.mock.calls[0][0]).toMatch(stillOffered ? /nu niet controleren/ : /geen vlucht meer/);
   });
 
   it('the card\'s FRA has no flight any more: says so, keeps FRA, offers AMS to choose', async () => {
@@ -744,6 +822,7 @@ describe('the results card\'s airport is kept for the live check (Levent, 26 Nov
       const u = String(url);
       if (u.includes('package-matrix')) return Promise.resolve({ data: MATRIX });
       if (u.includes('/feasibility')) return Promise.resolve({ data: { success: true, origins: ['FRA', code], arrivals: { AYT: { status: 'FEASIBLE', trips: 3 } } } });
+      if (u.includes('/package-flights')) return Promise.resolve({ data: storedFlights(flight) });
       return Promise.resolve({ data: {} });
     });
     const base = post.getMockImplementation();
@@ -760,7 +839,7 @@ describe('the results card\'s airport is kept for the live check (Levent, 26 Nov
     const { container } = renderPage('');
     await runCheck(user);
     await waitFor(() => expect(lggChip(container)).toBeTruthy());
-    expect(flightSearches().some(([, b]) => b.from === 'LGG')).toBe(true);
+    expect(flightSearches().some(([, b]) => b.from === 'LGG')).toBe(false);   // from the stored flights
     await new Promise((r) => setTimeout(r, 150));
     expect(total(container)).toBe('€ 1.500,00');   // FRA kept
     await user.click(lggChip(container));
@@ -774,7 +853,7 @@ describe('the results card\'s airport is kept for the live check (Levent, 26 Nov
     const { container } = renderPage('');
     await runCheck(user);
     await waitFor(() => expect(total(container)).toBe('€ 1.500,00'));   // 500 + FRA's 1000
-    await waitFor(() => expect(flightSearches().some(([, b]) => b.from === 'AMS')).toBe(true));
+    await waitFor(() => expect(get.mock.calls.some(([u]) => String(u).includes('/package-flights'))).toBe(true));
     await new Promise((r) => setTimeout(r, 150));
     expect(total(container)).toBe('€ 1.500,00');
     expect(amsChip(container)).toBeFalsy();
@@ -813,7 +892,7 @@ describe('whole-euro rules (Levent, 26 Nov 2026), switched on', () => {
 });
 
 describe('the hotel page offers only departure airports with a package to this hotel', () => {
-  it('asks for this hotel and its dates; the other-airport check probes only those airports', async () => {
+  it('asks for this hotel and its dates; the live check asks only the airport on screen', async () => {
     get.mockImplementation((url) => {
       const u = String(url);
       if (u.includes('package-matrix')) return Promise.resolve({ data: MATRIX });
@@ -827,9 +906,7 @@ describe('the hotel page offers only departure airports with a package to this h
     expect(params).toMatchObject({ destinations: 'TRAYT', hotelCode: '592205', travelDays: '9', adults: '2' });
     await runCheck(user);
     await new Promise((r) => setTimeout(r, 300));
-    // The page's own search (FRA) plus the alternatives: never an airport without a package here.
-    const froms = [...new Set(flightSearches().map(([, body]) => body.from))];
-    expect(froms.every((f) => ['FRA', 'DUS'].includes(f))).toBe(true);
+    expect([...new Set(flightSearches().map(([, body]) => body.from))]).toEqual(['FRA']);
   });
 
   it('a departure airport that no longer makes a package stays chosen and says so', async () => {
@@ -1071,6 +1148,7 @@ describe('package margin on the live check (Margin Menu → Dynamic Package)', (
       if (u.includes('package-matrix')) return Promise.resolve({ data: MATRIX });
       if (u.includes('/website/margins')) return Promise.resolve({ data: { success: true, data: MARGINS } });
       if (u.includes('/feasibility')) return Promise.resolve({ data: { success: true, origins: ['FRA', 'AMS'], arrivals: { AYT: { status: 'FEASIBLE', trips: 3 } } } });
+      if (u.includes('/package-flights')) return Promise.resolve({ data: storedFlights(AMS_FARE) });
       return Promise.resolve({ data: {} });
     });
     const base = post.getMockImplementation();

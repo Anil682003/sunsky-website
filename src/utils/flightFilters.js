@@ -231,6 +231,9 @@ export function airlinesOf(f) {
  * the return-time group on a one-way, and the "Direct flights" box when every result is
  * already direct.
  *
+ * The one exception is `type`, the "Direct flights" box of the flight dialog: it is there
+ * whenever there are flights, with its count, also at 0 (V2.1 REV D §5.1A).
+ *
  * @returns {{outbound:Array, return:Array, direct:{count:number}|null, hasReturn:boolean}}
  */
 export function flightFacets(flights) {
@@ -254,11 +257,9 @@ export function flightFacets(flights) {
   const directCount = list.filter((f) => stopsOf(f) === 0).length;
 
   // ── Flight type: direct / with stop(s) / all ──
-  // Offered only when the set actually holds both kinds. On an all-direct result set the
-  // three rows would read "12 / 0 / 12" — two of them dead, and "All flights" identical to
-  // the one above it.
+  // Always offered, so "no direct flights" reads as (0) instead of as a missing filter.
   const stopsCount = total - directCount;
-  const type = directCount > 0 && stopsCount > 0
+  const type = total > 0
     ? { direct: directCount, stops: stopsCount, all: total }
     : null;
 

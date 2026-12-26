@@ -423,43 +423,55 @@ describe('a check that failed claims no bookable price', () => {
 });
 
 describe('the other airports', () => {
-  // Brussels has none; Amsterdam's probe hits a supplier outage; Eindhoven really has none.
-  const byAirport = (body) => {
-    if (body?.from === 'AMS') return Promise.resolve(flightOutage());
-    return Promise.resolve(flightAnswer([]));
+  // Brussels has none. The other airports come from the stored flights (V2.1 REV D, 25 Dec 2026).
+  const stored = (answer) => {
+    const base = get.getMockImplementation();
+    get.mockImplementation((url, o) => (String(url).includes('/package-flights') ? answer(o) : base(url, o)));
   };
+  const offered = (c) => [...c.querySelectorAll('.flight-section .alt-chip-code')].map((el) => el.textContent);
+  const settled = async (c) => {
+    expect(await screen.findByText(/geen vluchten vanaf/i)).toBeInTheDocument();
+    await waitFor(() => expect(c.querySelector('.flight-section .live-loading')).toBeNull());
+  };
+  beforeEach(() => { flightReply = () => Promise.resolve(flightAnswer([])); });
 
-  it('never reads a probe that failed as "no airport flies this route"', async () => {
+  it.each([
+    ['failed', () => Promise.reject(new Error('down'))],
+    ['could not say (no return fares stored)', () => Promise.resolve({ data: { success: true, status: 'UNKNOWN', flights: [] } })],
+  ])('stored flights that %s are never read as "no airport flies this route"', async (_, answer) => {
+    stored(answer);
     const user = userEvent.setup();
-    flightReply = byAirport;
     const { container } = renderPage();
     await runCheck(user);
-
-    expect(await screen.findByText(/geen vluchten vanaf/i)).toBeInTheDocument();
-    await waitFor(() => expect(container.querySelector('.flight-section .live-loading')).toBeNull());
+    await settled(container);
     expect(screen.queryByText(/geen van onze vertrekluchthavens/i)).not.toBeInTheDocument();
-    // Neither is offered: only airports proven to fly the route are (Levent, 28 Nov 2026). The one
-    // we could not settle is not claimed as "none" either (the sentence above).
-    const offered = [...container.querySelectorAll('.flight-section .alt-chip-code')].map((el) => el.textContent);
-    expect(offered).not.toContain('AMS');
-    expect(offered).not.toContain('EIN');
+    expect(offered(container)).toEqual([]);
+  });
+
+  it('none stored for this stay: said, without a live search from any other airport', async () => {
+    stored(() => Promise.resolve({ data: { success: true, status: 'NOT_FEASIBLE', flights: [] } }));
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    await runCheck(user);
+    await settled(container);
+    expect(await screen.findByText(/geen van onze vertrekluchthavens/i)).toBeInTheDocument();
+    expect(new Set(flightFroms())).toEqual(new Set(['BRU']));
   });
 
   it('asks and offers only the airports on the dashboard\'s active list', async () => {
+    const from = (code) => ({ departureAirport: code, price: 900, currency: 'EUR',
+      outbound: { legs: [leg({ from: code })] }, inbound: { legs: [{ ...RET, to: code }] } });
+    const asked = (o) => ({ data: { success: true, status: 'FEASIBLE', flights: onAskedDates(flightAnswer([from('AMS'), from('CRL')]), CHECK_IN, { depdate: o.params.checkIn, retdate: o.params.checkOut }).data.results.airtuerk.flights } });
+    // Charleroi is popular in the seed but switched off in the dashboard.
+    stored((o) => Promise.resolve(asked(o)));
     const user = userEvent.setup();
-    flightReply = byAirport;
     const { container } = renderPage();
     await runCheck(user);
-    await screen.findByText(/geen vluchten vanaf/i);
-    await waitFor(() => expect(container.querySelector('.flight-section .live-loading')).toBeNull());
-
-    // Charleroi is popular in the seed but switched off in the dashboard.
-    expect(flightFroms()).toEqual(expect.arrayContaining(['BRU', 'AMS', 'EIN']));
-    expect(flightFroms()).not.toContain('CRL');
-    // No list of airports that were never asked (Levent, 28 Nov 2026): only proven ones are offered.
-    const offered = [...container.querySelectorAll('.flight-section .alt-chip-code')].map((el) => el.textContent);
-    expect(offered).not.toContain('OST');
-    expect(offered).not.toContain('CRL');
-    expect(within(container.querySelector('.flight-section')).queryByText(/of zoek een andere luchthaven/i)).toBeNull();
+    await settled(container);
+    await waitFor(() => expect(offered(container)).toEqual(['AMS']));
+    const [, { params }] = get.mock.calls.find(([u]) => String(u).includes('/package-flights'));
+    expect(params.origins.split(',')).toEqual(expect.arrayContaining(['AMS', 'EIN']));
+    expect(params.origins.split(',')).not.toContain('CRL');
+    expect(flightFroms()).not.toContain('AMS');
   });
 });

@@ -66,7 +66,7 @@ import { roundHotelStay, perPersonFrom } from '../../utils/priceRounding';
 import { sortHotels, isContentSort } from '../../utils/resultSort';
 import styles from './Results.module.css';
 import { defaultSearchContext } from '../../utils/searchDefaults';
-import { packageParams } from '../../utils/packageHandoff';
+import { packageParams, actualTravelDays } from '../../utils/packageHandoff';
 import { hotelGallery } from '../HotelDetail/hotelGallery';
 import { EMPTY_SEARCH_FALLBACK_MS } from './emptySearchFallback';
 import { countState, CALCULATING } from './resultCount';
@@ -4599,13 +4599,13 @@ function ResultsSearch({ baseQuery = null, seo = null }) {
                 // them, else the searched dates. Shown on Hotel Only cards while the search asked
                 // for flexible dates, so "±3 days" never reads as a range of prices.
                 const stayNightsList = Array.isArray(h.nightlyBreakdown) ? h.nightlyBreakdown : [];
-                // A package card shows the TRIP: outbound flight date → return flight date, the
-                // same two days its "N days" line counts (travelDays). The hotel dates can start a
+                // A package card shows the TRIP, from the outbound flight's date to the landing home,
+                // which its "N days" line counts. The hotel dates can start a
                 // day later after an overnight arrival, and showing those beside the travel days
                 // read as a wrong count (Levent 29 Oct: "24/04-28/04 is not 6 days").
                 const flightDate = (local) => (typeof local === 'string' && local.length >= 10 ? local.slice(0, 10) : null);
                 // The date the card names and the days it counts come from the SAME cached offer
-                // as the price. A package is the TRIP: the outbound flight's date and travelDays
+                // as the price. A package is the TRIP: the outbound flight's date and its days
                 // (the hotel can start a day later after an overnight arrival, and those dates
                 // beside the travel days read as a wrong count: Levent 29 Oct, "24/04-28/04 is
                 // not 6 days"). Hotel only is the stay the cache priced: its check-in and its
@@ -4617,9 +4617,9 @@ function ResultsSearch({ baseQuery = null, seo = null }) {
                 const stayNightCount = pkg
                   ? (pkg.stay?.nights || 0)
                   : (stayNightsList.length || nights || nightsBetween(fetchParams.checkIn, fetchParams.checkOut) || 0);
-                const tripDays = pkg?.flight?.travelDays > 0
-                  ? pkg.flight.travelDays
-                  : (stayNightCount > 0 ? nightsToDays(stayNightCount) : 0);
+                // Home to home: a return landing after midnight counts that day too (REV D §4.1).
+                const tripDays = actualTravelDays(pkg?.flight)
+                  ?? (stayNightCount > 0 ? nightsToDays(stayNightCount) : 0);
                 // What the cached fares say about the journey. null (routing not stated) and
                 // false (a stop, or no baggage stated) both show nothing: the card never claims
                 // a direct flight or an included bag the offer does not carry.

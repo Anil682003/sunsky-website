@@ -428,6 +428,32 @@ describe('the filter rail acts on the live results', () => {
     expect(cardsText(container)).not.toContain('Turkish');
   });
 
+  // V2.1 REV D §5.1A / F09: no direct flight at all → the box is still there, at (0). Ticked, the
+  // list says nothing matches; the box stays and the chosen flight does not change.
+  it('stays visible at (0), shows the empty message when ticked and keeps the chosen flight', async () => {
+    const viaIst = FLIGHTS.find((f) => f.outbound.legs.length > 1);
+    FLIGHTS = [viaIst, {
+      ...viaIst, totalPrice: 1290, flightKeys: ['k-stop-2'],
+      inbound: { legs: [{ ...RET_1125, flightNumber: '1660', departure: `${CHECK_OUT}T15:25:00`, arrival: `${CHECK_OUT}T18:05:00` }] },
+    }];
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    await openFilters(user);
+    await waitFor(() => expect(modalCards(container).length).toBe(2));
+    const chosen = container.querySelector('.flight-card.bannered').textContent;
+    const box = () => screen.getByRole('checkbox', { name: /rechtstreeks heen en terug/i });
+    expect(box().closest('label').querySelector('.mfo-count').textContent).toBe('0');
+
+    await user.click(box());
+    await waitFor(() => expect(modalCards(container).length).toBe(0));
+    expect(screen.getByText(/geen vluchten komen overeen met deze filters/i)).toBeInTheDocument();
+    expect(box().checked).toBe(true);
+    expect(screen.getByText(/0 van 2 vluchten komen overeen/i)).toBeInTheDocument();
+    const after = container.querySelector('.flight-card.bannered').textContent;
+    expect(after).toContain('09:00');
+    expect(chosen).toContain('09:00');
+  });
+
   // UI-12: two states, so the way back is un-ticking the one box. There is no longer a
   // "with one connection" option to choose — that would be a third state — and un-ticking
   // returns to every route the destination allows rather than to a different filter.

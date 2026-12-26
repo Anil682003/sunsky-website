@@ -7,7 +7,7 @@ import Checkout from './Checkout';
 
 // Levent, 3 Dec 2026: "Revalidate the selected flight and hotel dates in checkout." The flight's
 // own times give the hotel stay (check-in = the outbound's local landing date, check-out = the
-// return's local departure date, the day before when it leaves before 04:00); a booking whose
+// return's local departure date, whatever the hour); a booking whose
 // hotel dates are another stay is not paid for.
 
 const post = vi.fn();
@@ -19,7 +19,7 @@ vi.mock('../../services/axiosInstance', () => {
 });
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 
-// Out 5 Apr 23:45 via SAW, landing 6 Apr 01:30; home 13 Apr 02:50: the stay is 6 → 12 April.
+// Out 5 Apr 23:45 via SAW, landing 6 Apr 01:30; home 13 Apr 02:50: the stay is 6 → 13 April (V2.1 REV D §4.1).
 const LEGS = [
   { from: 'CGN', to: 'SAW', departure: '2027-04-05T12:05:00', arrival: '2027-04-05T16:15:00', airline: 'VF', flightNumber: '1' },
   { from: 'SAW', to: 'HRG', departure: '2027-04-05T23:45:00', arrival: '2027-04-06T01:30:00', airline: 'VF', flightNumber: '2' },
@@ -60,20 +60,20 @@ beforeEach(() => {
 });
 
 describe('the checkout checks the flight against the hotel dates again', () => {
-  it('flight and hotel dates match (6 → 12 April): nothing to say, the way forward is open', () => {
-    renderCheckout(bookingFor('2027-04-06', '2027-04-12', 6));
+  it('flight and hotel dates match (6 → 13 April): nothing to say, the way forward is open', () => {
+    renderCheckout(bookingFor('2027-04-06', '2027-04-13', 7));
     expect(screen.queryByText(/vluchttijden passen niet bij de hoteldata/i)).toBeNull();
     expect(screen.getByRole('button', { name: /doorgaan naar extra's/i })).not.toBeDisabled();
   });
 
   it('a hotel check-in a day before the flight lands (5 April): said, and nothing can be paid', () => {
-    renderCheckout(bookingFor('2027-04-05', '2027-04-12', 7));
+    renderCheckout(bookingFor('2027-04-05', '2027-04-13', 8));
     expect(screen.getByRole('alert')).toHaveTextContent(/vluchttijden passen niet bij de hoteldata/i);
     expect(screen.getByRole('button', { name: /doorgaan naar extra's/i })).toBeDisabled();
   });
 
-  it('a hotel check-out on the day of a 02:50 return (13 April): that night is spent at the airport, so not booked', () => {
-    renderCheckout(bookingFor('2027-04-06', '2027-04-13', 7));
+  it('a hotel check-out the day before a 02:50 return (12 April): the last night is missing, so not booked', () => {
+    renderCheckout(bookingFor('2027-04-06', '2027-04-12', 6));
     expect(screen.getByRole('alert')).toHaveTextContent(/vluchttijden passen niet bij de hoteldata/i);
   });
 });
