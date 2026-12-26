@@ -121,7 +121,7 @@ describe('the booking overview before payment', () => {
     expect(legs).toHaveLength(2);
     // Outbound lands the same day; the return crosses midnight.
     expect(legs[0].querySelector('.ck-rv-plus')).toBeNull();
-    expect(legs[1].querySelector('.ck-rv-plus')?.textContent).toBe('+1');
+    expect(legs[1].querySelector('.ck-rv-plus')?.textContent).toMatch(/^\+1 dag · \d{1,2} [a-z]{3}$/);
     expect(legs[1].textContent).toMatch(/4522/);           // the flight number it was sold as
     expect(legs[0].textContent).toMatch(/directe vlucht/i); // one leg, no connection
   });

@@ -14,8 +14,8 @@
 //   HOTEL ONLY  stay days = (check-out − check-in) + 1, nights = check-out − check-in.
 //               8 days from 25 Oct is check-out 1 Nov and 7 nights.
 //   PACKAGE     the travel days a customer searches run from the OUTBOUND DEPARTURE date to the
-//               RETURN DEPARTURE date (the days shown run to the landing at home, one more when
-//               the return flies overnight: packageHandoff.actualTravelDays).
+//               RETURN DEPARTURE date, and those are the days shown. A return landing after
+//               midnight is said with the flight ("+1 day").
 //               The hotel nights come separately from the flight TIMES and are NOT days − 1:
 //               check-in is the local arrival date, check-out is the return flight's local
 //               departure date, whatever the hour (V2.1 REV D §4.1). An overnight flight out is

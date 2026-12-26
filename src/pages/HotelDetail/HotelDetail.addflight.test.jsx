@@ -80,7 +80,7 @@ function CheckoutStub() {
 }
 const checkButton = () => screen.findByRole('button', { name: /prijs & beschikbaarheid controleren/i });
 
-it('the added flight keeps the hotel dates, the room and the board, and lands home the next day', async () => {
+it('the added flight keeps the hotel dates, the room and the board; landing home the next day adds no day to the trip', async () => {
   const user = userEvent.setup();
   const { container } = render(
     <Provider store={configureStore({ reducer: { auth: auth.reducer } })}>
@@ -119,5 +119,5 @@ it('the added flight keeps the hotel dates, the room and the board, and lands ho
   expect(b.api.hotel).toMatchObject({ checkin: CHECK_IN, checkout: CHECK_OUT, rateKey: 'r2' });   // H07
   expect(b.board).toBe('ROOM ONLY');
   expect(b.api.flight.flightKeys).toEqual(['k-fits']);
-  expect(b.trip).toEqual({ from: CHECK_IN, to: HOME, days: 9 });   // H04, H06
+  expect(b.trip).toEqual({ from: CHECK_IN, to: CHECK_OUT, days: 8 });   // H04, H06
 }, 30000);

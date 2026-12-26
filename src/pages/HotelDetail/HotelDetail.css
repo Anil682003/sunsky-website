@@ -1529,8 +1529,10 @@
 /* An overnight arrival, marked where the time is read rather than left to be worked out. */
 .sd .bp-nextday {
   font-family:'DM Sans',sans-serif; font-size:var(--fs-micro); font-weight:700; color:var(--sun);
-  margin-left:6px; letter-spacing:0; top:-.7em;
+  margin-left:6px; letter-spacing:0; top:-.7em; display:inline-block; white-space:nowrap;
 }
+/* On a phone it wraps under the time: right-aligned with it. */
+@media (max-width:430px) { .sd .bp-nextday { margin-left:0; } }
 
 /* ══ The change-flight modal's card: itinerary left, one price rail right ══════
    Same journeys and chips as the page card. What differs is that everything about
@@ -2794,7 +2796,7 @@
 /* An overnight arrival: a chip beside the time, not a superscript on it. At the size these
    times are set, a 11px sup reads as a typo. */
 .fdm .bp-nextday {
-  display:inline-block; vertical-align:middle; top:0;
+  display:inline-block; white-space:nowrap; vertical-align:middle; top:0;
   margin-left:9px; padding:4px 10px; border-radius:var(--r-full);
   background:#FFEFDC; color:#B45309;
   font-family:'DM Sans',sans-serif; font-size:var(--fs-micro); font-weight:700; letter-spacing:0;

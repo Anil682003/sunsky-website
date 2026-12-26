@@ -354,7 +354,7 @@ describe('an overnight arrival says which day it lands', () => {
   });
   afterEach(() => { FLIGHTS = ORIGINAL_FLIGHTS; WRITTEN_FOR = CHECK_IN; });
 
-  it('marks the arrival "+1 dag"', async () => {
+  it('marks the arrival "+1 dag" with its date', async () => {
     const user = userEvent.setup();
     const { container } = renderPage();
     await runCheck(user);
@@ -364,7 +364,9 @@ describe('an overnight arrival says which day it lands', () => {
     // side-by-side columns the page card uses, so the outbound is the first of those.
     const outbound = modalCards(container)[0].querySelector('.fc-leg');
     expect(outbound.textContent).toContain('01:50');
-    expect(outbound.querySelector('.bp-nextday').textContent).toBe('+1 dag');
+    // The fixture lands on the stay's first day, which the mock moves to the date asked.
+    const asked = post.mock.calls.find(([u]) => String(u).includes('flight-availability/search'))[1].depdate;
+    expect(outbound.querySelector('.bp-nextday').textContent).toMatch(new RegExp(`^\\+1 dag · ${Number(asked.slice(8, 10))} [a-z]{3}$`));
   });
 
   it('says nothing on a flight that lands the same day', async () => {

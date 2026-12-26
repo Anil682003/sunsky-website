@@ -1871,7 +1871,7 @@ function CheckoutContent({ stripe, elements }) {
      Everything here is derived from what the booking already carries. Where a fact is not
      in the data — travel class, for one, which no supplier on this page sends — the line
      is left out rather than filled with a plausible guess. */
-  // A trip with flights runs from the outbound departure to the landing home (booking.trip, from the
+  // A trip with flights runs from the outbound to the return departure (booking.trip, from the
   // hotel page), which is what the traveller picked ("9 days"); its hotel nights can be fewer
   // (a night flight out or home), and printing them as the trip read as a shorter
   // holiday than the one chosen (Levent, 3 Dec 2026). Without a flight the stay is the trip.
@@ -1889,6 +1889,11 @@ function CheckoutContent({ stripe, elements }) {
   const tripPeriod = trip
     ? `${dmy(trip.from) || trip.from} – ${dmy(trip.to) || trip.to}`
     : (hotelPeriod || dmy(srch.checkin || booking.api?.hotel?.checkin) || booking.dateLabel || '—');
+  // "+1 day · 12 Apr" beside an arrival on a later day than the flight left (Levent, 26 Dec 2026).
+  const plusDaysLabel = (days, iso) => {
+    const months = t('hotelDetail:dates.monthsShort', 'Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec').split(',');
+    return `${t('hotelDetail:flightCard.nextDay', { count: days, defaultValue_one: '+{{count}} day', defaultValue_other: '+{{count}} days' })} · ${Number(iso.slice(8, 10))} ${months[Number(iso.slice(5, 7)) - 1]}`;
+  };
   const reviewFlights = useMemo(() => {
     const f = booking.flight;
     if (!f) return [];
@@ -1919,6 +1924,7 @@ function CheckoutContent({ stripe, elements }) {
         airlineCode: airlineCodes[key],
         flightNumber: ls.map((l) => l.flightNumber).filter(Boolean).join(' · ') || null,
         plusDays: dayGap(ls),
+        landsOn: String(ls[ls.length - 1]?.arrival || '').slice(0, 10),
         stopsLabel: stops === 0
           ? t('checkout:review.directFlight', 'Direct flight')
           : t('checkout:review.stops', { count: stops, defaultValue_one: '{{count}} stop', defaultValue_other: '{{count}} stops' }),
@@ -3132,7 +3138,7 @@ function CheckoutContent({ stripe, elements }) {
                             <div className="ck-rv-end ck-rv-end-r">
                               {/* A flight that lands the next day says so here, where the
                                   time is read, rather than in a footnote under it. */}
-                              <span className="ck-rv-time">{f.arr}{f.plusDays ? <sup className="ck-rv-plus">+{f.plusDays}</sup> : null}</span>
+                              <span className="ck-rv-time">{f.arr}{f.plusDays ? <sup className="ck-rv-plus">{plusDaysLabel(f.plusDays, f.landsOn)}</sup> : null}</span>
                               <span className="ck-rv-place">{f.toLabel}</span>
                             </div>
                             <div className="ck-rv-facts">

@@ -9,14 +9,12 @@
 // The card opens the hotel page in a NEW TAB, so everything rides in the query string:
 //   pkgOut / pkgBack  the legs of each direction, `AIRLINE|NUMBER|YYYY-MM-DDTHH:MM` joined by `~`
 //   pkgDep / pkgRet   the flight departure dates (outbound, return)
-//   pkgHome           the date the return lands home (the day after pkgRet when it flies overnight)
 //   pkgFrom / pkgTo   the departure and arrival airports
 //   pkgFlight         the flight price the card was priced with (the whole party)
 //   pkgDays           the trip length in days
 // The stay is `checkIn` / `checkOut`, as before.
 
 import { baggageOf } from './flightFilters';
-import { packageTravelDays } from './durations';
 
 const up = (s) => String(s ?? '').trim().toUpperCase();
 const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v ?? ''));
@@ -100,24 +98,6 @@ export function legsMatch(pkgLegs = [], liveLegs = []) {
   });
 }
 
-/** The local date a cached offer's return lands home, or null when it is not stated (never guessed). */
-const homeDateOfOffer = (f) => {
-  const legs = f?.inbound?.legs || [];
-  const d = String(f?.inbound?.arrivalDate || legs[legs.length - 1]?.arrival || '').slice(0, 10);
-  return isDate(d) ? d : null;
-};
-
-/**
- * PURE. The days a trip really takes, home to home: from the day the outbound leaves to the day the
- * return lands, both counted (V2.1 REV D §4.1). An 8-day search whose return lands after midnight
- * is a 9-day trip. `flight.travelDays`, the length searched, when the landing is not stated.
- */
-export const actualTravelDays = (flight) =>
-  packageTravelDays(flight?.outbound?.departureDate, homeDateOfOffer(flight)) ?? (Number(flight?.travelDays) || null);
-
-/** The local date a flight of the page (retLegs) lands home, or null. */
-export const homeDateOf = (f) => datePartOf(f?.retLegs?.[f.retLegs.length - 1]?.arrival);
-
 /**
  * A package from the admin's package search (a /packages hotel) or the hotel page's matrix (a
  * cell), in the one shape this page reads. Null when it does not carry a complete round trip.
@@ -131,7 +111,7 @@ export function packageFromOffer(offer) {
   const pkg = {
     from: up(offer?.departureAirport || f?.outbound?.origin),
     to: up(offer?.arrivalAirport || f?.outbound?.destination),
-    depdate, retdate, homedate: homeDateOfOffer(f),
+    depdate, retdate,
     checkin: offer?.stay?.checkin || null,
     checkout: offer?.stay?.checkout || null,
     nights: nightsOf(offer?.stay?.checkin, offer?.stay?.checkout),
@@ -157,7 +137,6 @@ export function packageParams(offer) {
     pkgDep: p.depdate, pkgRet: p.retdate, pkgFrom: p.from, pkgTo: p.to,
   };
   if (p.flightPrice != null) out.pkgFlight = String(p.flightPrice);
-  if (p.homedate) out.pkgHome = p.homedate;
   if (p.travelDays) out.pkgDays = String(p.travelDays);
   if (p.checkedBag != null) out.pkgBag = p.checkedBag ? '1' : '0';
   return out;
@@ -171,7 +150,7 @@ export function packageFromParams(get) {
   const checkout = g('checkOut');
   const pkg = {
     from: up(g('pkgFrom')), to: up(g('pkgTo')),
-    depdate: g('pkgDep'), retdate: g('pkgRet'), homedate: isDate(g('pkgHome')) ? g('pkgHome') : null,
+    depdate: g('pkgDep'), retdate: g('pkgRet'),
     checkin, checkout,
     nights: nightsOf(checkin, checkout),
     travelDays: Number(g('pkgDays')) || null,
@@ -272,8 +251,6 @@ export function matrixDays(cells) {
       perPerson: priced ? Number(c.pricePerPerson) || null : null,
       nights: pkg?.nights || Number(c.stay?.nights) || null,
       travelDays: Number(c.travelDays) || null,
-      // What the date shows: the days up to the landing at home (`travelDays` is the length searched).
-      tripDays: actualTravelDays(c.flight) ?? (Number(c.travelDays) || null),
       state: c.state,
       cheapest: !!c.cheapest,
       currency: c.currency || 'EUR',

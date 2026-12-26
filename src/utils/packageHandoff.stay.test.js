@@ -1,7 +1,7 @@
 // The stay a flight's own times give, and which flights fit a package's stay (Levent, 3 Dec 2026).
 import { describe, it, expect } from 'vitest';
 import {
-  stayOfFlight, stayFitIndexes, stayFlights, flightMatchesStay, matchStayFlights, splitBookedLegs, actualTravelDays, homeDateOf, packageParams, packageFromParams, matrixDays,
+  stayOfFlight, stayFitIndexes, stayFlights, flightMatchesStay, matchStayFlights, splitBookedLegs, matrixDays,
 } from './packageHandoff';
 
 // Jasmine Palace, 5 Apr 2027 from CGN, 9 days: the package's own flight (VF via SAW, lands
@@ -123,36 +123,21 @@ describe('splitBookedLegs: the checkout booking flight back into out / return', 
   });
 });
 
-// V2.1 REV D §4.1, D06 / D07 / D10: the days of a trip run to the landing at home.
-describe('actualTravelDays: from leaving home to landing home', () => {
-  const leg = (airline, flightNumber, departure, arrival) => ({ airline, flightNumber, departure, arrival });
-  const offer = (back, home, travelDays, legs = null) => ({
-    departureAirport: 'BRU', arrivalAirport: 'AYT', stay: { checkin: '2027-04-05', checkout: back },
-    flight: {
-      travelDays, price: 500,
-      outbound: { departureDate: '2027-04-05', legs: [leg('XQ', '1', '2027-04-05T08:00', '2027-04-05T13:00')] },
-      inbound: { departureDate: back, ...(home ? { arrivalDate: home } : {}), legs: legs || [leg('XQ', '2', `${back}T23:30`)] },
-    },
-  });
-  it('home the same day: the searched length; home the next day: one more', () => {
-    expect(actualTravelDays(offer('2027-04-12', '2027-04-12', 8).flight)).toBe(8);
-    expect(actualTravelDays(offer('2027-04-12', '2027-04-13', 8).flight)).toBe(9);
-    expect(actualTravelDays(offer('2027-05-03', '2027-05-04', 29).flight)).toBe(30);
-  });
-  it('a connection home counts its last landing; a landing that is not stated is never guessed', () => {
-    const legs = [leg('TK', '1', '2027-04-12T20:00', '2027-04-12T21:30'), leg('TK', '2', '2027-04-12T23:00', '2027-04-13T01:10')];
-    expect(actualTravelDays(offer('2027-04-12', null, 8, legs).flight)).toBe(9);
-    expect(actualTravelDays(offer('2027-04-12', null, 8).flight)).toBe(8);
-    expect(actualTravelDays(undefined)).toBe(null);
-    expect(homeDateOf({ retLegs: legs })).toBe('2027-04-13');
-  });
-  it('the landing date travels to the hotel page; the searched length stays what it was', () => {
-    const o = offer('2027-04-12', '2027-04-13', 8);
-    const p = packageParams(o);
-    expect([p.pkgRet, p.pkgHome, p.pkgDays]).toEqual(['2027-04-12', '2027-04-13', '8']);
-    const q = { ...p, checkIn: '2027-04-05', checkOut: '2027-04-12' };
-    expect(packageFromParams((k) => q[k])).toMatchObject({ retdate: '2027-04-12', homedate: '2027-04-13', travelDays: 8 });
-    const [d] = matrixDays([{ ...o, date: '2027-04-05', state: 'AVAILABLE', sunskyPayableTotal: 900, travelDays: 8 }]);
-    expect([d.travelDays, d.tripDays]).toEqual([8, 9]);
+// Levent, 26 Dec 2026: every date shows the length chosen. A return landing after midnight is said
+// with the flight ("+1 day"), never as a longer trip.
+describe('the days of a matrix date are the length chosen', () => {
+  it.each([['the same day', '2027-04-12'], ['the next day', '2027-04-13']])('a return landing %s: still 8 days', (_, home) => {
+    const leg = (airline, flightNumber, departure, arrival) => ({ airline, flightNumber, departure, arrival });
+    const [d] = matrixDays([{
+      date: '2027-04-05', state: 'AVAILABLE', sunskyPayableTotal: 900, travelDays: 8,
+      departureAirport: 'BRU', arrivalAirport: 'AYT', stay: { checkin: '2027-04-05', checkout: '2027-04-12' },
+      flight: {
+        travelDays: 8, price: 500,
+        outbound: { departureDate: '2027-04-05', legs: [leg('XQ', '1', '2027-04-05T08:00', '2027-04-05T13:00')] },
+        inbound: { departureDate: '2027-04-12', arrivalDate: home, legs: [leg('XQ', '2', '2027-04-12T21:00', `${home}T00:30`)] },
+      },
+    }]);
+    expect(d.travelDays).toBe(8);
+    expect(d.pkg.retdate).toBe('2027-04-12');
   });
 });

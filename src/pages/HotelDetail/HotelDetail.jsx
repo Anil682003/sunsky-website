@@ -85,7 +85,7 @@ import { roomNamesOf, shownRoomName, shownRoomNames } from '../../utils/roomLabe
 import { readRestore, makeRestore, saveRestore, consumeRestore } from './selectionRestore';
 import {
   packageFromParams, packageApplies, flightQuestion, confirmBody, mergePackageFlight, PACKAGE_FLIGHT,
-  stayFitIndexes, matchStayFlights, flightIsPackage, homeDateOf,
+  stayFitIndexes, matchStayFlights, flightIsPackage,
 } from '../../utils/packageHandoff';
 import { flightAsPackage, saveChanges, losesCheckedBag, withLiveFare } from './flightSave';
 import { airportsFromStored, airportOffer } from './storedAirports';
@@ -524,10 +524,12 @@ const dayLabel = (nights) => {
   const d = nightsToDays(nights);
   return i18n.t('hotelDetail:stayBar.daysChip', { count: d, defaultValue: `${d} ${d === 1 ? 'day' : 'days'}` });
 };
-// A matrix date's length is its TRIP (tripDays, home to home), not hotel nights + 1: a flight landing after
+// A matrix date's length is the TRIP the traveller chose (travelDays, up to the day the return
+// leaves; a landing after midnight shows as "+1 day" with the flight, Levent 26 Dec 2026), not
+// hotel nights + 1: a flight landing after
 // midnight starts the hotel a day later, so a 6-day trip can have 4 hotel nights (1046866, 1 Nov 2026).
-const cellDayLabel = (p) => (p.tripDays
-  ? i18n.t('hotelDetail:stayBar.daysChip', { count: p.tripDays, defaultValue: `${p.tripDays} ${p.tripDays === 1 ? 'day' : 'days'}` })
+const cellDayLabel = (p) => (p.travelDays
+  ? i18n.t('hotelDetail:stayBar.daysChip', { count: p.travelDays, defaultValue: `${p.travelDays} ${p.travelDays === 1 ? 'day' : 'days'}` })
   : dayLabel(p.nights));
 // The floor for the fare strip and every date field on this page: 24 hours from now, in
 // BELGIAN time (see utils/leadTime.js). The strip pages backwards to that day and no further,
@@ -562,6 +564,13 @@ const dayOffset = (from, to) => {
 const fmtDateLong = (s) => { if (!s) return ''; const d = new Date(s); if (isNaN(d.getTime())) return ''; return `${weekdaysShort()[(d.getDay() + 6) % 7]} ${d.getDate()} ${monthsShort()[d.getMonth()]}. ${d.getFullYear()}`; };
 /** "1 Sep" — short enough to sit inside a chip. Takes a Date (cancellation deadlines are parsed). */
 const fmtDay = (d) => (d instanceof Date && !isNaN(d.getTime())) ? `${d.getDate()} ${monthsShort()[d.getMonth()]}` : '';
+
+/** Beside an arrival time: "+1 day · 12 Apr" when it lands on a later day (Levent, 26 Dec 2026). */
+const NextDay = ({ days, arrival }) => (days > 0 ? (
+  <sup className="bp-nextday">
+    {i18n.t('hotelDetail:flightCard.nextDay', { count: days, defaultValue_one: '+{{count}} day', defaultValue_other: '+{{count}} days' })} · {fmtDay(new Date(arrival))}
+  </sup>
+) : null);
 
 /* ── tiny SVG helper ── */
 const S = ({ children, size = 16, sw = 2, fill = 'none', ...rest }) => (
@@ -937,7 +946,7 @@ function Journey({ dir, legs }) {
         <div className="bp-end bp-end-r">
           <div className="bp-time">
             {fmtTime(last.arrival)}
-            {overnight > 0 && <sup className="bp-nextday">{i18n.t('hotelDetail:flightCard.nextDay', { count: overnight, defaultValue_one: '+{{count}} day', defaultValue_other: '+{{count}} days' })}</sup>}
+            <NextDay days={overnight} arrival={last.arrival} />
           </div>
           <div className="bp-city" title={airportName(last.to)}>{airportName(last.to)}</div>
           <div className="bp-code">{last.to}</div>
@@ -1111,7 +1120,7 @@ function JourneyColumn({ dir, legs, compact }) {
         <div className="bp-end bp-end-r">
           <div className="bp-time">
             {fmtTime(last.arrival)}
-            {overnight > 0 && <sup className="bp-nextday">{i18n.t('hotelDetail:flightCard.nextDay', { count: overnight, defaultValue_one: '+{{count}} day', defaultValue_other: '+{{count}} days' })}</sup>}
+            <NextDay days={overnight} arrival={last.arrival} />
           </div>
           <div className="bp-city" title={airportName(last.to)}>{airportName(last.to)}</div>
           <div className="bp-code">{last.to}</div>
@@ -1242,7 +1251,7 @@ function DetailsJourney({ dir, legs }) {
         <div className="fdm-point">
           <div className="fdm-time">
             {fmtTime(leg.arrival)}
-            {overnight > 0 && <sup className="bp-nextday">{i18n.t('hotelDetail:flightCard.nextDay', { count: overnight, defaultValue_one: '+{{count}} day', defaultValue_other: '+{{count}} days' })}</sup>}
+            <NextDay days={overnight} arrival={leg.arrival} />
           </div>
           <div className="fdm-place">{airportName(leg.to)}</div>
           <div className="fdm-code">{leg.to}</div>
@@ -2994,7 +3003,7 @@ export default function HotelDetail() {
     // package left from another one, and confirmed nothing.
     ? matrixColumns.days.map((d) => ({
       iso: d.iso, day: calDay(d.departure), date: calDate(d.departure), departure: d.departure,
-      price: d.price, pp: d.perPerson, currency: d.currency || 'EUR', nights: d.nights || nights, tripDays: d.tripDays || null,
+      price: d.price, pp: d.perPerson, currency: d.currency || 'EUR', nights: d.nights || nights, travelDays: d.travelDays || null,
       state: d.state, cheapest: d.cheapest, pkg: d.pkg, from: d.from, filler: !!d.filler,
     }))
     : usingLive
@@ -3197,16 +3206,13 @@ export default function HotelDetail() {
   const stayCo = stayCi ? addDaysISO(stayCi, nights) : baseCheckOut;
   const ownPkg = pkgMode && packageApplies(pkgOffer, stayCi, stayCo);
   const tripFrom = pkgMode ? ((ownPkg && pkgOffer.depdate) || pickedEntry?.departure || stayCi) : stayCi;
-  // The day the return flight leaves, and the trip's last day: the day it lands home, which is the
-  // next one when it flies overnight (V2.1 REV D §4.1).
-  const backLeaves = pkgMode ? ((ownPkg && pkgOffer.retdate) || pickedEntry?.pkg?.retdate || stayCo) : stayCo;
-  const pkgHome = pkgMode ? (ownPkg ? pkgOffer.homedate : pickedEntry?.pkg?.homedate) : null;
-  const tripTo = pkgHome || backLeaves;
-  const daysLabelTo = (to) => {
-    const days = pkgMode ? packageTravelDays(tripFrom, to) : null;
-    return days ? t('stayBar.daysChip', { count: days, defaultValue: `${days} ${days === 1 ? 'day' : 'days'}` }) : dayLabel(nights);
-  };
-  const tripDayLabel = daysLabelTo(tripTo);
+  // The trip ends on the day the return flight leaves, so its days are the length chosen; a landing
+  // after midnight is said with the flight ("+1 day"), never as a longer trip (Levent, 26 Dec 2026).
+  const tripTo = pkgMode ? ((ownPkg && pkgOffer.retdate) || pickedEntry?.pkg?.retdate || stayCo) : stayCo;
+  const tripDays = pkgMode ? packageTravelDays(tripFrom, tripTo) : null;
+  const tripDayLabel = tripDays
+    ? t('stayBar.daysChip', { count: tripDays, defaultValue: `${tripDays} ${tripDays === 1 ? 'day' : 'days'}` })
+    : dayLabel(nights);
 
   // The picked day was live-checked and came back with NO bookable rooms. It stays selected
   // on screen (pickDay refuses re-picks, not the original selection), so the action card must
@@ -3828,11 +3834,6 @@ export default function HotelDetail() {
   // made, leaves no bookable total: never the room alone, quietly booked as a hotel-only stay.
   const flightBlocked = transport === 'package' && (flightsFailed || flightsPriceUnknown || flightNeedsChoice);
   const liveFlight = !flightBlocked && selectedFlight >= 0 ? (allFlights[selectedFlight] || null) : null;
-  // The trip on screen ends when the flight on screen lands: another flight of the same return day
-  // can be home that evening or the next morning.
-  const shownTripTo = (pkgMode && liveFlight && liveFlight.retLegs?.[0]?.departure?.slice(0, 10) === backLeaves
-    && homeDateOf(liveFlight)) || tripTo;
-  const shownDayLabel = daysLabelTo(shownTripTo);
   // The card said "Ruimbagage inbegrepen" and the page's own choice has none: no fare with checked
   // baggage was sold live for this trip. Said next to the price, never a silent swap (Levent,
   // 22 Dec 2026). Not for a flight the traveller picked: that one is their choice.
@@ -4772,12 +4773,11 @@ export default function HotelDetail() {
 
     const outLabel = dispFlight?.outDate?.replace('.', '') || '';
     const retLabel = dispFlight?.retDate?.replace('.', '') || '';
-    // With a flight the trip is outbound departure → landing home, as this page shows it
+    // With a flight the trip is outbound departure → return departure, as this page shows it
     // ("5 Apr – 13 Apr, 9 days"); the hotel nights are only part of it. The cart printed the hotel
     // stay instead ("6 Apr – 12 Apr, 6 nights") under a 9-day pick (Levent, 3 Dec 2026).
-    const homeIso = dispFlight ? homeDateOf(liveFlight) || fq.retdate : null;
-    const tripDaysOut = homeIso && fq.depdate ? packageTravelDays(fq.depdate, homeIso) : null;
-    const trip = tripDaysOut ? { from: fq.depdate, to: homeIso, days: tripDaysOut } : null;
+    const tripDaysOut = dispFlight && fq.depdate && fq.retdate ? packageTravelDays(fq.depdate, fq.retdate) : null;
+    const trip = tripDaysOut ? { from: fq.depdate, to: fq.retdate, days: tripDaysOut } : null;
     const dateLabel = trip
       ? `${calDate(trip.from)} — ${calDate(trip.to)}`
       : useLive
@@ -5104,7 +5104,7 @@ export default function HotelDetail() {
               <span className="sd-hero-rule" />
               <div className="sd-hero-chips">
                 {shownBoard && <span className="sd-chip">{ICON.board} {shownBoard}</span>}
-                <span className="sd-chip">{ICON.sun} {shownDayLabel}</span>
+                <span className="sd-chip">{ICON.sun} {tripDayLabel}</span>
                 <span className="sd-chip">{ICON.users} {t('chips.adults', { count: Number(sAdults) || 2, defaultValue: `${Number(sAdults) || 2} adult${(Number(sAdults) || 2) > 1 ? 's' : ''}` })}{Number(sChildren) > 0 ? t('chips.childrenSuffix', { count: Number(sChildren), defaultValue: `, ${sChildren} child${Number(sChildren) > 1 ? 'ren' : ''}` }) : ''}</span>
                 {fromPP != null && <span className="sd-chip sd-chip-price">{ICON.tag} {stayOnly
                   ? t('chips.fromStayTotal', { amount: pc(fromPP), defaultValue: 'from {{amount}} total stay' })
@@ -5611,7 +5611,7 @@ export default function HotelDetail() {
                               {mustPickDay
                                 ? t('prices.pickDateFirst', 'Choose a departure date in the calendar first.')
                                 : pd.iso
-                                ? `${calDay(tripFrom)} ${calDate(tripFrom)} – ${calDay(shownTripTo)} ${calDate(shownTripTo)}`
+                                ? `${calDay(tripFrom)} ${calDate(tripFrom)} – ${calDay(tripTo)} ${calDate(tripTo)}`
                                 : `${pd.day} ${pd.date}`}
                             </span>
                             {/* The hotel's name, not an "estimated from" price: the selected
@@ -5619,7 +5619,7 @@ export default function HotelDetail() {
                                 here said nothing new — while the name anchors WHAT is being
                                 checked right next to the button that checks it. */}
                             <span className="fc-act-meta">
-                              {shownDayLabel} · {hotelName}
+                              {tripDayLabel} · {hotelName}
                             </span>
                           </div>
                           <button type="button" className="fc-cta" onClick={checkAvailability} disabled={mustPickDay}>
@@ -5805,21 +5805,21 @@ export default function HotelDetail() {
                                     <span className="fcu-arrow" aria-hidden="true">{ICON.arrow}</span>
                                     <span className="fcu-leg">
                                       <em>{t('prices.returnShort', 'Return')}</em>
-                                      {shortDate(shownTripTo) || longDate(addDaysISO(pd.iso, nights))}
+                                      {shortDate(tripTo) || longDate(addDaysISO(pd.iso, nights))}
                                     </span>
                                   </span>
                                 ) : (
                                   <span className="fcu-v fcu-period">
                                     <span>{shortDate(tripFrom) || longDate(pd.iso)}</span>
                                     <span className="fcu-arrow" aria-hidden="true">{ICON.arrow}</span>
-                                    <span>{shortDate(shownTripTo) || longDate(addDaysISO(pd.iso, nights))}</span>
+                                    <span>{shortDate(tripTo) || longDate(addDaysISO(pd.iso, nights))}</span>
                                   </span>
                                 )}
                               </div>
                               <div className="fcu-item">
                                 <span className="fcu-ico">{ICON.sun}</span>
                                 <span className="fcu-k">{t('prices.numberOfDays', 'Number of days')}</span>
-                                <span className="fcu-v">{shownDayLabel}</span>
+                                <span className="fcu-v">{tripDayLabel}</span>
                               </div>
                               {transport !== 'hotel_only' && (
                                 <div className="fcu-item">
@@ -6422,11 +6422,11 @@ export default function HotelDetail() {
                     <div className="overview-dates">{ICON.cal} <span>
                       {(() => {
                         const ci = tripFrom;
-                        const co = shownTripTo;
+                        const co = tripTo;
                         // No invented April dates when the search carries none.
                         return (niceDate(ci) && niceDate(co)) ? `${niceDate(ci)} – ${niceDate(co)}` : t('overview.datesNotSelected', 'Dates not selected yet');
                       })()}
-                      {shownDayLabel && <em>· {shownDayLabel}</em>}
+                      {tripDayLabel && <em>· {tripDayLabel}</em>}
                     </span></div>
                     </div>
                   </div>

@@ -56,7 +56,7 @@ describe('flights as text', () => {
 describe('the package between the card and the hotel page', () => {
   it('a /packages hotel: flight dates, arrival airport, legs, flight price, trip length', () => {
     expect(packageFromOffer(offer)).toEqual({
-      from: 'FRA', to: 'AYT', depdate: '2026-12-11', retdate: '2026-12-18', homedate: '2026-12-18', checkin: '2026-12-12', checkout: '2026-12-18',
+      from: 'FRA', to: 'AYT', depdate: '2026-12-11', retdate: '2026-12-18', checkin: '2026-12-12', checkout: '2026-12-18',
       nights: 6, travelDays: 8, flightPrice: 402.5, checkedBag: null,
       outLegs: [{ airline: 'XQ', flightNumber: '141', departure: '2026-12-11T23:35' }],
       backLegs: [{ airline: 'XQ', flightNumber: '140', departure: '2026-12-18T09:15' }],
@@ -65,7 +65,7 @@ describe('the package between the card and the hotel page', () => {
 
   it('URL parameters there and back give the same package', () => {
     const qs = packageParams(offer);
-    expect(qs).toEqual({ pkgOut: 'XQ|141|2026-12-11T23:35', pkgBack: 'XQ|140|2026-12-18T09:15', pkgDep: '2026-12-11', pkgRet: '2026-12-18', pkgHome: '2026-12-18', pkgFrom: 'FRA', pkgTo: 'AYT', pkgFlight: '402.5', pkgDays: '8' });
+    expect(qs).toEqual({ pkgOut: 'XQ|141|2026-12-11T23:35', pkgBack: 'XQ|140|2026-12-18T09:15', pkgDep: '2026-12-11', pkgRet: '2026-12-18', pkgFrom: 'FRA', pkgTo: 'AYT', pkgFlight: '402.5', pkgDays: '8' });
     expect(packageFromParams(params(qs))).toEqual(packageFromOffer(offer));
   });
 
