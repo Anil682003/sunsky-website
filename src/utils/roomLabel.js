@@ -28,8 +28,31 @@ export function shownRoomNames(room, lang) {
   return own && nl?.length === own.length ? nl : own;
 }
 
+// A short Dutch name ("Kamer voor 1 persoon") is never the whole story: the admin sends the complete
+// one ("Tweepersoonskamer voor eenpersoonsgebruik") with it, as `nameFullNl` / `roomFullNamesNl`.
+// Every place that shows the first shows the second (SUNSKY, 27 Dec 2026).
+const complete = (shown, full) => (filled(full) && full.trim() !== String(shown || '').trim() ? full : null);
+
+/** PURE. The complete name to show with a short one, or null when the name shown is complete. */
+export function fullRoomName(room, lang) {
+  return isDutch(lang) && filled(room?.nameNl) ? complete(room.nameNl, room.nameFullNl) : null;
+}
+
+/** PURE. The same per room of a multi-room offer: a list as long as shownRoomNames(), or null. */
+export function fullRoomNames(room, lang) {
+  const shown = shownRoomNames(room, lang);
+  const full = room?.roomFullNamesNl;
+  if (!shown || shown !== room.roomNamesNl || !Array.isArray(full) || full.length !== shown.length) return null;
+  return shown.map((n, i) => complete(n, full[i]));
+}
+
+/** PURE. Both on one line, for running text: "Kamer voor 1 persoon (tweepersoonskamer ...)". */
+export const withFullName = (name, full) => (full ? `${name} (${full})` : name);
+
 /** PURE. The same two for a booking handed to the checkout ({ room, roomNl, roomNames, roomNamesNl }). */
 export const bookedRoomName = (booking, lang) => shownRoomName({ name: booking?.room, nameNl: booking?.roomNl }, lang);
 export const bookedRoomNames = (booking, lang) => shownRoomNames(booking, lang);
+export const bookedFullRoomName = (booking, lang) => fullRoomName({ nameNl: booking?.roomNl, nameFullNl: booking?.roomFullNl }, lang);
+export const bookedFullRoomNames = (booking, lang) => fullRoomNames(booking, lang);
 
 export default roomNamesOf;

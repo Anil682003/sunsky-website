@@ -81,7 +81,7 @@ import { useToast } from '../../context/ToastContext';
 import { fetchUnpricedHotels } from '../../api/unpricedHotels';
 import { splitFareTypes } from '../../utils/fareTypes';
 import { roomDelta } from './roomDelta';
-import { roomNamesOf, shownRoomName, shownRoomNames } from '../../utils/roomLabel';
+import { roomNamesOf, shownRoomName, shownRoomNames, fullRoomName, fullRoomNames, withFullName } from '../../utils/roomLabel';
 import { readRestore, makeRestore, saveRestore, consumeRestore } from './selectionRestore';
 import {
   packageFromParams, packageApplies, flightQuestion, confirmBody, mergePackageFlight, PACKAGE_FLIGHT,
@@ -293,6 +293,9 @@ function readRoomsAnswer(data, checkin, checkout) {
     // `name` stays the supplier's own: the booking and finding this rate again work on it.
     nameNl: decodeEntities(r.roomNameNl) || null,
     roomNamesNl: roomNamesOf((r.roomNamesNl || []).map(decodeEntities)),
+    // The complete Dutch name behind a short one, sent only when the name above is a short one.
+    nameFullNl: decodeEntities(r.roomFullNameNl) || null,
+    roomFullNamesNl: roomNamesOf((r.roomFullNamesNl || []).map(decodeEntities)),
     // A multi-room offer: one name per room, listed room by room in the trip summary and at
     // the checkout (Levent, 5 Dec 2026). The room card keeps the offer's own name.
     roomNames: roomNamesOf((r.roomNames || []).map(decodeEntities)),
@@ -425,7 +428,7 @@ function withUnpricedRooms(pricedGroups, unpriced, lang) {
     const rk = roomKeyOf(r);
     const bk = boardKeyOf(r);
     if (pricedByRoom.get(rk)?.boards.some((b) => boardKeyOf(b) === bk)) return;
-    if (!extra.has(rk)) extra.set(rk, { key: rk, name: shownRoomName(r, lang).trim() || 'Room', boards: new Map() });
+    if (!extra.has(rk)) extra.set(rk, { key: rk, name: shownRoomName(r, lang).trim() || 'Room', fullName: fullRoomName(r, lang), boards: new Map() });
     const boards = extra.get(rk).boards;
     if (!boards.has(bk)) {
       boards.set(bk, {
@@ -442,7 +445,7 @@ function withUnpricedRooms(pricedGroups, unpriced, lang) {
   });
   return [
     ...merged,
-    ...[...extra.values()].map((e) => ({ key: e.key, name: e.name, boards: [...e.boards.values()], cheapest: null })),
+    ...[...extra.values()].map((e) => ({ key: e.key, name: e.name, fullName: e.fullName, boards: [...e.boards.values()], cheapest: null })),
   ];
 }
 
@@ -4832,6 +4835,9 @@ export default function HotelDetail() {
           // (api.hotel.room) keeps the supplier's name.
           roomNl: useLive ? (liveRoom.nameNl || null) : null,
           roomNamesNl: useLive ? (liveRoom.roomNamesNl || null) : null,
+          // The complete Dutch names behind short ones: shown with them, right up to the voucher.
+          roomFullNl: useLive ? (liveRoom.nameFullNl || null) : null,
+          roomFullNamesNl: useLive ? (liveRoom.roomFullNamesNl || null) : null,
           roomExtra: 0,
           // The board the supplier actually quoted, never a demo meal plan at a made-up price.
           meal: useLive ? (liveRoom.board || 'Room only') : '',
@@ -6208,6 +6214,7 @@ export default function HotelDetail() {
                           >
                             <span className="room-group-id">
                               <span className="room-group-name">{g.name}</span>
+                              {g.fullName && <span className="room-group-full">{g.fullName}</span>}
                             </span>
                             <span className="room-group-from">
                               {!open && head && (
@@ -6485,6 +6492,11 @@ export default function HotelDetail() {
                               <b>{t('overview.roomN', { n: i + 1, defaultValue: `Room ${i + 1}` })}</b>
                               {/* Each room its own name, not the offer's label once per room. */}
                               <em>{shownRoomNames(liveRoom, i18n.language)?.[i] || shownRoomName(liveRoom, i18n.language)}</em>
+                              {(() => {
+                                const all = fullRoomNames(liveRoom, i18n.language);
+                                const full = all ? all[i] : fullRoomName(liveRoom, i18n.language);
+                                return full ? <em className="overview-trip-full">{full}</em> : null;
+                              })()}
                               {liveBoard && <em>{liveBoard}</em>}
                             </span>
                           )) : (
@@ -7110,7 +7122,7 @@ export default function HotelDetail() {
                   // lost every supplier name and would have thrown the moment a stay was priced.
                   const nameByCode = new Map();
                   for (const lr of liveRooms?.rooms || []) {
-                    if (lr?.roomCode && lr?.name && !nameByCode.has(lr.roomCode)) nameByCode.set(lr.roomCode, shownRoomName(lr, i18n.language));
+                    if (lr?.roomCode && lr?.name && !nameByCode.has(lr.roomCode)) nameByCode.set(lr.roomCode, { name: shownRoomName(lr, i18n.language), full: fullRoomName(lr, i18n.language) });
                   }
                   // Hotelbeds files a row per room/characteristic combination, so a large resort
                   // arrives with ~180 of them. Everything past the first dozen is noise in a
@@ -7122,7 +7134,8 @@ export default function HotelDetail() {
                       code: rm.roomCode,
                       // A searched stay carries the supplier's own room name; without one the
                       // code is decoded as far as it can be vouched for. Never invented.
-                      name: nameByCode.get(rm.roomCode) || roomNameFromCode(rm.roomCode, i18n.language),
+                      name: nameByCode.get(rm.roomCode)?.name || roomNameFromCode(rm.roomCode, i18n.language),
+                      fullName: nameByCode.get(rm.roomCode)?.full || null,
                       img: imagesByRoom.get(rm.roomCode) || null,
                       minPax: rm.minPax,
                       maxPax: rm.maxPax,
@@ -7155,6 +7168,7 @@ export default function HotelDetail() {
                             <div className="hi-room" key={rm.code}>
                               <div className="hi-room-body">
                                 <div className="hi-room-name">{rm.name || rm.code}</div>
+                                {rm.fullName && <div className="hi-room-full">{rm.fullName}</div>}
                                 {rm.name && <div className="hi-room-code">{rm.code}</div>}
                                 {rm.maxPax != null && (
                                   <div className="hi-room-pax">
@@ -7488,7 +7502,7 @@ export default function HotelDetail() {
         <HotelAboutModal
           title={t('info.about', { hotelName, defaultValue: `About ${hotelName}` })}
           description={description}
-          rateLabel={aboutHasRateInfo ? [shownRoomName(liveRoom, i18n.language), liveRoom?.board || liveBoard].filter(Boolean).join(' · ') : ''}
+          rateLabel={aboutHasRateInfo ? [withFullName(shownRoomName(liveRoom, i18n.language), fullRoomName(liveRoom, i18n.language)), liveRoom?.board || liveBoard].filter(Boolean).join(' · ') : ''}
           onClose={() => setAboutOpen(false)}
         >
           {aboutHasRateInfo ? (

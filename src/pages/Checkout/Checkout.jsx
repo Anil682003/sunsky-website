@@ -1,6 +1,6 @@
 import { setErrorContext } from '../../utils/errorReporter';
 import { offerKey, checkrateBody } from '../../utils/hotelOffer';
-import { bookedRoomName, bookedRoomNames } from '../../utils/roomLabel';
+import { bookedRoomName, bookedRoomNames, bookedFullRoomName, bookedFullRoomNames, withFullName } from '../../utils/roomLabel';
 import { useState, useEffect, useRef, useMemo, Fragment } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
@@ -3040,7 +3040,18 @@ function CheckoutContent({ stripe, elements }) {
   // The room as this language reads it: its Dutch name on the Dutch site when it has one.
   const roomShown = bookedRoomName(booking, i18n.language);
   const roomNamesShown = bookedRoomNames(booking, i18n.language);
-  const selectedRoomLabel = [roomNamesShown?.length > 1 ? roomNamesShown.join(' · ') : roomShown, booking.meal].filter(Boolean).join(' · ');
+  // The complete name under a short one, everywhere the room is named (SUNSKY, 27 Dec 2026).
+  const roomFull = bookedFullRoomName(booking, i18n.language);
+  const roomNamesFull = bookedFullRoomNames(booking, i18n.language);
+  const roomLines = roomNamesShown?.length > 1
+    ? roomNamesShown.map((n, i) => (
+      <span className="ck-caps ck-room-line" key={i}>
+        {t('checkout:review.roomN', { n: i + 1, defaultValue: `Room ${i + 1}` })}: {n}
+        {roomNamesFull?.[i] && <span className="ck-room-full">{roomNamesFull[i]}</span>}
+      </span>
+    ))
+    : <span className="ck-caps">{roomShown}{roomFull && <span className="ck-room-full">{roomFull}</span>}</span>;
+  const selectedRoomLabel = [roomNamesShown?.length > 1 ? roomNamesShown.map((n, i) => withFullName(n, roomNamesFull?.[i])).join(' · ') : withFullName(roomShown, roomFull), booking.meal].filter(Boolean).join(' · ');
   // "Check your booking" numbers the sections it SHOWS, in order: an optional section that is
   // absent leaves no gap ("6 Travellers" after insurance when no bag was bought). The list
   // below carries the same conditions as the sections themselves, in the order they are drawn.
@@ -3168,9 +3179,7 @@ function CheckoutContent({ stripe, elements }) {
                       <div className="ck-rv-rows">
                       <div className="ck-rv-row">
                         <span className="ck-rv-k">{t('checkout:review.roomType', 'Room type')}</span>
-                        <span className="ck-rv-v">{roomNamesShown?.length > 1
-                          ? roomNamesShown.map((n, i) => <span className="ck-caps ck-room-line" key={i}>{t('checkout:review.roomN', { n: i + 1, defaultValue: `Room ${i + 1}` })}: {n}</span>)
-                          : <span className="ck-caps">{roomShown}</span>}</span>
+                        <span className="ck-rv-v">{roomLines}</span>
                       </div>
                       <div className="ck-rv-row">
                         <span className="ck-rv-k">{t('checkout:review.occupancy', 'Occupancy')}</span>
@@ -4867,9 +4876,7 @@ function CheckoutContent({ stripe, elements }) {
                   <>
                     <div className="ck-sum-sec">{ICON.bed} {t('checkout:summary.roomAndBoard', 'Room & board')}</div>
                     <div className="ck-sum-room">
-                      {roomNamesShown?.length > 1
-                        ? roomNamesShown.map((n, i) => <span className="ck-caps ck-room-line" key={i}>{t('checkout:review.roomN', { n: i + 1, defaultValue: `Room ${i + 1}` })}: {n}</span>)
-                        : <span className="ck-caps">{roomShown}</span>}
+                      {roomLines}
                       <small><span className="ck-caps">{booking.meal}</span> · {t('checkout:confirmation.includedInPrice', 'included in price')}</small>
                     </div>
                   </>

@@ -232,6 +232,29 @@ describe('boardCount', () => {
   });
 });
 
+describe('short Dutch names never merge rooms', () => {
+  const rates = [
+    rate({ name: 'STANDARD ROOM', nameNl: 'Standaardkamer', nameFullNl: 'Standaard kamer', price: 100, rateKey: 'a' }),
+    rate({ name: 'STANDARD DOUBLE', nameNl: 'Standaardkamer', nameFullNl: 'Standaard tweepersoonskamer', price: 90, rateKey: 'b' }),
+    rate({ name: 'Standaardkamer', nameNl: 'Standaardkamer', price: 80, rateKey: 'manual' }),
+    rate({ name: 'Standard Double Room', nameNl: 'Standaardkamer', nameFullNl: 'Standaard tweepersoonskamer', price: 95, supplier: 'w2m', rateKey: 'c' }),
+  ];
+  it('one heading per complete name, each showing both names', () => {
+    const groups = groupRoomsByBoard(rates, 'nl');
+    expect(groups.map((g) => [g.name, g.fullName])).toEqual([
+      ['Standaardkamer', null], ['Standaardkamer', 'Standaard tweepersoonskamer'], ['Standaardkamer', 'Standaard kamer'],
+    ]);
+    expect(new Set(groups.map((g) => g.key)).size).toBe(3);
+    expect(findRateAgain(groups, rates[0], 'nl')).toMatchObject({ rateKey: 'a' });
+    expect(findRateAgain(groups, rates[1], 'nl')).toMatchObject({ rateKey: 'b' });
+  });
+  it('the headings are the same rooms as before the short names', () => {
+    const before = rates.map((r) => ({ ...r, nameNl: r.nameFullNl || r.nameNl, nameFullNl: null }));
+    const shape = (list) => groupRoomsByBoard(list, 'nl').map((g) => [g.key, g.boards.map((b) => b.rateKey)]);
+    expect(shape(rates)).toEqual(shape(before));
+  });
+});
+
 describe('rooms under their Dutch name', () => {
   const rates = [
     rate({ name: 'DOUBLE SEA VIEW', nameNl: 'Tweepersoonskamer met zeezicht', price: 120, rateKey: 'hb' }),

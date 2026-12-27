@@ -2130,6 +2130,11 @@
 .sd .overview-trip-v b { display:block; font-weight:700; color:var(--dark); }
 .sd .overview-trip-v em { display:block; font-style:normal; font-size:var(--fs-small); color:var(--text-sec); margin-top:2px; }
 .sd .overview-trip-room { display:block; }
+/* The complete room name under a short one. */
+.sd .room-group-full, .sd .hi-room-full { font-size:var(--fs-micro); font-weight:500; line-height:1.4; text-align:left; overflow-wrap:anywhere; }
+.sd .room-group-full { color:rgba(255,255,255,.9); }
+.sd .hi-room-full { color:var(--text-light); }
+.sd .overview-trip-room em.overview-trip-full { font-size:var(--fs-micro); color:var(--text-light); }
 .sd .overview-trip-room + .overview-trip-room { margin-top:10px; }
 .sd .overview-trip-bags { display:flex; flex-wrap:wrap; gap:4px 0; }
 .sd .overview-trip-dot { font-style:normal; color:var(--text-light); margin:0 10px; }

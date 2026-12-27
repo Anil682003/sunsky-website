@@ -15,7 +15,7 @@
 // Each surviving option keeps its ORIGINAL INDEX in the input array, so selection and the
 // hand-off to booking (which needs that exact rateKey) stay tied to a real rate.
 
-import { shownRoomName } from './roomLabel.js';
+import { shownRoomName, fullRoomName } from './roomLabel.js';
 
 /** Board shown when a rate carries no board information at all — never invent a meal plan. */
 export const NO_BOARD_LABEL = 'Standard rate';
@@ -27,8 +27,11 @@ export const NO_BOARD_LABEL = 'Standard rate';
 // duplicates Levent reported on 18 Oct 2026. Presentation only: each option keeps its own
 // original rate (index → rateKey/bookingCode, supplier, room code).
 // In Dutch the visible name is the Dutch one, so "DOUBLE SEA VIEW" and "Double Room Sea View" are
-// one heading there too.
-const roomKeyOf = (r, lang) => String(shownRoomName(r, lang) || 'Room').replace(/\s+/g, ' ').trim() || 'Room';
+// one heading there too. A SHORT Dutch name never groups anything: "Standaardkamer" can stand for a
+// "Standaard kamer" and a "Standaard tweepersoonskamer", which are two rooms. Rooms are told apart by
+// the complete name behind it, which the heading shows as well (SUNSKY, 27 Dec 2026).
+const tidy = (s) => String(s || 'Room').replace(/\s+/g, ' ').trim() || 'Room';
+const roomKeyOf = (r, lang) => tidy(fullRoomName(r, lang) || shownRoomName(r, lang));
 const boardKeyOf = (r) => String(r.boardCode || r.board || '').trim().toUpperCase() || '__none__';
 /** Cancellation class of a rate: 'NR' / 'RF' / 'UNKNOWN' (ROOM-P1 §5). */
 const classOf = (r) => (r.refundable === false ? 'NR' : r.refundable === true ? 'RF' : 'UNKNOWN');
@@ -50,7 +53,7 @@ function bookablePrice(v) {
  * @param {Array<{name?:string, roomCode?:string, board?:string, boardCode?:string,
  *                price?:number, currency?:string, rateKey?:string, supplier?:string}>} rooms
  * @param {string} [lang] the site language: 'nl' groups and names rooms by their Dutch name
- * @returns {Array<{ key:string, name:string, cheapest:object, boards:Array<object> }>}
+ * @returns {Array<{ key:string, name:string, fullName:string|null, cheapest:object, boards:Array<object> }>}
  *   Rooms cheapest-first; boards within a room cheapest-first. Each board carries `index`
  *   (its position in the input) and `boardLabel` (what to print).
  */
@@ -64,7 +67,7 @@ export function groupRoomsByBoard(rooms, lang) {
     if (price == null) return;
 
     const rk = roomKeyOf(r, lang);
-    if (!byRoom.has(rk)) byRoom.set(rk, { key: rk, name: rk, boards: new Map() });
+    if (!byRoom.has(rk)) byRoom.set(rk, { key: rk, name: tidy(shownRoomName(r, lang)), fullName: fullRoomName(r, lang), boards: new Map() });
     const group = byRoom.get(rk);
     // Per board AND cancellation class the cheapest rate: a refundable option is no longer
     // dropped because a non-refundable one is cheaper (ROOM-P1 §5: NR first, RF alongside).
@@ -113,7 +116,7 @@ export function groupRoomsByBoard(rooms, lang) {
   return [...byRoom.values()]
     .map((g) => {
       const boards = [...g.boards.values()].sort((a, b) => a.price - b.price);
-      return { key: g.key, name: g.name, boards, cheapest: boards[0] };
+      return { key: g.key, name: g.name, fullName: g.fullName, boards, cheapest: boards[0] };
     })
     .filter((g) => g.boards.length > 0)
     .sort((a, b) => a.cheapest.price - b.cheapest.price);

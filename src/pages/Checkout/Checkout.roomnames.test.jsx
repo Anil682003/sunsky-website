@@ -48,6 +48,18 @@ describe('the room name at the checkout', () => {
     await waitFor(() => expect(room()).toMatch(/^DOUBLE LAND VIEW/));
   });
 
+  it('a short name stands with its complete name, per room when there are several', async () => {
+    const { unmount } = renderCheckout({ ...BOOKING, roomNl: 'Kamer met landzicht', roomFullNl: 'Tweepersoonskamer met landzicht' });
+    await waitFor(() => expect(room()).toMatch(/^Kamer met landzichtTweepersoonskamer met landzicht/));
+    await act(async () => { await i18n.changeLanguage('en'); });
+    await waitFor(() => expect(room()).toMatch(/^DOUBLE LAND VIEW/));
+    expect(document.querySelector('.ck-room-full')).toBeNull();
+    await act(async () => { await i18n.changeLanguage('nl'); });
+    unmount();
+    renderCheckout({ ...BOOKING, roomNames: ['A ROOM', 'B ROOM'], roomNamesNl: ['Kort A', 'Kamer B'], roomFullNamesNl: ['Lang A', 'Kamer B'] });
+    await waitFor(() => expect([...document.querySelectorAll('.ck-sum-room .ck-room-full')].map((e) => e.textContent)).toEqual(['Lang A']));
+  });
+
   it('several rooms are listed under their Dutch names; a booking without them keeps its own', async () => {
     const { unmount } = renderCheckout({ ...BOOKING, roomNames: ['A ROOM', 'B ROOM'], roomNamesNl: ['Kamer A', 'Kamer B'] });
     await waitFor(() => expect(room()).toMatch(/Kamer A.*Kamer B/));

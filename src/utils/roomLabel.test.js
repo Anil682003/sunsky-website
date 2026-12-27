@@ -1,5 +1,29 @@
 import { describe, it, expect } from 'vitest';
-import { roomNamesOf, shownRoomName, shownRoomNames, bookedRoomName, bookedRoomNames } from './roomLabel';
+import {
+  roomNamesOf, shownRoomName, shownRoomNames, bookedRoomName, bookedRoomNames,
+  fullRoomName, fullRoomNames, withFullName, bookedFullRoomName, bookedFullRoomNames,
+} from './roomLabel';
+
+describe('a short Dutch name and the complete one', () => {
+  const room = { name: 'DOUBLE SINGLE USE', nameNl: 'Kamer voor 1 persoon', nameFullNl: 'Tweepersoonskamer voor eenpersoonsgebruik' };
+  it('the complete name goes with a short one, on the Dutch site only', () => {
+    expect(fullRoomName(room, 'nl')).toBe('Tweepersoonskamer voor eenpersoonsgebruik');
+    expect(fullRoomName(room, 'en')).toBeNull();
+    expect(fullRoomName({ ...room, nameFullNl: null }, 'nl')).toBeNull();
+    expect(fullRoomName({ ...room, nameFullNl: room.nameNl }, 'nl')).toBeNull();
+    expect(withFullName('A', 'B')).toBe('A (B)');
+    expect(withFullName('A', null)).toBe('A');
+  });
+  it('room by room, only where that room has a short name', () => {
+    const two = { roomNames: ['A', 'B'], roomNamesNl: ['a', 'b'], roomFullNamesNl: ['a lang', 'b'] };
+    expect(fullRoomNames(two, 'nl')).toEqual(['a lang', null]);
+    expect(fullRoomNames(two, 'en')).toBeNull();
+    expect(fullRoomNames({ ...two, roomFullNamesNl: ['a lang'] }, 'nl')).toBeNull();
+    expect(bookedFullRoomNames(two, 'nl')).toEqual(['a lang', null]);
+    expect(bookedFullRoomName({ room: 'X', roomNl: 'Kort', roomFullNl: 'Lang' }, 'nl')).toBe('Lang');
+    expect(bookedFullRoomName({ room: 'X' }, 'nl')).toBeNull();
+  });
+});
 
 describe('roomNamesOf (Levent, 5 Dec 2026)', () => {
   it('one name per room for a multi-room offer, identical rooms included', () => {

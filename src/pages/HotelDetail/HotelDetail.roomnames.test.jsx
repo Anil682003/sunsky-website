@@ -100,6 +100,23 @@ describe('room names in the language of the site', () => {
     expect(booking.api.hotel).toMatchObject({ room: 'DOUBLE LAND VIEW', rateKey: 'r-ro' });
   });
 
+  it('a short name stands with its complete name; rooms that share one stay apart', async () => {
+    const short = { ...RATES[0], roomNameNl: 'Kamer met landzicht', roomNamesNl: ['Kamer met landzicht', 'Kamer met landzicht'], roomFullNameNl: 'Tweepersoonskamer met landzicht', roomFullNamesNl: ['Tweepersoonskamer met landzicht', 'Tweepersoonskamer met landzicht'] };
+    const other = { ...RATES[1], roomName: 'ROOM LAND VIEW', roomNameNl: 'Kamer met landzicht' };
+    post.mockImplementation((url) => (String(url).includes('hotel-availability')
+      ? Promise.resolve({ data: { results: { hotelbeds: { rooms: [short, other] } } } })
+      : Promise.resolve({ data: {} })));
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    await checkFirstDay(user);
+    await waitFor(() => expect(headings(container)).toEqual(['Kamer met landzicht', 'Kamer met landzicht']));
+    expect([...container.querySelectorAll('.room-group-full')].map((e) => e.textContent)).toEqual(['Tweepersoonskamer met landzicht']);
+    expect(container.querySelectorAll('.overview-trip-full')).toHaveLength(2);
+    const booking = await book(user);
+    expect(booking).toMatchObject({ room: 'DOUBLE LAND VIEW', roomNl: 'Kamer met landzicht', roomFullNl: 'Tweepersoonskamer met landzicht' });
+    expect(booking.api.hotel).toMatchObject({ room: 'DOUBLE LAND VIEW', roomCode: 'DBL.LV', rateKey: 'r-ro' });
+  });
+
   it('switching to English on the page shows the supplier\'s names, with no new search', async () => {
     const user = userEvent.setup();
     const { container } = renderPage();

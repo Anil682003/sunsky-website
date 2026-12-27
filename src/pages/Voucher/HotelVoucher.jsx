@@ -225,7 +225,7 @@ export default function HotelVoucher() {
                 {/* Room and board in capitals, as on the checkout summary — a voucher is
                     handed to a hotel desk, so the two fields they read off it are the two
                     that must be unmistakable. */}
-                <Cell icon={ICON.bed} label={t('voucher:room.roomType', 'Room Type')}><span className="hv-caps">{r.type}</span></Cell>
+                <Cell icon={ICON.bed} label={t('voucher:room.roomType', 'Room Type')}><span className="hv-caps">{r.type}</span>{r.fullType && <small className="hv-room-full">{r.fullType}</small>}</Cell>
                 <Cell icon={ICON.users} label={t('voucher:room.occupancy', 'Occupancy')}>{r.occupancy}</Cell>
                 <Cell icon={ICON.meal} label={t('voucher:summary.boardBasis', 'Board Basis')}><span className="hv-caps">{r.board}</span></Cell>
                 <Cell icon={ICON.shieldCheck} label={t('voucher:room.roomStatus', 'Room Status')}>{r.status}</Cell>
