@@ -1,283 +1,142 @@
-# SunSky Website — Frontend
+# SUNSKY Website
 
-B2C travel booking website for hotel packages and flights. Built with React + Vite.
+The customer site of SUNSKY: search, compare, book and pay for hotels, flights, packages and
+transfers. It serves holidaybooking.be, sunsky.be and sunsky.nl from one build. Last checked against
+the code on 29 December 2026.
 
-**Live:** [holidaybooking.be](https://holidaybooking.be)  
-**Admin:** [admin.holidaybooking.be](https://admin.holidaybooking.be)
+**New to the project? Start with the [sunsky-admin README](https://github.com/Anil682003/sunsky-admin#readme):**
+it explains how the three repositories work together and how a package price is made.
 
----
+| | |
+|---|---|
+| Stack | React 19, Vite 8, React Router 7, Redux Toolkit (login only), CSS Modules, i18next, Stripe |
+| Language | JavaScript, no TypeScript |
+| Branch | `master` |
+| Production | PM2 `sunsky-website`, port 8080, behind Caddy |
 
-## Tech Stack
+This site holds no data and decides no price. It shows what the admin and the cache answer, and the
+admin calculates every price again before a booking is made.
 
-| Layer | Technology |
-|-------|-----------|
-| Framework | React 18 + Vite |
-| State | Redux Toolkit |
-| Routing | React Router v6 |
-| Payments | Stripe (`@stripe/react-stripe-js`) |
-| HTTP | Axios |
-| Icons | Lucide React |
-| Styles | CSS Modules |
+## Where the data comes from
 
----
+| Source | Setting | Used for |
+|---|---|---|
+| Admin API (sunsky-admin) | `VITE_API_URL` | packages, live checks, flights, filters, CMS texts, SEO, login, bookings, payment |
+| Price cache (SunSkyCache) | `VITE_CACHE_API_URL` | Hotel Only prices, hotel card content, the price strip on the hotel page |
+| Stripe | `VITE_STRIPE_PUBLIC_KEY` | card, Bancontact, iDEAL, PayPal |
 
-## Getting Started
+Without `VITE_CACHE_API_URL` the code uses the **production** cache.
 
-### Prerequisites
-- Node.js 20.19+ or 22.12+ (Vite 8); production and CI use Node 24 (`.nvmrc`)
-- npm
+## How the main pages work
 
-### Install & Run
+### Results (`src/pages/Results/`)
 
-```bash
-npm install
-npm run dev
+1. The address holds the whole search: destinations, dates, travellers, transport, filters.
+2. The filters ask the admin which destinations and hotels match (`/hotel-filters/facets`).
+3. Prices:
+   - **Flight + Hotel**: `POST /flight-availability/packages`, in groups of up to 20 destinations when no
+     date or length is chosen, 4 groups at once, 45 seconds at most each (`packageResults.js`). The list
+     fills as groups answer. Hotels without a valid flight are not shown.
+   - **Hotel Only**: `/contracts/cheapest` in the cache, 20 hotels per page.
+4. Names, photos and reviews come from `/hotels/bulk`.
+5. "Recommended" is a random order that stays the same during a visit (`src/utils/resultSeed.js`).
+
+### Hotel page (`src/pages/HotelDetail/`)
+
+- The date and price table for packages comes from `/flight-availability/package-matrix`: stored prices.
+- **"Check price & availability"** asks the suppliers live (`/hotel-availability/search`, the flight
+  confirm). From then on the confirmed price counts.
+- Choosing another flight is checked live before it is applied (`flightSave.js`).
+- The number of days shown is always the length the customer chose. When a flight lands the next day,
+  that date is shown at the flight.
+
+### Checkout (`src/pages/Checkout/`)
+
+Traveller details, support package and insurance, then payment. The booking is created with
+`POST /website/online-bookings`. The admin can refuse with a reason such as `PRICE_CHANGED`;
+`bookingError.js` turns that into a message.
+
+## Where things are
+
+| Path | Contents |
+|---|---|
+| `src/routes/routes.config.jsx` | every page and its address |
+| `src/pages/` | one folder per page; `SeoLanding` serves the SEO addresses |
+| `src/api/` | admin calls; `filters.js` has the filters and the package search |
+| `src/services/axiosInstance.js` | admin client: login token, automatic renewal |
+| `src/utils/` | pure helpers with tests next to them: prices, rounding, margins, SEO, dates |
+| `src/i18n/locales/nl`, `en` | texts, one file per page |
+| `server/` | production server: static files, SEO tags, sitemap, redirects |
+| `scripts/warm-show-all.mjs` | keeps the homepage's big searches ready (PM2 `sunsky-show-all-warmer`) |
+
+## Production server (`server/index.js`)
+
+Plain `node:http` without packages, so a deploy without `npm install` cannot break it. It serves
+`dist/`, gives hotel, SEO and landing pages their own title, description, language links and share card,
+redirects moved addresses, answers 404 for unknown ones and builds `robots.txt` and the sitemap from
+the admin's list.
+
+## Run it locally
+
+Node 24 (`.nvmrc`; 20.19 is the minimum).
+
+```sh
+npm ci
+npm run dev      # http://localhost:5173
+npm test         # Vitest
+npm run build    # into dist/
+npm start        # serves dist/ on :8080
 ```
 
-Dev server runs at **http://localhost:5173**
+Put your own values in `.env.local`, which git ignores and Vite reads first. Every setting is explained
+in `.env.example`:
 
-### Build for Production
+| Setting | Meaning |
+|---|---|
+| `VITE_API_URL` | admin API, including `/api` |
+| `VITE_CACHE_API_URL` | price cache |
+| `VITE_STRIPE_PUBLIC_KEY` | Stripe **publishable** key, a test key outside production |
+| `VITE_PAYMENT_MODE` | `test` or `live`; the admin has the final say |
+| `VITE_TRUSTPILOT_BU_ID` | shows the Trustpilot widget; without it nothing is shown |
+| `VITE_GTM_CONTAINER_ID` | analytics, loaded only after consent |
 
-```bash
-npm run build       # outputs to /dist
-npm run preview     # preview the production build locally
+`VITE_` values are built into the public bundle: never put a secret there. A change needs a new build.
+
+`npm run lint` reports known older findings; compare with the list in [TESTING.md](TESTING.md).
+
+## Deploy
+
+On the server, in PowerShell. It builds beside the live version and switches only when the build
+succeeds:
+
+```powershell
+cd C:\projects\sunsky-website\sunsky-website; git fetch origin; git merge --no-edit origin/master; npx vite build --outDir dist-next --emptyOutDir; if ($LASTEXITCODE -eq 0) { robocopy dist\assets dist-next\assets /XC /XN /XO /NFL /NDL /NJH /NJS | Out-Null; Rename-Item dist dist-old; Rename-Item dist-next dist; Remove-Item dist-old -Recurse -Force; pm2 restart sunsky-website } else { "BUILD FAILED - live site untouched" }
 ```
 
----
+When the website needs something new from the admin, deploy the admin first. New packages need `npm ci`
+before the build.
 
-## Production server & link previews
+## Rules that prevent real damage
 
-`dist/` is served by **`server/index.js`** (`npm start`, port 8080 behind Caddy) — plain
-`node:http`, no dependencies, so a deploy that skips `npm install` can't break it.
+1. **Never commit `.env`, `.env.production` or `src/utils/ip.js`.** They are tracked in git, and the
+   server keeps its own version with the live payment key.
+2. **Keep `<title>` in `index.html` on one line.** The server replaces it.
+3. **No packages in `server/`.** `src/utils/hotelImage.js` is also used there, so keep it free of browser code.
+4. **No third-party script in `index.html`.** Trackers and widgets load only after consent
+   (`src/utils/consentStore.js`); `src/test/preConsent.test.jsx` fails otherwise.
+5. **Never ask Hotelbeds for the `xl` photo.** Many hotels answer 403; use `hotelImageChain()`.
+6. **Every text in Dutch and English.** Dutch is the default language.
+7. **Every customer action shows a message**: `showToast(text, "success")` or `"error"`.
+8. **Copied rules stay identical.** `src/utils/marginRules.js` and `src/utils/roundingRule.js` are copies
+   from sunsky-admin: change them there first.
+9. **A child always has an age.** Hotelbeds refuses a search without one.
 
-It does two things:
+## More documentation
 
-1. **Static + SPA fallback** — hashed `/assets/*` are served `immutable`, every unknown
-   route returns `index.html` for React Router.
-2. **Open Graph tags for `/hotel/:code`** — the hotel record is fetched from the cache API
-   and stamped into the `<head>` before the HTML goes out, so a shared hotel link previews
-   with its own name, location and photo in WhatsApp / Facebook / iMessage / Slack.
-
-Why it has to be server-side: this is a client-rendered SPA and preview crawlers do not run
-JavaScript. Without this, every hotel link previewed as the same generic site card.
-
-| Visitor | Behaviour |
-|---------|-----------|
-| Preview crawler (UA match) | Waits for the hotel record (2.5s cap), always gets the rich card |
-| Everyone else | Served instantly; tags are stamped only from the 6h in-memory cache, which the crawler's own visit warms |
-
-Defaults for all other routes live in `index.html`. **Keep its `<title>` on one line** — the
-server swaps it by regex.
-
-```bash
-npm start                          # serve ./dist on :8080
-PORT=8099 npm start                # different port
-SITE_ORIGIN=https://holidaybooking.be npm start   # og:url / canonical origin
-```
-
-> **Deploying this the first time changes the pm2 process.** Process id 2 currently runs a
-> plain static serve; it must become `npm start` (see `sunsky-admin/DEPLOYMENT.md`).
-> Node 20.19+ required (Vite 8 for the build; the server needs global `fetch`); production runs Node 24.
-
----
-
-## Environment Variables
-
-Create a `.env` file in the project root:
-
-```env
-# Backend API (local dev)
-VITE_API_URL=http://localhost:5000/api
-
-# Hotel contracts cache API
-VITE_CACHE_API_URL=https://cache.holidaybooking.be
-
-# Stripe public key
-VITE_STRIPE_PUBLIC_KEY=pk_test_...
-
-# Payment mode: 'test' or 'live'
-VITE_PAYMENT_MODE=test
-```
-
-For production, set these in `.env.production`:
-
-```env
-VITE_API_URL=https://admin.holidaybooking.be/api
-VITE_CACHE_API_URL=https://cache.holidaybooking.be
-VITE_STRIPE_PUBLIC_KEY=pk_live_...
-VITE_PAYMENT_MODE=live
-```
-
-> **Never commit `.env.production` with live Stripe keys to git.**
-
----
-
-## Project Structure
-
-```
-src/
-├── pages/
-│   ├── Home/              # Landing page + Hero search
-│   │   └── sections/      # Hero, Destinations, Hotels, etc.
-│   ├── Results/           # Hotel search results (infinite scroll)
-│   ├── HotelDetail/       # Hotel detail + room/flight selection
-│   ├── Flights/           # Flights-only search results
-│   ├── FlightDetail/      # Flight detail + booking
-│   ├── Checkout/          # Multi-step checkout + Stripe payment
-│   │   └── Confirmation   # Post-booking confirmation page
-│   ├── Voucher/           # Hotel voucher (printable)
-│   ├── Account/           # My Bookings, Profile, Settings
-│   ├── Auth/              # Login, Register
-│   └── Booking/           # Booking detail view
-├── components/            # Shared UI components
-├── store/                 # Redux store + slices (auth, etc.)
-├── services/              # Axios instance + API helpers
-└── App.jsx                # Routes
-```
-
----
-
-## Key Flows
-
-### Hotel Package Booking
-```
-Home (Hero search)
-  → /results          (browse + filter hotels, infinite scroll)
-  → /hotel/:id        (select room, flight, dates)
-  → /checkout         (customer info → insurance → payment)
-  → /confirmation     (booking confirmed + voucher)
-```
-
-### Flights Only
-```
-Home (Flights tab in Hero)
-  → /flights          (search results from Airtuerk)
-  → /flight/:id       (select outbound + return leg)
-  → /checkout         (same checkout flow)
-```
-
-### User Account
-```
-/login  or  /register
-  → /account/bookings   (list of user's bookings)
-  → /account/profile    (user details)
-```
-
----
-
-## APIs
-
-| API | Base URL | Purpose |
-|-----|----------|---------|
-| Backend | `VITE_API_URL` | Bookings, auth, payments, admin |
-| Cache API | `VITE_CACHE_API_URL` | Hotel contracts + cheapest pricing |
-| Stripe | (SDK) | Card payment processing |
-
-### Key Endpoints Used
-
-```
-POST   /website/online-bookings                        # Create booking
-POST   /website/online-bookings/:id/create-payment-intent
-POST   /website/online-bookings/:id/payment
-POST   /website/online-bookings/:id/confirm
-GET    /website/my-bookings                            # User's bookings (auth required)
-
-GET    /contracts/cheapest?destination=AYT&page=1     # Hotel results (paginated)
-POST   /hotels/bulk                                    # Hotel info batch fetch
-
-POST   /hotel-availability/search                      # Live room pricing
-POST   /flight-availability/search                     # Airtuerk live flights
-```
-
----
-
-## Payment Modes
-
-| Mode | Behaviour |
-|------|-----------|
-| `test` | Uses test Stripe key; dummy payment allowed if Stripe unavailable |
-| `live` | Uses live Stripe key; real card required; no dummy fallback |
-
-Switch via `VITE_PAYMENT_MODE` in the env file.
-
----
-
-## Pending Tasks
-
-### Feature Status
-
-| Feature | Status | Notes |
-|---------|--------|-------|
-| Hotel search (Results page) | Working | Infinite scroll with page-based pagination |
-| Hotel detail / room selection | Working | Room pricing via live availability API |
-| Hotel + flight package booking | Working | End-to-end, Stripe payment |
-| Flights-only booking (Airtuerk) | Partial | Search works; end-to-end booking not verified |
-| User registration / login | Working | JWT auth, Redux store |
-| My Bookings page | Partial | List loads; no detail click-through |
-| Voucher download | Not Done | UI placeholder only |
-| Admin panel (sunsky-admin) | Partial | See separate repo |
-
----
-
-### Critical Bugs (P0 / P1)
-
-| # | Issue | File | Line | Priority |
-|---|-------|------|------|----------|
-| 1 | One-way flight crash — `retDate.replace()` called on undefined | `HotelDetail.jsx` | ~513 | P0 |
-| 2 | Departure airport hardcoded to `BRU` (Brussels) — not dynamic from search | `HotelDetail.jsx` | 7 | P0 |
-| 3 | Supplier reference hardcoded as `'77-4446011'` on confirmation + voucher | `Confirmation.jsx:167`, `HotelVoucher.jsx:39` | — | P1 |
-| 4 | Hotel contact details hardcoded (phone/fax/email/website) | `Confirmation.jsx` | 190–194 | P1 |
-| 5 | Flights "From" dropdown limited to hardcoded UK airports only | `Hero.jsx` | 19–28 | P1 |
-| 6 | Rooms count not updated in Results sidebar re-search | `Results.jsx` | — | P1 |
-
-### Medium Priority (P2)
-
-| # | Issue | Notes |
-|---|-------|-------|
-| 7 | No individual booking detail view from My Bookings | Needs `/account/bookings/:id` route |
-| 8 | Voucher PDF download from My Bookings | Not implemented |
-| 9 | Flights-only end-to-end test via Airtuerk | Booking flow untested |
-| 10 | Live Stripe payment end-to-end test | Test mode works; live mode not verified |
-
-### Server / Production Tasks
-
-| # | Task |
-|---|------|
-| 11 | Run `recalculateBookingTotals.js --id 4 --apply` on prod to fix grandTotal=0 for booking 4 |
-| 12 | Run `patchCountryNames.js` on prod to fill null country names |
-| 13 | Update `CORS_ORIGIN` env var on production server |
-| 14 | Pricing Overview section in admin panel (3-row, 12-card dashboard) |
-
-### Estimated Timeline
-
-| Phase | Tasks | Estimate |
-|-------|-------|----------|
-| P0 Bug fixes | Items 1–2 | 1–2 days |
-| P1 Bug fixes | Items 3–6 | 2–3 days |
-| Flights-only E2E | Item 9 | 1–2 days |
-| My Bookings detail | Items 7–8 | 2–3 days |
-| Production server fixes | Items 11–14 | 1 day |
-| QA + live payment test | Item 10 | 1–2 days |
-| **Total** | | **~8–13 days** |
-
----
-
-## Related Repositories
-
-| Repo | Purpose |
-|------|---------|
-| `sunsky-admin` | Admin panel (booking management, finance, suppliers) |
-| `sunsky-admin/backend` | Node.js API server |
-
----
-
-## Scripts
-
-```bash
-npm run dev       # Start dev server (localhost:5173)
-npm run build     # Production build → /dist
-npm run preview   # Preview production build
-npm start         # Production static + Open Graph server (port 8080)
-npm run lint      # ESLint check
-npm test          # Vitest suite
-```
+| Document | For |
+|---|---|
+| [TESTING.md](TESTING.md) | tests, build and the known lint findings |
+| [docs/GTM-SETUP.md](docs/GTM-SETUP.md), [TRACKING-NOTES.md](TRACKING-NOTES.md) | analytics |
+| [docs/hotel-seo-08.21-acceptance.md](docs/hotel-seo-08.21-acceptance.md) | hotel SEO addresses and share cards |
+| sunsky-admin `docs/handover/03-website.md` | technical handover of this site (13 December 2026) |
+| `BACKEND-DECISION.md`, `SunSky-*.md`, `SUNSKY-UI-Backlog.md` | history, not the current state |
