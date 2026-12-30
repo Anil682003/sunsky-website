@@ -31,42 +31,16 @@ if (import.meta.env.DEV && BUSINESS_UNIT_ID && !/^[0-9a-f]{24}$/i.test(BUSINESS_
 }
 
 /**
- * TrustBox templates.
+ * The TrustBox templates this site may show: the Review Collector, and nothing else.
  *
- * Trustpilot publishes no public table of these. `microStar` was read out of Trustpilot's own
- * shipped bundle, where the template self-registers as `{name:"MicroStar"}` — as verified as
- * it gets without dashboard access, but NOT authoritative. If the widget stays blank with a
- * correct business-unit id, compare this against the snippet in Trustpilot Business →
- * Share & promote → Website widgets → Micro Star → Get code, and change the one string.
- *
- * Micro Star is also plan-gated (Plus and above). A correct id on too small a plan looks
- * identical to a misconfiguration.
+ * COMPLIANCE (30 Dec 2026): Trustpilot sent SUNSKY a second formal warning about an unofficial
+ * rating on the site. The plan covers the Review Collector only. Do not add a score widget
+ * (Micro Star, Micro Combo, Horizontal and so on) and never draw stars, a TrustScore or a review
+ * count of Trustpilot's by hand. A new widget needs the plan AND SUNSKY's written go-ahead first.
  */
 export const TEMPLATES = {
-  // The only one this account can actually use today. Verified by asking Trustpilot's own
-  // widget data endpoint for every template: this is the single one that answers with the
-  // business's data instead of "BusinessUnit does not have access to that trustbox".
   reviewCollector: '56278e9abfbbba0bdcd568bc',
-  // Score widgets. All of these need a PAID plan; on the free plan Trustpilot serves its own
-  // bare logo instead, which shows no rating and links to trustpilot.com rather than the
-  // agency's profile. Kept here so switching one on is a one-line change, not a rewrite.
-  microStar: '5419b732fbfb950b10de65e5',
-  microCombo: '5419b6ffb0d04a076446a9af',
-  horizontal: '5406e65db0d04a09e042d5fc',
 };
-
-/**
- * Which widget may show the TrustScore and stars — EMPTY until the plan allows one.
- *
- * Trustpilot gates score widgets behind a paid plan and, rather than failing, quietly serves a
- * logo with no rating on it. That is worse than showing nothing: it takes up a slot, says
- * nothing about the agency, and its link goes to Trustpilot's homepage. So no score widget is
- * rendered at all until this names one.
- *
- * When the plan is upgraded, set VITE_TRUSTPILOT_SCORE_TEMPLATE to a key from TEMPLATES
- * (`microStar` is the one the agency picked) and rebuild. Nothing else changes.
- */
-export const SCORE_TEMPLATE = String(import.meta.env.VITE_TRUSTPILOT_SCORE_TEMPLATE || '').trim();
 
 /**
  * MANDATORY on the container: the TrustBox constructor throws a bare string, "No locale

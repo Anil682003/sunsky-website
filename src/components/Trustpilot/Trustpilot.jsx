@@ -44,8 +44,8 @@ const FALLBACK_HTML = {
  * host stylesheet sizes its own slot.
  */
 export default function Trustpilot({
-  template = 'microStar',
-  height = '24px',
+  template = 'reviewCollector',
+  height = '48px',
   width = '100%',
   // Empty: the site's own language (trustpilotLocale). Pass one to pin a widget's language.
   locale: localeProp = '',
@@ -60,9 +60,9 @@ export default function Trustpilot({
   const locale = localeProp || trustpilotLocale(i18n?.resolvedLanguage || i18n?.language);
   const { has } = useConsent();
   const consented = has('external_media');
-  // A named template, a raw Trustpilot id, or nothing at all. Falling back to a default here
-  // would resurrect the very widget the caller is trying not to render.
-  const templateId = template ? (TEMPLATES[template] || template) : '';
+  // Only a template named in TEMPLATES, never a raw id: the plan covers the Review Collector alone,
+  // and showing any other widget is what Trustpilot warned SUNSKY about (30 Dec 2026).
+  const templateId = Object.hasOwn(TEMPLATES, template) ? TEMPLATES[template] : '';
 
   useEffect(() => {
     if (!TRUSTPILOT_ENABLED || !consented) return undefined;

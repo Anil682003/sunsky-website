@@ -31,7 +31,7 @@ const withConfig = async (overrides) => {
   vi.doMock('./trustpilotConfig', () => ({
     BUSINESS_UNIT_ID: '',
     TRUSTPILOT_ENABLED: false,
-    TEMPLATES: { microStar: 'tpl-micro-star', microCombo: 'tpl-combo', horizontal: 'tpl-horizontal' },
+    TEMPLATES: { reviewCollector: 'tpl-review-collector' },
     DEFAULT_LOCALE: 'en-GB',
     trustpilotLocale: (lang) => (String(lang || '').toLowerCase().startsWith('nl') ? 'nl-BE' : 'en-GB'),
     REVIEW_URL: 'https://nl-be.trustpilot.com/review/holidaybooking.be',
@@ -148,7 +148,7 @@ describe('once it is configured and permitted', () => {
     // an unpleasant thing to debug; it reads like a nicety and is not.
     // The site's language (Dutch in this test run), so the widget's own words match the page.
     expect(box.getAttribute('data-locale')).toBe('nl-BE');
-    expect(box.getAttribute('data-template-id')).toBe('tpl-micro-star');
+    expect(box.getAttribute('data-template-id')).toBe('tpl-review-collector');
     expect(box.getAttribute('data-businessunit-id')).toBe(CONFIGURED.BUSINESS_UNIT_ID);
   });
 
@@ -192,18 +192,16 @@ describe('once it is configured and permitted', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('accepts a raw Trustpilot template id, not just a known name', async () => {
+  // COMPLIANCE (30 Dec 2026): the plan covers the Review Collector alone.
+  it.each(['microStar', 'horizontal', '5419b732fbfb950b10de65e5', 'constructor'])('draws nothing for any other widget (%s)', async (template) => {
     const Trustpilot = await withConfig(CONFIGURED);
-    const { container } = render(<Trustpilot template="56278e9abfbbba0bdcd568bc" />);
-    expect(container.querySelector('.trustpilot-widget').getAttribute('data-template-id'))
-      .toBe('56278e9abfbbba0bdcd568bc');
+    const { container } = render(<Trustpilot template={template} />);
+    expect(container).toBeEmptyDOMElement();
   });
 
-  it('lets a host pick a different template without touching this component', async () => {
-    const Trustpilot = await withConfig(CONFIGURED);
-    const { container } = render(<Trustpilot template="horizontal" />);
-    expect(container.querySelector('.trustpilot-widget').getAttribute('data-template-id'))
-      .toBe('tpl-horizontal');
+  it('names the Review Collector as the only allowed widget', async () => {
+    const { TEMPLATES } = await vi.importActual('./trustpilotConfig');
+    expect(TEMPLATES).toEqual({ reviewCollector: '56278e9abfbbba0bdcd568bc' });
   });
 
   // React 19 compares dangerouslySetInnerHTML BY REFERENCE. Built inline, the object is new

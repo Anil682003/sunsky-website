@@ -74,8 +74,6 @@
     "home": "Home",
     "help": "Hulp",
     "customerService": "Klantendienst",
-    "trustpilotReviews": "Lees onze reviews",
-    "trustpilotAria": "Lees onze reviews op Trustpilot (opent in een nieuw tabblad)",
     "registerQuick": "Registreren, het gaat snel!",
     "menu": "Menu",
     "myAccount": "Mijn account",
@@ -103,15 +101,7 @@
     "links_other": "{{count}} links",
     "announcement": "Mededeling",
     "dismissAnnouncement": "Mededeling sluiten",
-    "trustBand": {
-      "excellent": "Uitstekend",
-      "great": "Goed",
-      "average": "Gemiddeld",
-      "poor": "Slecht",
-      "bad": "Zeer slecht"
-    },
-    "trustRatingAria": "{{band}}, {{score}} van 5 op Trustpilot. Lees onze reviews (opent in een nieuw tabblad)",
-    "topStrip": "Beoordelingen en taal"
+    "topStrip": "Taal"
   },
   "destSearch": {
     "clear": "Wissen",

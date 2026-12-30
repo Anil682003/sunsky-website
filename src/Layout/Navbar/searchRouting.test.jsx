@@ -51,7 +51,6 @@ beforeEach(() => {
 });
 
 // The header search only renders on the home page.
-// The bar carries the Trustpilot slot now, and that reads what the visitor has consented to.
 const renderNavbar = () =>
   render(
     <MemoryRouter initialEntries={['/']}>

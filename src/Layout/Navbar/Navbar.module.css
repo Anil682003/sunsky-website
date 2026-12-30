@@ -177,9 +177,6 @@
   .contactLabel { display: none; }
   .contactBtn { padding: 0; }
 }
-@media (max-width: 1180px) {
-  .trustpilotSlot { display: none; }
-}
 @media (max-width: 1129px) {
   .hmBtnLabel { display: none; }
 }
@@ -327,21 +324,6 @@
 }
 
 /* ── Auth area ── */
-/* Trustpilot's slot. The widget is 24px tall, comfortably inside the bar's own height. An
-   empty slot (no
-   business unit id, or consent declined) therefore has to cost nothing: no padding, no border,
-   no min-width. It goes at 1180px, where the flanking menus already yield. */
-.trustpilotSlot { display: flex; align-items: center; flex-shrink: 0; max-width: 160px; margin-right: 14px; }
-/* Dormant (no business unit id) or declined-with-the-note-suppressed, the div renders with no
-   children at all. Width collapses on its own; the margin does not, and 14px of dead air
-   beside the account controls is exactly the kind of thing nobody can later explain. */
-.trustpilotSlot:empty { display: none; }
-/* Where the Trustpilot badge folds to its star (TrustpilotBadge.module.css, 1700) the flank's own
-   gap is spacing enough; the slot's 14px margin would cost the ticket room it does not have. */
-@media (max-width: 1700px) {
-  .trustpilotSlot { margin-right: 0; }
-}
-
 /* The language control sits left of the auth buttons. It is the first thing a
    visitor who cannot read the page needs, so it comes before "Sign In" in both
    reading and tab order. Hidden below the header's mobile breakpoint, where it

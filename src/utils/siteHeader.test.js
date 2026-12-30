@@ -22,7 +22,6 @@ describe('normalizeSiteHeader: no settings', () => {
     expect(s.menus.custom).toEqual([]);
     expect(s.search).toMatchObject({ enabled: true, showSuggestions: true, showOn: 'all' });
     expect(s.support).toMatchObject({ enabled: true, link: '/faq', icon: 'phone', showLabel: true });
-    expect(s.trustpilot.enabled).toBe(true);
     expect(s.language.enabled).toBe(true);
     expect(s.account).toMatchObject({ enabled: true, signInUrl: '/login' });
     expect(s.account.register).toMatchObject({ enabled: true, url: '/register' });
@@ -76,7 +75,6 @@ describe('normalizeSiteHeader: version 1 (production today)', () => {
     expect(s.menus.holidayTypes.items[0].label).toEqual({ nl: 'All-in', en: 'All-in' });
     expect(s.support.label).toEqual({ nl: 'Bel ons', en: 'Bel ons' });
     expect(s.support.link).toBe('/contact');
-    expect(s.trustpilot.enabled).toBe(false);
     expect(s.announcement.live).toBe(false);
   });
 
@@ -238,15 +236,10 @@ describe('announcementKey', () => {
   });
 });
 
-describe('trustpilot score (same rule as the backend normaliser)', () => {
-  const score = (v) => normalizeSiteHeader({ siteHeader: { trustpilot: { score: v } } }).trustpilot.score;
-  it('keeps a real 1.0 to 5.0 score, one decimal, and nothing else', () => {
-    expect(score(4.9)).toBe(4.9);
-    expect(score('4,9')).toBe(4.9);
-    expect(score('4.86')).toBe(4.9);
-    expect(score(8.8)).toBeNull();
-    expect(score('')).toBeNull();
-    expect(score(undefined)).toBeNull();
+describe('the old Trustpilot block (Trustpilot compliance, 30 Dec 2026)', () => {
+  it('is dropped, whatever the CMS still holds', () => {
+    const s = normalizeSiteHeader({ siteHeader: { version: 2, trustpilot: { enabled: true, showOn: 'all', score: 4.9 } } });
+    expect(s).not.toHaveProperty('trustpilot');
   });
 });
 

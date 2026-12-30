@@ -20,7 +20,7 @@
 .green  { background: var(--strip-bg, #137A4B); }
 
 /* The same width as the header card below it (1332px, see .floating in Navbar.module.css), so
-   the rating and the language switch line up with the card's edges. */
+   the language switch lines up with the card's edge. */
 .inner {
   width: min(1332px, calc(100% - 24px));
   height: 100%;
@@ -30,11 +30,15 @@
   display: flex; align-items: center; gap: 28px;
 }
 
-.left { display: flex; align-items: center; gap: 48px; flex-shrink: 0; }
-.divider { width: 1px; height: 22px; background: rgba(255, 255, 255, 0.32); }
+/* Wide screens: the announcement sits on the centre of the bar itself, with the language switch at
+   the right edge, and gives way (ellipsis) before it can touch the switch. */
+@media (min-width: 901px) {
+  .inner { display: grid; grid-template-columns: 1fr minmax(0, auto) 1fr; }
+  .center { grid-column: 2; }
+  .right { grid-column: 3; justify-self: end; }
+}
 
-/* The announcement sits on the centre of the room left between the rating and the language
-   switch, one line, ellipsed if the window is too narrow for it. */
+/* The announcement: one line, ellipsed if the window is too narrow for it. */
 .center {
   flex: 1; min-width: 0;
   margin: 0;
@@ -64,7 +68,7 @@
 .pill:focus-visible, .textLink:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 /* Close the announcement (CMS "dismissible"): right after it, so it plainly closes the
-   announcement and not the rating or the language switch. */
+   announcement and not the language switch. */
 .close {
   flex-shrink: 0;
   width: 28px; height: 28px; padding: 0;

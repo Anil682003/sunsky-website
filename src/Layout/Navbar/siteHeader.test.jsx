@@ -420,33 +420,26 @@ describe('search, support and the rest of the bar', () => {
         language: { enabled: false, showOn: 'all' },
       }),
     };
-    // Every page now carries the rating in the top strip, as the homepage does (21 Nov 2026),
-    // so the bar itself has no Trustpilot or language slot any more.
+    // The language switch lives in the top strip, so the bar itself has no language slot.
     renderNavbar('/faq');
     expect(screen.queryByRole('link', { name: 'Klantendienst' })).toBeNull();
-    expect(document.querySelector(`.${styles.trustpilotSlot}`)).toBeNull();
     expect(document.querySelector(`.${styles.langSlot}`)).toBeNull();
-    expect(screen.getByRole('link', { name: /Trustpilot/ })).toBeInTheDocument();
   });
 
-  // On the free plan (no score widget configured, as in production and in this test run) the
-  // switch used to draw nothing at all. It now always draws the link to the review profile,
-  // and never a rating of its own.
-  it('reviews on: a Trustpilot badge linking to the review profile, with no invented score', () => {
-    headerConfig = { siteHeader: v2({ trustpilot: { enabled: true, showOn: 'all' } }) };
-    renderNavbar();
-    const badge = screen.getByRole('link', { name: /Trustpilot/ });
-    expect(badge).toHaveAttribute('href', expect.stringMatching(/^https:\/\/[a-z-]+\.trustpilot\.com\/review\//));
-    expect(badge).toHaveAttribute('target', '_blank');
-    expect(badge).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(badge.textContent).not.toMatch(/\d/);
-  });
-
-  it('reviews off: no Trustpilot at all', () => {
-    headerConfig = { siteHeader: v2({ trustpilot: { enabled: false, showOn: 'all' } }) };
-    renderNavbar();
-    expect(screen.queryByRole('link', { name: /Trustpilot/ })).toBeNull();
-    expect(document.querySelector(`.${styles.trustpilotSlot}`)).toBeNull();
+  // COMPLIANCE (30 Dec 2026): Trustpilot formally warned SUNSKY about an unofficial rating in the
+  // header. The CMS record can still hold { enabled: true, score: 4.9 }; nothing may be drawn from it.
+  it.each([
+    ['a score', { enabled: true, showOn: 'all', score: 4.9 }],
+    ['no score', { enabled: true, showOn: 'all' }],
+    ['desktop only', { enabled: true, showOn: 'desktop', score: 4.7 }],
+  ])('never shows a Trustpilot rating, badge or link, with %s in the CMS', (_n, trustpilot) => {
+    headerConfig = { siteHeader: v2({ trustpilot }) };
+    for (const path of ['/', '/faq']) {
+      const { container, unmount } = renderNavbar(path);
+      expect(container.querySelector('a[href*="trustpilot"]')).toBeNull();
+      expect(container.innerHTML).not.toMatch(/trustpilot|4[.,][79]\b|uitstekend|excellent|lees onze reviews/i);
+      unmount();
+    }
   });
 
   it('a menu can be kept to one side of the breakpoint', () => {
@@ -788,7 +781,7 @@ describe('no flash of the old logo on refresh (Levent 24 Oct)', () => {
 });
 
 // The homepage's floating header (the client's design, Oct 2026): a brand-blue top strip with the
-// Trustpilot rating, the announcement and the language switch, and the bar as a card under it.
+// announcement and the language switch, and the bar as a card under it.
 describe('homepage floating header', () => {
   const liveAnnouncement = {
     enabled: true, text: t2('Zomervakantie 2027? Ontdek jouw volgende zonbestemming!', 'Summer 2027?'),
@@ -805,37 +798,26 @@ describe('homepage floating header', () => {
     expect(document.querySelector('header')).not.toHaveClass(styles.floating);
   });
 
-  it('puts the rating, the announcement and the language switch in the strip, not the card', () => {
-    headerConfig = { siteHeader: v2({ announcement: liveAnnouncement, trustpilot: { enabled: true, showOn: 'all', score: 4.9 } }) };
+  it('puts the announcement and the language switch in the strip, not the card', () => {
+    headerConfig = { siteHeader: v2({ announcement: liveAnnouncement }) };
     renderNavbar('/');
     const strip = screen.getByRole('region', { name: 'Mededeling' });
-    const rating = within(strip).getByRole('link', { name: /Uitstekend, 4,9 van 5 op Trustpilot/ });
-    expect(rating).toHaveAttribute('href', expect.stringMatching(/trustpilot\.com\/review\//));
-    expect(rating).toHaveAttribute('target', '_blank');
     expect(within(strip).getByText('Zomervakantie 2027? Ontdek jouw volgende zonbestemming!')).toBeInTheDocument();
     expect(within(strip).getByRole('link', { name: /Boek nu!/ })).toHaveAttribute('href', '/holidays/zonvakanties');
     expect(within(strip).getByRole('group', { name: /Taal/ })).toBeInTheDocument();
     const card = document.querySelector('header');
     expect(card.querySelector(`.${styles.langSlot}`)).toBeNull();
-    expect(card.querySelector(`.${styles.trustpilotSlot}`)).toBeNull();
     expect(document.documentElement.style.getPropertyValue('--announce-h')).toBe('54px');
   });
 
-  it('never shows a score that was not entered: no score means the plain review link', () => {
-    headerConfig = { siteHeader: v2({ trustpilot: { enabled: true, showOn: 'all' } }) };
-    renderNavbar('/');
-    const strip = screen.getByRole('region', { name: 'Beoordelingen en taal' });
-    expect(within(strip).getByRole('link', { name: /Trustpilot/ }).textContent).not.toMatch(/\d/);
-  });
-
-  it('a dismissible announcement can be closed; the rating and the language switch stay', async () => {
+  it('a dismissible announcement can be closed; the language switch stays', async () => {
     const announcement = { ...liveAnnouncement, dismissible: true };
-    headerConfig = { siteHeader: v2({ announcement, trustpilot: { enabled: true, showOn: 'all', score: 4.9 } }) };
+    headerConfig = { siteHeader: v2({ announcement }) };
     const { unmount } = renderNavbar('/faq');
     await userEvent.click(screen.getByRole('button', { name: 'Mededeling sluiten' }));
     expect(screen.queryByText('Zomervakantie 2027? Ontdek jouw volgende zonbestemming!')).toBeNull();
-    const strip = screen.getByRole('region', { name: 'Beoordelingen en taal' });
-    expect(within(strip).getByRole('link', { name: /Uitstekend, 4,9 van 5 op Trustpilot/ })).toBeInTheDocument();
+    const strip = screen.getByRole('region', { name: 'Taal' });
+    expect(within(strip).getByRole('group', { name: /Taal/ })).toBeInTheDocument();
     unmount();
     // Remembered on the next page.
     renderNavbar('/');
@@ -850,9 +832,9 @@ describe('homepage floating header', () => {
   });
 
   it('draws no strip when it has nothing to carry', () => {
-    headerConfig = { siteHeader: v2({ trustpilot: { enabled: false, showOn: 'all' }, language: { enabled: false, showOn: 'all' } }) };
+    headerConfig = { siteHeader: v2({ trustpilot: { enabled: true, showOn: 'all', score: 4.9 }, language: { enabled: false, showOn: 'all' } }) };
     renderNavbar('/');
-    expect(screen.queryByRole('region', { name: /Mededeling|Beoordelingen/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: /Mededeling|Taal/ })).toBeNull();
     expect(document.documentElement.style.getPropertyValue('--announce-h')).toBe('0px');
   });
 });

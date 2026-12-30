@@ -74,8 +74,6 @@
     "home": "Home",
     "help": "Help",
     "customerService": "Customer service",
-    "trustpilotReviews": "Read our reviews",
-    "trustpilotAria": "Read our reviews on Trustpilot (opens in a new tab)",
     "registerQuick": "Register — it's quick!",
     "menu": "Menu",
     "myAccount": "My Account",
@@ -103,15 +101,7 @@
     "links_other": "{{count}} links",
     "announcement": "Announcement",
     "dismissAnnouncement": "Close announcement",
-    "trustBand": {
-      "excellent": "Excellent",
-      "great": "Great",
-      "average": "Average",
-      "poor": "Poor",
-      "bad": "Bad"
-    },
-    "trustRatingAria": "{{band}}, {{score}} out of 5 on Trustpilot. Read our reviews (opens in a new tab)",
-    "topStrip": "Reviews and language"
+    "topStrip": "Language"
   },
   "destSearch": {
     "clear": "Clear",

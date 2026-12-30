@@ -219,7 +219,7 @@ export default function Navbar() {
   // has one, falls back to the site's own translated default rather than to the other
   // language, so an empty field never shows Dutch to an English reader or the reverse.
   const header = useMemo(() => normalizeSiteHeader(headerConfig), [headerConfig]);
-  const { announcement, menus, search, support, trustpilot, language, account, mobileMenu } = header;
+  const { announcement, menus, search, support, language, account, mobileMenu } = header;
   // CMS wordmark image (the brand name beside the icon). A broken image falls back to the text.
   const wordmarkSrc = resolveCmsImageUrl(header.wordmark?.url);
   const [wordmarkFailed, setWordmarkFailed] = useState(false);
@@ -646,10 +646,9 @@ export default function Navbar() {
   return (
     <>
     {/* The brand-blue strip on every page (the homepage's since Oct 2026, the whole site since
-        Levent asked for the Trustpilot score everywhere, 21 Nov 2026): the rating, the
-        announcement and the language switch. The homepage alone floats the bar as a card under
+        21 Nov 2026): the announcement and the language switch. The homepage alone floats the bar as a card under
         it; every other page keeps the full-width bar. */}
-    <HomeTopStrip announcement={headerReady ? announcement : null} trustpilot={headerReady ? trustpilot : null} language={language} loading={!headerReady} />
+    <HomeTopStrip announcement={headerReady ? announcement : null} language={language} loading={!headerReady} />
     <header className={`${styles.nav} ${scrolled ? styles.scrolled : ''} ${!overHero ? styles.solid : ''} ${floating ? styles.floating : ''}`}>
 
       {/* The bar is three parts: this flank, the cluster, and the flank below. The two
