@@ -127,7 +127,9 @@
      cannot read. */
   --nav-bar-h: 88px;
   --announce-h: 0px;
-  --nav-h: calc(var(--nav-bar-h) + var(--announce-h, 0px));
+  /* --nav-search-h is the phone header's search row under the bar (Navbar.jsx), 0px without it. */
+  --nav-search-h: 0px;
+  --nav-h: calc(var(--nav-bar-h) + var(--announce-h, 0px) + var(--nav-search-h, 0px));
   /* The header bar wears the hero search bar's glass, so the two read as one surface:
      the same near-white, the same blur and saturate on .nav (and on the mobile drawer that
      drops out of it). Over the hero photo it lets the image through the way the search bar
@@ -240,3 +242,10 @@ ul,ol { list-style:none; }
 }
 :where(input[type="radio"]):checked { border-color: #0A97F3; background: radial-gradient(circle, #0A97F3 0 4.5px, #fff 5px); }
 :where(input[type="checkbox"], input[type="radio"]):disabled { opacity: .5; cursor: not-allowed; }
+
+/* Phones: a slimmer logo bar, so the header stays compact with the search row under it (HD-12). */
+@media (max-width: 900px) { :root { --nav-bar-h: 64px; } }
+
+/* A page that is still loading fills the screen, so the footer never shows for a moment and then
+   jumps away (HD-13). dvh follows a phone's address bar; vh is for browsers without it. */
+.route-loading { box-sizing: border-box; min-height: 100vh; min-height: 100dvh; }

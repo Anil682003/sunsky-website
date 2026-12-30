@@ -147,7 +147,7 @@ export default function SeoLanding() {
 
   if (!resolved || state.status === 'loading') {
     return (
-      <div className={styles.page}>
+      <div className={`${styles.page} route-loading`} aria-busy="true">
         <div className={styles.skelCrumb} />
         <div className={styles.skelTitle} />
         <div className={styles.skelText} />

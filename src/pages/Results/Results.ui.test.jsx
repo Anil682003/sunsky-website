@@ -2,10 +2,11 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import Results from './Results';
+import styles from './Results.module.css';
 import { filterDefaults } from './filterDefaults';
 
 // The search controls live in the search bar's panels (client mock, 23/11/2026): a field's
@@ -405,5 +406,59 @@ describe('result card', () => {
     await settled();
     const card = screen.getAllByRole('article')[0];
     expect(within(card).queryByText('DBL')).not.toBeInTheDocument();
+  });
+});
+
+// HD-15.1: the phone's opened search bar can be closed again, and closing searches nothing.
+describe('the opened search bar on a phone', () => {
+  // The phone's stylesheet block shows these two; jsdom applies the desktop one, so by class.
+  const closeButton = () => document.querySelector(`.${styles.barHeadClose}`);
+  const open = async () => {
+    fireEvent.click(document.querySelector(`.${styles.barSummary}`));
+    return closeButton();
+  };
+  const adults = async (user) => {
+    await user.click(screen.getByRole('button', { name: /^Reizigers & kamers/ }));
+    await user.click(screen.getAllByRole('button', { name: 'Meer volwassenen' })[0]);
+  };
+
+  it('X folds it without a new request', async () => {
+    renderResults();
+    await settled();
+    const x = await open();
+    const before = globalThis.fetch.mock.calls.length;
+    expect(x).toHaveAccessibleName('Sluiten');
+    fireEvent.click(x);
+    expect(closeButton()).toBeNull();
+    await new Promise((r) => { setTimeout(r, 400); });
+    expect(globalThis.fetch.mock.calls.length).toBe(before);
+  });
+
+  it('Escape closes the field first, then the bar', async () => {
+    const user = userEvent.setup();
+    renderResults();
+    await settled();
+    await open();
+    await user.click(screen.getByRole('button', { name: /^Reisduur/ }));
+    expect(screen.getByRole('dialog', { name: 'Reisduur' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Reisduur' })).not.toBeInTheDocument();
+    expect(closeButton()).not.toBeNull();
+    await user.keyboard('{Escape}');
+    expect(closeButton()).toBeNull();
+  });
+
+  it('travellers changed but not saved are put back, without a request', async () => {
+    const user = userEvent.setup();
+    renderResults();
+    await settled();
+    await open();
+    const before = globalThis.fetch.mock.calls.length;
+    await adults(user);
+    fireEvent.click(closeButton());
+    await open();
+    await user.click(screen.getByRole('button', { name: /^Reizigers & kamers/ }));
+    expect(screen.getAllByRole('button', { name: /wijzigingen opslaan/i })[0]).toBeDisabled();
+    expect(globalThis.fetch.mock.calls.length).toBe(before);
   });
 });

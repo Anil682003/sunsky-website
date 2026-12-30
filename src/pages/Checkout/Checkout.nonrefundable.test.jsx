@@ -73,6 +73,8 @@ const reachPayment = async (user) => {
   // Bancontact rather than card: this is a test about the cancellation consent, and the card
   // form's own validation (name, number, expiry, CVC) is not what is being exercised here.
   await user.click(screen.getByRole('button', { name: /bancontact/i }));
+  // Held while the total is still being worked out (Levent, 23 Dec 2026).
+  await screen.findByRole('button', { name: /^(boek en betaal|book and pay) /i }, { timeout: 4000 });
 };
 
 const warning = () => document.querySelector('.ck-nr');

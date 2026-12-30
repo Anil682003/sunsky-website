@@ -234,8 +234,13 @@ export default function DestinationSearch({ onSelect, onGo, onBrowseAll, suggest
   // Close the dropdown on an outside click.
   useEffect(() => {
     const h = (e) => { if (boxRef.current && !boxRef.current.contains(e.target)) setOpen(false); };
+    // pointerdown too: iOS sends no mouse event for a tap on plain page text.
     document.addEventListener('mousedown', h);
-    return () => document.removeEventListener('mousedown', h);
+    document.addEventListener('pointerdown', h);
+    return () => {
+      document.removeEventListener('mousedown', h);
+      document.removeEventListener('pointerdown', h);
+    };
   }, []);
 
   // The resting pill types real destination names (the same ones the suggestion

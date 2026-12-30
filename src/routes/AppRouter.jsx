@@ -22,7 +22,8 @@ if (typeof window !== 'undefined') {
 
 function PageLoader() {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '60vh' }}>
+    // As tall as the screen, so the footer stays below it until the page is there (HD-13).
+    <div className="route-loading" role="status" aria-busy="true" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <div style={{ width: 36, height: 36, border: '3px solid #f5a51e', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
       <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </div>

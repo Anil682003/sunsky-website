@@ -196,6 +196,8 @@
     "countriesError": "Could not load countries. Please try again.",
     "noCountries": "No countries available.",
     "allCountries": "All countries",
+    "viewAllCountries": "View all countries",
+    "fewerCountries": "Fewer countries",
     "emptyTitle": "Start with a country",
     "emptyText": "Tick a country on the left, then choose the whole country or only the destinations you want.",
     "remove": "Remove {{name}}",

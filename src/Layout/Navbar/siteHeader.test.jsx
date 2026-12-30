@@ -658,6 +658,26 @@ describe('a version 1 payload (production today)', () => {
     expect(screen.getAllByLabelText('Zoek hotels en bestemmingen').length).toBeGreaterThan(0);
   });
 
+  // HD-12: a phone has the search in a row under the bar, not only inside the menu.
+  it('a phone shows the search row on every page, and the pages make room for it', () => {
+    const real = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: /max-width: 900px/.test(query), media: query, addEventListener: () => {}, removeEventListener: () => {} });
+    try {
+      for (const path of ['/', '/results', '/hotel/300984', '/checkout']) {
+        const view = renderNavbar(path);
+        expect(view.container.querySelector(`.${styles.searchRow} input`)).not.toBeNull();
+        expect(document.documentElement.style.getPropertyValue('--nav-search-h')).toBe('56px');
+        view.unmount();
+        expect(document.documentElement.style.getPropertyValue('--nav-search-h')).toBe('');
+      }
+    } finally { window.matchMedia = real; }
+  });
+
+  it('a wider screen has no search row', () => {
+    const { container } = renderNavbar('/results');
+    expect(container.querySelector(`.${styles.searchRow}`)).toBeNull();
+  });
+
   it('hides switched-off blocks and relabels the support button', () => {
     headerConfig = {
       enableLanguageSelector: true,

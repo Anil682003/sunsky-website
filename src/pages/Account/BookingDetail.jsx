@@ -144,7 +144,7 @@ export default function BookingDetail() {
 
   // Only the first load replaces the page: reading the booking again after a balance payment
   // keeps it on screen while the new figures arrive.
-  if (loading && !b) return <div className={styles.page}><div className={styles.center}>{t('account:bookingDetail.loading', 'Loading booking…')}</div></div>;
+  if (loading && !b) return <div className={`${styles.page} route-loading`}><div className={styles.center}>{t('account:bookingDetail.loading', 'Loading booking…')}</div></div>;
   if (error)   return <div className={styles.page}><div className={styles.center} style={{ color: '#dc2626' }}>{error}</div></div>;
   if (!b)      return <div className={styles.page}><div className={styles.center}>{t('account:bookingDetail.notFound', 'Booking not found.')}</div></div>;
 

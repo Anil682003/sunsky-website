@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import styles from './DestinationModal.module.css';
 import { fetchGeoPlaces } from '../../api';
@@ -8,6 +8,7 @@ import { useDialogFocus } from '../../hooks/useDialogFocus';
 import { geoCountryName } from '../../utils/countryName';
 import { flagSrc } from '../../utils/countryFlag';
 import { orderCountries } from '../../utils/countryOrder';
+import useIsPhone from '../../hooks/useIsPhone';
 
 /**
  * Multi-destination picker, laid out to the client's mock (23/11/2026).
@@ -41,6 +42,10 @@ import { orderCountries } from '../../utils/countryOrder';
 
 const CHIP_LIMIT = 36;   // chips shown per group before the "+N more" expander
 
+// The stylesheet's full-screen layout, and how many countries it shows before "View all countries".
+const COMPACT_QUERY = '(max-width: 640px)';
+const PREVIEW_COUNTRIES = 3;
+
 const placeKey = (type, id) => `${type}-${id}`;
 
 /**
@@ -60,6 +65,9 @@ const CheckIcon = ({ size = 11 }) => (
 );
 const CloseIcon = ({ size = 13 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12" /></svg>
+);
+const ChevronIcon = ({ up = false }) => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={up ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} /></svg>
 );
 const PinIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -111,6 +119,8 @@ export default function DestinationModal({
   // Accordion: only one country's card is open at a time, so ten picked countries stay a
   // ten-row list instead of ten full chip lists to scroll past.
   const [activeId, setActiveId] = useState(null);
+  const [showAll, setShowAll] = useState(false);   // phone: the whole country list is open
+  const [allSeen, setAllSeen] = useState(false);   // wider: scrolled down to the other countries
   const inflightRef = useRef(new Set());   // countryIds being fetched (guards duplicates)
   // Closing keeps the current picks (see the header comment).
   const dismiss = useCallback(() => (onApply ? onApply(draft) : onClose?.()), [onApply, onClose, draft]);
@@ -122,12 +132,20 @@ export default function DestinationModal({
     setPrevOpen(open);
     if (open) {
       setDraft(value);
+      setShowAll(false);
+      setAllSeen(false);
       setExpanded(new Set());
       setSpecificIds(new Set((value.places || []).map((p) => p.countryId)));
       // Reopen focused on the last country picked, not the first.
       setActiveId(value.countries?.[value.countries.length - 1]?.id ?? null);
     }
   }
+
+  // Phones start with a few popular countries and a button for the rest (HD-14.2). Wider screens
+  // list them all, with the same button to jump to them while they are out of sight (HD-14.1).
+  const compact = useIsPhone(COMPACT_QUERY);
+  const railRef = useRef(null);
+  const dividerRef = useRef(null);
 
   const modalRef = useRef(null);
   useDialogFocus(modalRef, open, { onClose: dismiss });
@@ -173,6 +191,16 @@ export default function DestinationModal({
   // set, then the rest alphabetically. `popularCount` is how many rows that block is, so the
   // rail can head it "Popular countries" and rule a line under it. See utils/countryOrder.
   const { list: railCountries, popularCount } = useMemo(() => orderCountries(countries), [countries]);
+
+  const canFold = compact && railCountries.length > PREVIEW_COUNTRIES;
+  const shownCountries = canFold && !showAll ? railCountries.slice(0, PREVIEW_COUNTRIES) : railCountries;
+  const onRailScroll = () => {
+    const rail = railRef.current;
+    const line = dividerRef.current;
+    if (rail && line) setAllSeen(rail.scrollTop + rail.clientHeight > line.offsetTop + line.offsetHeight);
+  };
+  // Nothing to jump to when the other countries already fit in the list.
+  useLayoutEffect(() => { if (open && !compact) onRailScroll(); }, [open, compact, railCountries]);
 
   const selectedIds = useMemo(() => new Set(draft.countries.map((c) => c.id)), [draft.countries]);
 
@@ -385,6 +413,8 @@ export default function DestinationModal({
     );
   };
 
+  const viewAll = t('destinationModal.viewAllCountries', 'View all countries');
+
   return createPortal(
     <div className={styles.backdrop} onClick={dismiss}>
       <div
@@ -413,7 +443,7 @@ export default function DestinationModal({
 
         {/* ── Body: countries rail + one card per picked country ── */}
         <div className={styles.main}>
-          <aside className={styles.rail}>
+          <aside className={styles.rail} ref={railRef} onScroll={compact ? undefined : onRailScroll}>
             <span className={styles.railLabel}>
               {popularCount > 0
                 ? t('destinationModal.popularCountries', 'Popular countries')
@@ -435,12 +465,12 @@ export default function DestinationModal({
               <div className={styles.railState}>{t('destinationModal.noCountries', 'No countries available.')}</div>
             )}
 
-            {!loading && !error && railCountries.map((c, i) => {
+            {!loading && !error && shownCountries.map((c, i) => {
               const active = selectedIds.has(c.id);
               return (
                 <Fragment key={c.id ?? c.isoCode}>
                   {i === popularCount && popularCount > 0 && (
-                    <div className={styles.railDivider} role="presentation">
+                    <div className={styles.railDivider} role="presentation" ref={dividerRef}>
                       <span>{t('destinationModal.allCountries', 'All countries')}</span>
                     </div>
                   )}
@@ -460,9 +490,26 @@ export default function DestinationModal({
                 </Fragment>
               );
             })}
+
+            {!loading && !error && canFold && (
+              <button type="button" className={styles.allBtn} aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
+                {showAll ? t('destinationModal.fewerCountries', 'Fewer countries') : viewAll}
+                <ChevronIcon up={showAll} />
+              </button>
+            )}
+            {!loading && !error && !compact && popularCount > 0 && !allSeen && (
+              <button
+                type="button"
+                className={`${styles.allBtn} ${styles.allBtnJump}`}
+                onClick={() => railRef.current?.scrollTo?.({ top: dividerRef.current?.offsetTop ?? 0 })}
+              >
+                {viewAll}
+                <ChevronIcon />
+              </button>
+            )}
           </aside>
 
-          <section className={styles.panel}>
+          <section className={`${styles.panel} ${draft.countries.length === 0 ? styles.panelEmpty : ''}`}>
             {draft.countries.length === 0 && (
               <div className={styles.empty}>
                 <span className={styles.emptyArt} aria-hidden="true">

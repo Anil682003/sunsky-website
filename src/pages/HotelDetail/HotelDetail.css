@@ -4185,6 +4185,11 @@
   .sd .mbi-busy .mbp-busy { display: none; }
   .sd .mbi-busy .mbc { flex: 1 1 auto; }
 }
+/* The smallest phones (320px): the button stays inside the bar. */
+@media (max-width: 350px) {
+  .sd .mbi { gap: 8px; }
+  .sd .mbc { padding: 12px 10px; font-size: 14px; min-width: 0; }
+}
 
 /* ═══ The date matrix on a phone: three equal cards between the arrows ═══════════════════════
    Client reference, 26 Nov 2026: on a phone the bar chart squeezed a fourth column under the

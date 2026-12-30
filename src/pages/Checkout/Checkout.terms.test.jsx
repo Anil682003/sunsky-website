@@ -62,6 +62,8 @@ const reachPayment = async (user) => {
   await waitFor(() => expect(document.querySelector('.ck-step.act')).toHaveTextContent(/betaling/i));
   await user.click(screen.getByRole('button', { name: /bancontact/i }));
   await waitFor(() => expect(document.querySelector('.ck-terms #ck-terms-title')).toBeTruthy());
+  // Held while the total is still being worked out (Levent, 23 Dec 2026).
+  await screen.findByRole('button', { name: /^(boek en betaal|book and pay) /i }, { timeout: 4000 });
 };
 
 const section = () => document.querySelector('.ck-terms');
@@ -237,7 +239,7 @@ describe('Garantie en voorwaarden', () => {
     await user.click(screen.getByRole('button', { name: /verder naar overzicht/i }));
     await user.click(await screen.findByRole('button', { name: /doorgaan naar betaling/i }));
     await waitFor(() => expect(section()).toHaveTextContent(/konden niet worden geladen/i));
-    expect(payBtn()).toBeDisabled();
+    await waitFor(() => expect(payBtn()).toBeDisabled());
 
     vi.mocked(fetchCheckoutTerms).mockImplementation((body) => Promise.resolve(termsViewFor(body)));
     await user.click(within(section()).getByRole('button', { name: 'Opnieuw proberen' }));

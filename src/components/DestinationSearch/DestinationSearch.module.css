@@ -187,6 +187,8 @@
 
 /* On a phone the name gets the label's room; the heading above the rows says the same. */
 @media (max-width: 600px) { .tag { display: none; } }
+/* On a phone the keyboard takes the lower half: the list ends above it. */
+@media (max-width: 900px) { .dropdown { max-height: min(46vh, 470px); } }
 
 /* ── Popular chips (idle panel) ── */
 .chipRow { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 12px 12px; }

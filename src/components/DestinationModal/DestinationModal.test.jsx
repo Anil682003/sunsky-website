@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 
 vi.mock('../../api', () => ({ fetchGeoPlaces: vi.fn(() => Promise.resolve({})) }));
@@ -214,5 +214,29 @@ describe('DestinationModal: whole country or specific destinations', () => {
     expect(screen.getByText(/Je keuzes verschijnen hier|Your picks will appear here/)).toBeInTheDocument();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onApply.mock.calls[0][0]).toEqual({ countries: [], places: [] });
+  });
+});
+
+// HD-14.2: a phone starts with three countries and says there are more.
+describe('DestinationModal on a phone', () => {
+  const real = window.matchMedia;
+  afterEach(() => { window.matchMedia = real; });
+  const GRE = { id: 13, code: 'GR', isoCode: 'GR', name: 'Griekenland' };
+  const names = () => screen.getAllByRole('button').map((b) => b.textContent.trim()).filter((x) => /^(Albanië|Spanje|Turkije|Griekenland)/.test(x));
+
+  it('three countries, then all of them, then three again; a pick outside the three stays picked', () => {
+    window.matchMedia = (query) => ({ matches: /max-width: 640px/.test(query), media: query, addEventListener: () => {}, removeEventListener: () => {} });
+    const press = (name) => fireEvent.click(screen.getByRole('button', { name }));
+    const props = { countries: [ALB, ESP, TUR, GRE], value: { countries: [], places: [] }, onApply: vi.fn(), onClose: vi.fn() };
+    const view = render(<DestinationModal open={false} {...props} />);
+    view.rerender(<DestinationModal open {...props} />);
+    expect(names()).toHaveLength(3);
+    press('Bekijk alle landen');
+    expect(names()).toHaveLength(4);
+    press('Griekenland');
+    press('Minder landen');
+    expect(screen.queryByRole('button', { name: 'Griekenland', pressed: true })).not.toBeInTheDocument();
+    press('Toepassen');
+    expect(props.onApply).toHaveBeenCalledWith(expect.objectContaining({ countries: [expect.objectContaining({ id: 13 })] }));
   });
 });

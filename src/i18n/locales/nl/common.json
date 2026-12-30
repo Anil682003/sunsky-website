@@ -196,6 +196,8 @@
     "countriesError": "De landen konden niet worden geladen. Probeer het opnieuw.",
     "noCountries": "Geen landen beschikbaar.",
     "allCountries": "Alle landen",
+    "viewAllCountries": "Bekijk alle landen",
+    "fewerCountries": "Minder landen",
     "emptyTitle": "Begin met een land",
     "emptyText": "Vink links een land aan en kies daarna het hele land of alleen de bestemmingen die je wilt.",
     "remove": "{{name}} verwijderen",

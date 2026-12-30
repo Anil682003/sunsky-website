@@ -102,13 +102,14 @@
 .barChev { flex-shrink: 0; display: flex; color: var(--text); transition: transform 0.2s; }
 .barChevOpen { transform: rotate(180deg); }
 
+/* The accessible azure (5.1:1 with white text), here and on "Change": Hotel Detail V1.1 §3. */
 .barSearch {
   flex-shrink: 0;
   display: inline-flex; align-items: center; justify-content: center; gap: 10px;
   align-self: center;
   height: 56px; padding: 0 30px;
   border: none; border-radius: var(--r-full);
-  background: var(--blue-deep); color: #fff;
+  background: #0872B8; color: #fff;
   font-family: 'Sora', sans-serif; font-size: var(--fs-control); font-weight: 700;
   white-space: nowrap; cursor: pointer;
   transition: filter 0.2s;
@@ -153,7 +154,7 @@
 }
 .barPopTitle { font-family: 'Sora', sans-serif; font-size: var(--fs-small); font-weight: 700; color: var(--dark); }
 .barPopClose {
-  display: grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0;
+  display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0;
   border: 0; border-radius: 50%; background: var(--blue-bg, #eef5fd); color: var(--dark); cursor: pointer;
 }
 .barPopClose:hover { background: var(--blue-light); }
@@ -188,6 +189,7 @@
   /* Third column: the panel opens towards the left, so it stays on the screen. */
   .barField[data-bar='duration'] .barPop { right: 0; left: auto; }
 }
+.barHead { display: none; }
 /* Phones: two columns, the destination and the button full width; panels become a sheet. */
 @media (max-width: 640px) {
   .searchBar { gap: 8px; padding: 8px; border-radius: 18px; }
@@ -220,7 +222,20 @@
   .searchBar:not(.barExpanded) .barField,
   .searchBar:not(.barExpanded) .barSearch { display: none; }
   .barExpanded .barSummary { display: none; }
+  .barHead { display: flex; }
 }
+
+/* The opened bar's title and close button (phones only: on a wider screen the bar never folds). */
+.barHead {
+  flex: 1 1 100%; align-items: center; justify-content: space-between; gap: 12px;
+  padding-left: 6px;
+}
+.barHeadTitle { font-family: 'Sora', sans-serif; font-size: var(--fs-body); font-weight: 700; color: var(--dark); }
+.barHeadClose {
+  display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0;
+  border: 1px solid var(--line); border-radius: 50%; background: var(--white); color: var(--dark); cursor: pointer;
+}
+.barHeadClose:focus-visible { outline: 2px solid var(--blue-deep); outline-offset: 2px; }
 
 /* The folded bar (phones only; see the 640px block above). */
 .barSummary {
@@ -243,8 +258,9 @@
 }
 .barSumEdit {
   flex-shrink: 0; align-self: center;
-  padding: 8px 14px; border-radius: var(--r-full);
-  background: var(--blue-deep); color: #fff;
+  min-height: 44px; box-sizing: border-box;
+  display: flex; align-items: center; padding: 8px 16px; border-radius: var(--r-full);
+  background: #0872B8; color: #fff;
   font-family: 'Sora', sans-serif; font-size: var(--fs-small); font-weight: 700;
 }
 

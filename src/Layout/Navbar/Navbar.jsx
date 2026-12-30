@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useId } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useMemo, useId } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import { logout } from '../../store/slices/authSlice';
@@ -16,11 +16,14 @@ import { normalizeSiteHeader, pick, langOf, headerLink, newTabProps, showOnClass
 import { isEmoji, isGlyph } from '../../utils/travelIcons';
 import { TravelEmoji, TravelGlyph } from '../../components/TravelIcon/TravelIcon';
 import DestinationSearch from '../../components/DestinationSearch/DestinationSearch';
+import useIsPhone from '../../hooks/useIsPhone';
 import HeaderMenu from './HeaderMenu';
 import HomeTopStrip from './HomeTopStrip';
 import LanguageSwitch from '../../components/LanguageSwitch/LanguageSwitch';
 import { useTranslation } from 'react-i18next';
 
+// Height of the phone's search row, the same as .searchRow in the stylesheet.
+const SEARCH_ROW_H = 56;
 const slugify = (s) =>
   String(s || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
@@ -262,6 +265,17 @@ export default function Navbar() {
   // The phone menu's copy of it: also needs the drawer to want a search box, and the search
   // not to be a desktop-only block.
   const showDrawerSearch = showHeaderSearch && mobileMenu.showSearch && inDrawer(search.showOn);
+  // On a phone the search has a row of its own under the bar, on every page with this header
+  // (HD-12): it used to be only inside the menu. Mounted on phones only, so there is one search
+  // box, not a hidden second one. Its height goes into --nav-h, which every page clears.
+  const isPhone = useIsPhone();
+  const showSearchRow = isPhone && showHeaderSearch && search.showOn !== 'desktop';
+  useLayoutEffect(() => {
+    if (!showSearchRow) return undefined;
+    const root = document.documentElement;
+    root.style.setProperty('--nav-search-h', `${SEARCH_ROW_H}px`);
+    return () => { root.style.removeProperty('--nav-search-h'); };
+  }, [showSearchRow]);
   // The dashboard's placeholder in the visitor's language, or DestinationSearch's own
   // translated default (undefined hands the choice back to it). The same rule as `pick` with
   // that default as the fallback, without restating the default here.
@@ -844,6 +858,13 @@ export default function Navbar() {
         )}
       </button>
       </div>
+
+      {/* The phone's search row. The open menu covers it and has the same search inside. */}
+      {showSearchRow && !mobileOpen && (
+        <div className={styles.searchRow}>
+          <DestinationSearch onSelect={goToSearchResult} onGo={goToSuggestion} suggestions={searchSuggestions} placeholder={searchPlaceholder} />
+        </div>
+      )}
 
       {/* Mobile drawer */}
       {mobileOpen && (

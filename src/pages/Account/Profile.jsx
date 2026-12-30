@@ -12,7 +12,7 @@ export default function Profile() {
   const { t } = useTranslation('account');
   const { data: profile, loading, error } = useMe();
 
-  if (loading) return <div style={s.center}>{t('account:profile.loading', 'Loading profile…')}</div>;
+  if (loading) return <div className="route-loading" style={s.center}>{t('account:profile.loading', 'Loading profile…')}</div>;
   if (error)   return <div style={{ ...s.center, color: '#dc2626' }}>{error}</div>;
   if (!profile) return null;
 

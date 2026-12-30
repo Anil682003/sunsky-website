@@ -921,7 +921,21 @@ function ResultsSearch({ baseQuery = null, seo = null }) {
   // Phones only (CSS): whether the folded search bar has been opened to its fields.
   const [barExpanded, setBarExpanded] = useState(false);
   const barPopRef = useRef(null);
+  const barRef = useRef(null);
   useDialogFocus(barPopRef, barOpen, { modal: false, enter: false, onClose: () => setBarOpen(null) });
+  const barSummaryRef = useRef(null);
+  // The rooms of the last saved search, for closing the bar without saving (closeBar).
+  const savedRoomsRef = useRef(null);
+  // Closing the opened bar only folds it (HD-15.1): what was already applied stays applied,
+  // travellers changed but not saved go back, and nothing is searched again. Escape closes a
+  // field's own panel first, then the bar.
+  const closeBar = () => {
+    if (travellersDirty && savedRoomsRef.current) { setRoomsConfig(savedRoomsRef.current); setSaveAttempted(false); }
+    setBarOpen(null);
+    setBarExpanded(false);
+    setTimeout(() => barSummaryRef.current?.focus({ preventScroll: true }));
+  };
+  useDialogFocus(barRef, barExpanded, { modal: false, enter: false, onClose: closeBar });
   const mainRef = useRef(null);
   const [saveAttempted, setSaveAttempted] = useState(false);
 
@@ -962,6 +976,7 @@ function ResultsSearch({ baseQuery = null, seo = null }) {
   });
 
   // Derived flat totals (what the cache query actually uses).
+  useEffect(() => { savedRoomsRef.current ??= roomsConfig; }, [roomsConfig]);
   const totalAdults        = roomsConfig.reduce((s, r) => s + r.adults, 0);
   const totalChildren      = roomsConfig.reduce((s, r) => s + r.children, 0);
   const roomsN             = roomsConfig.length;
@@ -3179,6 +3194,7 @@ function ResultsSearch({ baseQuery = null, seo = null }) {
 
   const applySearch = () => {
     setPendingSearch(true);
+    savedRoomsRef.current = roomsConfig;
     setFetchParams((prev) => ({
       ...prev,
       checkIn:  localCheckIn,
@@ -4225,6 +4241,7 @@ function ResultsSearch({ baseQuery = null, seo = null }) {
             />
           )}
           <div
+            ref={barRef}
             className={`${styles.searchBar} ${barExpanded ? styles.barExpanded : ''}`}
             role="search"
             aria-label={t('bar.aria', 'Change your search')}
@@ -4233,6 +4250,7 @@ function ResultsSearch({ baseQuery = null, seo = null }) {
                 the bar folds into one line saying what is being searched, and "Change" opens
                 the fields. Hidden from 641px, where the bar is always open. */}
             <button
+              ref={barSummaryRef}
               type="button"
               className={styles.barSummary}
               onClick={() => setBarExpanded(true)}
@@ -4247,6 +4265,14 @@ function ResultsSearch({ baseQuery = null, seo = null }) {
               </span>
               <span className={styles.barSumEdit}>{t('bar.edit', 'Change')}</span>
             </button>
+            {barExpanded && (
+              <div className={styles.barHead}>
+                <span className={styles.barHeadTitle}>{t('bar.aria', 'Change your search')}</span>
+                <button type="button" className={styles.barHeadClose} autoFocus onClick={closeBar} aria-label={t('bar.close', 'Close')}>
+                  <Icon d="M6 6l12 12M18 6L6 18" size={18} sw={2.2} />
+                </button>
+              </div>
+            )}
             {barFields.map((f) => {
               const open = barOpen === f.key;
               return (

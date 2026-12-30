@@ -49,7 +49,7 @@ export default function MyBookings() {
   const { data: bookings, loading, error } = useMyBookings();
   const bookingList = bookings ?? [];
 
-  if (loading) return <div className={styles.page}><div className={styles.center}>{t('account:myBookings.loading', 'Loading your bookings…')}</div></div>;
+  if (loading) return <div className={`${styles.page} route-loading`}><div className={styles.center}>{t('account:myBookings.loading', 'Loading your bookings…')}</div></div>;
   if (error)   return <div className={styles.page}><div className={styles.center} style={{ color: '#dc2626' }}>{error}</div></div>;
 
   return (
