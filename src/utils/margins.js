@@ -70,6 +70,9 @@ let cached = null;
 let cachedAt = 0;
 const TTL_MS = 60_000;
 
+/** The config of an earlier page in this visit, or null when none was read yet. */
+export const knownMargins = () => cached;
+
 /** The current margin config, fetched at most once a minute; never throws (→ no margins). */
 export function fetchMargins() {
   if (cached && Date.now() - cachedAt < TTL_MS) return Promise.resolve(cached);

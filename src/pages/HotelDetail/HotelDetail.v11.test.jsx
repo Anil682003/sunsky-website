@@ -6,6 +6,7 @@ import { Provider } from 'react-redux';
 import { configureStore, createSlice } from '@reduxjs/toolkit';
 import HotelDetail from './HotelDetail';
 import { onAskedDates } from './flightTestDates';
+import { _resetMarginsCache } from '../../utils/margins';
 import { readableRoomName } from '../../utils/roomLabel';
 
 // Hotel Detail V1.1 (Levent, 30 Dec 2026): the legend sits under the date cards, the room
@@ -158,6 +159,46 @@ describe('Hotel Detail V1.1', () => {
     expect(c.querySelector('.mbp').textContent.replace(/[^\d,]/g, '')).toContain('2292');   // 1180 + 1112
     expect(c.querySelector('.mbc')).toHaveTextContent('Verder boeken');
     expect(c.querySelector('.mbc')).toBeEnabled();
+  }, 30000);
+
+  it('never puts the price without the package margin on the page, not even for one paint', async () => {
+    const user = userEvent.setup();
+    _resetMarginsCache();
+    const base = get.getMockImplementation();
+    const margins = { apply: true, dynamicPackage: { enabled: true, minMargin: 50, baseMargin: 50, variablePercent: 10 } };
+    get.mockImplementation((url, o) => (String(url).includes('/website/margins') ? Promise.resolve({ data: { data: margins } }) : base(url, o)));
+    const { container: c } = renderPage();
+    const seen = [];
+    // Old text values, so a figure replaced straight away is caught too.
+    const note = (list) => list.forEach((m) => { seen.push(m.oldValue || ''); m.addedNodes.forEach((n) => seen.push(n.textContent)); });
+    const watcher = new MutationObserver(note);
+    watcher.observe(bar(c), { subtree: true, childList: true, characterData: true, characterDataOldValue: true });
+    await runCheck(user);
+    await waitFor(() => expect(bar(c)).toHaveClass('mbar-live'));
+    note(watcher.takeRecords());
+    watcher.disconnect();
+    _resetMarginsCache();
+    expect(c.querySelector('.mbp').textContent).not.toMatch(/2\.292/);
+    expect(seen.join(' ')).not.toMatch(/2\.292/);
+  }, 30000);
+
+  it('shows no price while the margin settings are still on their way', async () => {
+    const user = userEvent.setup();
+    _resetMarginsCache();
+    const base = get.getMockImplementation();
+    let answer;
+    get.mockImplementation((url, o) => (String(url).includes('/website/margins') ? new Promise((r) => { answer = r; }) : base(url, o)));
+    const { container: c } = renderPage();
+    await runCheck(user);
+    await waitFor(() => expect(post.mock.calls.some(([u]) => String(u).includes('hotel-availability/search'))).toBe(true));
+    await new Promise((r) => { setTimeout(r, 300); });
+    expect(c.querySelector('.mbc')).toBeDisabled();
+    expect(c.textContent).not.toMatch(/2\.292/);
+    answer({ data: { data: { apply: true, dynamicPackage: { enabled: true, minMargin: 50, baseMargin: 50, variablePercent: 10 } } } });
+    await waitFor(() => expect(bar(c)).toHaveClass('mbar-live'));
+    expect(c.querySelector('.mbc')).toBeEnabled();
+    expect(c.querySelector('.mbp').textContent).not.toMatch(/2\.292/);
+    _resetMarginsCache();
   }, 30000);
 
   it('drops the bar the moment another date is picked: the old total is never left standing', async () => {

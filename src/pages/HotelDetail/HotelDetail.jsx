@@ -18,7 +18,7 @@ import { localLabel } from '../../utils/englishLabel';
 import { rememberDestCode } from '../../utils/favDest';
 import { roundHotelStay, roundStayTotal, perPersonFrom } from '../../utils/priceRounding';
 import { partyRoundingActive, baseForParty } from '../../utils/partyRounding';
-import { NO_MARGINS, fetchMargins, withRoomMargins, packageMarginOf } from '../../utils/margins';
+import { NO_MARGINS, fetchMargins, knownMargins, withRoomMargins, packageMarginOf } from '../../utils/margins';
 import { round2 } from '../../utils/marginRules';
 import { localCostOfRate, localCost } from '../../utils/localCosts';
 import LocalCosts from '../../components/LocalCosts/LocalCosts';
@@ -2499,10 +2499,13 @@ export default function HotelDetail() {
   // SELLS it — each room's price with its margin (a package's on flight + room together) — so
   // every row, total and the checkout hand-off quote one number, the one the server re-checks.
   // Nothing switched on (sunsky-admin MARGINS_APPLY) → exactly the supplier's prices, as before.
-  const [margins, setMargins] = useState(NO_MARGINS);
+  const [margins, setMargins] = useState(() => knownMargins() || NO_MARGINS);
+  // False until the config was asked once. A live answer already here by then (back from the
+  // checkout) is not priced yet: it would show the supplier's price, without the margin.
+  const [marginsAsked, setMarginsAsked] = useState(() => !!knownMargins());
   useEffect(() => {
     let on = true;
-    fetchMargins().then((m) => { if (on) setMargins(m); });
+    fetchMargins().then((m) => { if (on) { setMargins(m); setMarginsAsked(true); } });
     return () => { on = false; };
   }, []);
   // The selected flight's price, for the package margin (the flight is chosen further down).
@@ -3845,7 +3848,10 @@ export default function HotelDetail() {
   const checkedBagDropped = transport === 'package' && pkgCheckedBag && !pick && !!liveFlight && baggageOf(liveFlight) !== 'included';
   // The rooms' package margin follows the flight actually selected (see `liveRooms`).
   const liveFlightPrice = Number(liveFlight?.totalPrice) || null;
-  useEffect(() => { setMarginFlight(liveFlightPrice); }, [liveFlightPrice]);
+  // Set while rendering, not in an effect: an effect runs after the screen is painted, so the
+  // supplier's price without the margin (€ 2.222 before € 2.495) was on screen, and bookable, for
+  // a moment (31 Dec 2026).
+  if (marginFlight !== liveFlightPrice) setMarginFlight(liveFlightPrice);
 
   // Escape closes the dialog, like the photo explorer and the flight-details dialog on this
   // same page — but the filter SHEET first when one is up, because on a phone that sheet is
@@ -3890,7 +3896,8 @@ export default function HotelDetail() {
   // is no package price yet. The room alone was shown meanwhile as the live price (€43 p.p.
   // "€172 lower", Best Nobel 25 Nov, CRL → CGN, Levent 5 Nov 2026), until CGN came in at €149.
   const probingNoFlight = transport === 'package' && !!liveFlights?.probing && !(liveFlights?.flights || []).length;
-  const liveBusy = (transport === 'package' && (flightsChecking || probingNoFlight)) || roomsChecking;
+  const marginsPending = !marginsAsked && !!liveRoomsRaw?.rooms?.length;
+  const liveBusy = (transport === 'package' && (flightsChecking || probingNoFlight)) || roomsChecking || marginsPending;
 
   // Hotel + flight only. The airport transfer is priced and added at the checkout now, so
   // this page never quotes a total that includes something it does not sell.
@@ -3903,7 +3910,7 @@ export default function HotelDetail() {
   // And no flight at all is no package: the room alone was shown as "flight + hotel" on a day
   // with no flight (€213 p.p. against €450, Eftalia Ocean 24 Nov, 25 Oct 2026).
   const packageNoFlight = transport === 'package' && liveChecked && !flightsChecking && !liveFlights?.probing && !flightBlocked && !liveFlight;
-  const liveTotal = liveRoom && !flightBlocked && !packageNoFlight && !(transport === 'package' && (flightsChecking || probingNoFlight))
+  const liveTotal = liveRoom && !marginsPending && !flightBlocked && !packageNoFlight && !(transport === 'package' && (flightsChecking || probingNoFlight))
     ? roundStayTotal(liveRoom.price || 0, liveFlight?.totalPrice || 0, roomsCount)
     : null;
   const displayTotal = liveTotal != null ? liveTotal : stayFrom;
