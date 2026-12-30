@@ -4224,13 +4224,13 @@ export default function HotelDetail() {
     const alt = (liveFlights.alternatives || []).find((a) => a.code === from);
     return alt?.flight ? { ...flightAsPackage(alt.flight, { from }), checkin, checkout } : null;
   };
-  const searchFlightsRaw = (from, checkin, checkout, pkg = pkgOffer) => {
+  const searchFlightsRaw = (from, checkin, checkout, pkg = pkgOffer, quick = false) => {
     const fq = flightQuestion(pkg, checkin, checkout, destination);
     // Every arrival airport, on the package's own dates when there is one; the package's own
     // airport is always among them, so its flight is still found and confirmed as it is.
     const tos = arrivalCodes ? [...new Set([String(fq.to).toUpperCase(), ...arrivalCodes])] : [fq.to];
-    if (tos.length === 1) return searchFlightsTo(from, fq, tos[0]);
-    return Promise.allSettled(tos.map((to) => searchFlightsTo(from, fq, to))).then((settled) => {
+    if (tos.length === 1) return searchFlightsTo(from, fq, tos[0], quick);
+    return Promise.allSettled(tos.map((to) => searchFlightsTo(from, fq, to, quick))).then((settled) => {
       const ok = settled.filter((r) => r.status === 'fulfilled' && !flightAnswerFailed(r.value)).map((r) => r.value);
       if (!ok.length) {
         const first = settled.find((r) => r.status === 'fulfilled');
@@ -4243,7 +4243,7 @@ export default function HotelDetail() {
       return { ...base, results: { ...base.results, airtuerk: { ...(base.results?.airtuerk || {}), available: flights.length > 0, flights } } };
     });
   };
-  const searchFlightsTo = (from, fq, to) => {
+  const searchFlightsTo = (from, fq, to, quick) => {
     const key = `${flightSearchKey(from, fq.depdate, fq.retdate)}|${to}`;
     const cached = readFlightCache(key);
     if (cached) return Promise.resolve(cached);
@@ -4252,6 +4252,7 @@ export default function HotelDetail() {
       adults: flightParty.adults, children: flightParty.children, infants: flightParty.infants,
       // A package holiday: the backend returns only what the airport's connection policy allows.
       package: true,
+      ...(quick ? { quick: true } : {}),
     }, { timeout: SUPPLIER_TIMEOUT }).then(({ data }) => {
       // Only a real answer is kept. A supplier that failed inside a 200 used to be cached for
       // five minutes, so "Try again" replayed the same failure without asking anyone.
@@ -4276,7 +4277,9 @@ export default function HotelDetail() {
     altSeqRef.current += 1;
     const pkgHere = packageOfAirport(from, checkin, checkout);
     setLiveFlights({ av: checking({ sources: ['airtuerk'] }) });
-    askFlights(from, checkin, checkout, pkgHere).then((live) => {
+    // Asked again with a flight already picked: that flight is looked up in the answer, so every
+    // Airtürk account is waited for. Without a pick, a silent account does not hold the price back.
+    askFlights(from, checkin, checkout, pkgHere, { quick: flightPick?.trip !== trip }).then((live) => {
       if (seq !== flightSeqRef.current) return;
       setLiveFlights(live);
       // The other airports are read from the stored flights, never searched live here (REV D §3.4).
@@ -4287,15 +4290,15 @@ export default function HotelDetail() {
 
   // Ask one airport live for one stay: the search, and `pkgHere`'s own flight confirmed. Resolves
   // to what `liveFlights` becomes; never rejects (a failure is an answer of its own).
-  const askFlights = (from, checkin, checkout, pkgHere) => {
+  const askFlights = (from, checkin, checkout, pkgHere, { quick = true } = {}) => {
     // The package's own flight is confirmed alongside the search: the search returns a capped
     // list, the confirm looks for exactly these flights (no cap). Only from the package's own
     // departure airport, and only for its own stay.
     const confirmReq = pkgHere
-      ? axiosInstance.post('/flight-availability/cached-search/confirm', confirmBody(pkgHere, flightParty), { timeout: SUPPLIER_TIMEOUT }).then(({ data }) => data)
+      ? axiosInstance.post('/flight-availability/cached-search/confirm', { ...confirmBody(pkgHere, flightParty), ...(quick ? { quick: true } : {}) }, { timeout: SUPPLIER_TIMEOUT }).then(({ data }) => data)
       : Promise.resolve(null);
     const asked = { from, checkin, checkout, askedPkg: pkgHere && pkgHere !== pkgOffer ? pkgHere : null };
-    return Promise.allSettled([searchFlightsRaw(from, checkin, checkout, pkgHere || pkgOffer), confirmReq]).then(([searched, confirmed]) => {
+    return Promise.allSettled([searchFlightsRaw(from, checkin, checkout, pkgHere || pkgOffer, quick), confirmReq]).then(([searched, confirmed]) => {
       // A 502 (the supplier failed) carries its answer in the body: SOURCE_ERROR, never "gone".
       const conf = confirmed.status === 'fulfilled' ? confirmed.value : (confirmed.reason?.response?.data || null);
       const confFlights = conf?.flight && (conf.status === 'CONFIRMED' || conf.status === 'PRICE_CHANGED')

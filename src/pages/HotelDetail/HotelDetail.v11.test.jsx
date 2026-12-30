@@ -215,6 +215,16 @@ describe('Hotel Detail V1.1', () => {
     expect(c.querySelector('.mbp').textContent.replace(/[^\d,]/g, '')).not.toContain('2292');
   }, 30000);
 
+  it('asks its first flight check as a quick one', async () => {
+    const user = userEvent.setup();
+    const { container: c } = renderPage();
+    await runCheck(user);
+    await waitFor(() => expect(bar(c)).toHaveClass('mbar-live'));
+    const asked = post.mock.calls.filter(([u]) => String(u).includes('flight-availability/')).map(([, b]) => b);
+    expect(asked.length).toBeGreaterThan(0);
+    asked.forEach((b) => expect(b.quick).toBe(true));
+  }, 30000);
+
   it('says "Jouw kamer" for a chosen room and marks that room only', async () => {
     const user = userEvent.setup();
     hotelReply = () => Promise.resolve(hotelAnswer(ROOMS));

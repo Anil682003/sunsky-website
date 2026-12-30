@@ -183,6 +183,8 @@ describe('Save flight checks the choice live first', () => {
     expect(pageCard(container).textContent).toContain('XQ 1653');
     expect(searches('flight-availability/search')).toHaveLength(1);
     expect(searches('flight-availability/search')[0]).toMatchObject({ from: 'BRU', to: 'AYT', adults: 2, package: true });
+    // One fare is looked for: a silent Airtürk account is waited for, never read as "gone".
+    expect(searches('flight-availability/search')[0]).not.toHaveProperty('quick');
     expect(searches('hotel-availability/search')).toHaveLength(1);
     expect(searches('hotel-availability/search')[0]).toMatchObject({ hotelCode: '300984', productType: 'FLIGHT_HOTEL' });
 
