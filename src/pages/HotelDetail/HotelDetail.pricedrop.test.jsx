@@ -104,7 +104,7 @@ describe('the matrix is priced per person', () => {
     expect(days[1]).toHaveAccessibleName(/vanaf €\s305 per persoon/i);
   });
 
-  it('states the basis above the chart', async () => {
+  it('states the basis under the cards', async () => {
     renderPage();
     await screen.findAllByRole('button', { name: /vanaf €\s[\d.]+/i });
     // The client's wording (Nov 2026): indicative prices, checked live on the chosen date.
@@ -113,11 +113,11 @@ describe('the matrix is priced per person', () => {
     expect(note).toHaveTextContent(/na de livecontrole zie je de bevestigde prijs van jouw vakantie/i);
   });
 
-  it('names the four colours of the strip, and nothing else (client design, Nov 2026)', async () => {
+  it('names the states of the cards, and nothing else (Hotel Detail V1.1, HD-02.1)', async () => {
     const { container } = renderPage();
     await screen.findAllByRole('button', { name: /vanaf €\s[\d.]+/i });
     const labels = [...container.querySelectorAll('.fc-legend-item')].map((el) => el.textContent.trim());
-    expect(labels).toEqual(['Prijs controleren', 'Laagste prijs', 'Geselecteerde datum', 'Niet beschikbaar']);
+    expect(labels).toEqual(['Vanaf', 'Prijs controleren', 'Laagste prijs', 'Geselecteerd', 'Niet beschikbaar']);
     expect(container.querySelector('.fc-legend-title')).toBeNull();
   });
 

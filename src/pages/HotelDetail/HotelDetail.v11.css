@@ -1,0 +1,114 @@
+/* Hotel Detail Page V1.1 (Levent, 30 Dec 2026): HD-02.1 date cards, HD-06 airport cards,
+   HD-08 room cards, HD-07.1 price bar. Loaded after HotelDetail.css and HotelDetail.colours.css.
+   Teal = chosen, Azure = an indicative price, green = confirmed or a saving, yellow = lowest. */
+
+/* ── HD-02.1 · A chosen date is a teal outline and a check, on the colour its price gives it ── */
+.sd .fc-bar { border-radius:12px; }
+.sd .fc-barzone { border-bottom:none; }
+.sd .fc-tail, .sd .fc-col.sel .fc-tail { display:none; }
+.sd .fc-col.sel .fc-under::before,
+.sd .fc-col.fc-nopr.sel:not(.fc-ok) .fc-under::before,
+.sd .fc-col.sel.fc-ok .fc-under::before,
+.sd .fc-col.sel.fc-ok.fc-nopr .fc-under::before { display:none; }
+/* The white line between the teal and the blue: teal on azure alone is hard to see. */
+.sd .fc-col.sel .fc-bar,
+.sd .fc-col.fc-nopr.sel:not(.fc-ok) .fc-bar,
+.sd .fc-col.sel.fc-ok .fc-bar,
+.sd .fc-col.sel.fc-ok.fc-nopr .fc-bar {
+  border-radius:12px;
+  box-shadow:inset 0 0 0 3px var(--ss-turquoise-deep), inset 0 0 0 5px var(--ss-white);
+}
+.sd .fc-col.sel .fc-wk { color:var(--ss-ink-2); }
+.sd .fc-col.sel .fc-date,
+.sd .fc-col.sel.fc-ok .fc-date { color:var(--ss-ink); }
+.sd .fc-col.sel.fc-ok .fc-wk { color:var(--ss-ink-2); }
+.sd .fc-col.sel:not(.fc-ok) .fc-under .fc-from,
+.sd .fc-col.sel.fc-ok .fc-under .fc-from { color:var(--ss-ink-2); }
+.sd .fc-col.sel .fc-dot,
+.sd .fc-col.fc-nopr.sel:not(.fc-ok) .fc-dot,
+.sd .fc-col.sel.fc-ok .fc-dot,
+.sd .fc-legend-sel {
+  border-color:var(--ss-turquoise-deep); background-color:var(--ss-turquoise-deep);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6L9 17l-5-5'/%3E%3C/svg%3E");
+  background-position:center; background-size:11px; background-repeat:no-repeat;
+}
+.sd .fc-col.sel .fc-dot { width:18px; height:18px; border-radius:5px; }
+
+/* Reading order: cards, legend, note, check. */
+.sd .fc-week, .sd .fc-week:has(+ .fc-pop) { margin-bottom:14px; }
+.sd .fc-legend { margin:0 0 10px; padding:10px 14px; }
+.sd .fc-legend-from { background:var(--ss-azure); }
+.sd .fc-estimate { margin:0 0 14px; }
+
+/* ── HD-06 · Other departure airports: white cards, a saving in green, extra cost in ink ───── */
+.sd .alt-airports-title { font-family:'Sora',sans-serif; font-size:var(--fs-card-title); font-weight:var(--fw-card-title); color:var(--ss-ink); }
+.sd .alt-airports-title + .alt-airports-label { font-weight:500; margin:3px 0 12px; }
+.sd .alt-airport-chips { gap:10px; }
+.sd .alt-chip {
+  min-width:132px; min-height:48px; gap:2px; padding:11px 14px;
+  border:1px solid var(--ss-border); background:var(--ss-white); color:var(--ss-ink);
+}
+.sd .alt-chip:hover { border-color:var(--ss-turquoise-deep); background:var(--ss-white); transform:none; }
+.sd .alt-chip:focus-visible { outline-color:var(--ss-turquoise-deep); }
+.sd .alt-chip-code { font-weight:600; color:var(--ss-ink-2); }
+.sd .alt-chip-delta, .sd .alt-chip-price { color:var(--ss-ink); }
+.sd .alt-chip-delta.down { color:var(--ss-success); }
+.sd .alt-chip.act { border-color:var(--ss-turquoise-deep); background:var(--ss-white); color:var(--ss-ink); box-shadow:inset 0 0 0 1px var(--ss-turquoise-deep); }
+.sd .alt-chip.act .alt-chip-code { color:var(--ss-turquoise-deep); opacity:1; }
+.sd .alt-chip.act .alt-chip-code::after { content:' ✓'; }
+@media (max-width:640px) {
+  .sd .alt-airport-chips { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  .sd .alt-chip { min-width:0; }
+}
+
+/* ── HD-08 / HD-11.1 · Room cards: white, the room name as written, one green "Selected" ────── */
+.sd .room-group { box-shadow:none; }
+.sd .room-group.has-sel { border-color:var(--ss-turquoise-deep); box-shadow:inset 0 0 0 1px var(--ss-turquoise-deep); }
+.sd .room-group-head, .sd button.room-group-head { background:var(--ss-white); color:var(--ss-ink); padding:14px 18px; }
+.sd .room-group.has-sel .room-group-head { background:transparent; }
+.sd .room-group.open .room-group-body { border-top:1px solid var(--ss-border); }
+.sd button.room-group-head:hover .room-group-name { color:var(--ss-turquoise-deep); }
+.sd button.room-group-head:focus-visible { outline-color:var(--ss-turquoise-deep); }
+.sd .room-group-name { color:var(--ss-ink); text-transform:none; letter-spacing:0; font-size:18px; line-height:1.3; overflow-wrap:anywhere; }
+.sd .room-group-head .room-group-full { color:var(--ss-ink-2); opacity:1; }
+.sd .rgf-price, .sd .room-group-head .rgf-price { color:var(--ss-ink); }
+.sd .room-group-head .rgf-price em { color:var(--ss-ink-2); opacity:1; }
+.sd .rgf-count { color:var(--ss-ink-2); border-color:var(--ss-border); background:var(--ss-white); }
+.sd .rgf-chev svg { color:var(--ss-turquoise-deep); }
+.sd .room-group-sel { padding:5px 12px; border-radius:var(--r-full); background:var(--ss-success-soft); color:var(--ss-success); font-size:var(--fs-small); font-weight:700; }
+/* Inside the teal outline, not over it. */
+.sd .room-group.has-sel .room-best-note { margin:0 1px; }
+/* A row without rate terms has no empty line for them on a phone. */
+.sd .room-terms:empty { display:none; }
+.sd .room-option.selected { border:1px solid var(--ss-turquoise-deep); background:#E6F4F3; box-shadow:none; }
+.sd .room-option.cheapest .room-radio { border-color:var(--ss-cloud); }
+.sd .room-option.selected .room-radio { border-color:var(--ss-turquoise-deep); background:var(--ss-turquoise-deep); box-shadow:none; }
+/* What the chosen row costs: words, not a button. The row itself is the control. */
+.sd .room-select-btn { padding:0; background:none; box-shadow:none; color:var(--ss-success); letter-spacing:0; text-transform:none; }
+.sd .room-delta-pill, .sd .room-delta-pill.cheaper, .sd .room-price-pill { padding:0; background:none; border:none; }
+.sd .room-delta-pill.cheaper, .sd .room-delta-pill.cheaper em { color:var(--ss-success); }
+.sd .room-more { color:var(--ss-turquoise-deep); border-color:var(--ss-border); }
+.sd .room-more:hover { border-color:var(--ss-turquoise-deep); background:var(--ss-white); }
+@media (max-width:600px) {
+  .sd .room-group-head .room-group-name { font-size:16px; }
+  .sd .room-group-head .room-group-from { gap:6px; }
+  .sd .room-group-sel { padding:4px 9px; font-size:12px; }
+}
+@media (max-width:560px) {
+  .sd .room-select-btn, .sd .room-delta-pill, .sd .room-price-pill { justify-content:flex-end; }
+}
+
+/* ── HD-07.1 · The price bar. Phones and tablets as before; from 1025px once a price is live ── */
+.sd .mbt { display:none; }
+@media (min-width:1025px) {
+  .sd .mbar.mbar-live { display:block; padding:10px clamp(20px, 3.5vw, 40px); background:var(--ss-white); }
+  .sd .mbar-live .mbi { max-width:1120px; gap:28px; }
+  .sd .mbar-live .mbt { display:flex; flex-direction:column; gap:2px; min-width:0; margin-right:auto; }
+  .sd .mbt b { font-family:'Sora',sans-serif; font-size:var(--fs-key); color:var(--ss-ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .sd .mbt span { font-size:var(--fs-small); color:var(--ss-ink-2); }
+  .sd .mbar-live .mbp { flex-shrink:0; text-align:right; line-height:1.2; }
+  .sd .mbar-live .mbp-dep { display:none; }
+  .sd .mbar-live .mbc { min-height:48px; padding:12px 32px; flex-shrink:0; }
+  /* The end of the page, footer included, scrolls clear of the bar. */
+  body:has(.sd .mbar-live) { padding-bottom:84px; }
+}

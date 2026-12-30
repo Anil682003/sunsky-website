@@ -56,3 +56,13 @@ export const bookedFullRoomName = (booking, lang) => fullRoomName({ nameNl: book
 export const bookedFullRoomNames = (booking, lang) => fullRoomNames(booking, lang);
 
 export default roomNamesOf;
+
+// Suppliers type some names in capitals only ("DOUBLE STANDARD"). Shown as a sentence; a name with
+// any small letter is somebody's own spelling and stays as it is. Display only (Hotel Detail V1.1).
+const KEEP_CAPITALS = new Set(['TV', 'VIP', 'BBQ', 'AC', 'USB', 'II', 'III', 'IV']);
+export function readableRoomName(name) {
+  const s = String(name || '');
+  if (/\p{Ll}/u.test(s) || !/\p{Lu}{4}/u.test(s)) return s;
+  const out = s.replace(/[\p{L}\p{N}]+/gu, (w) => (KEEP_CAPITALS.has(w) || /\p{N}/u.test(w) ? w : w.toLowerCase()));
+  return out.charAt(0).toUpperCase() + out.slice(1);
+}

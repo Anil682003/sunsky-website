@@ -92,7 +92,7 @@ describe('room names in the language of the site', () => {
     const user = userEvent.setup();
     const { container } = renderPage();
     await checkFirstDay(user);
-    await waitFor(() => expect(headings(container)).toEqual(['Tweepersoonskamer met landzicht', 'LAGOON PAVILION']));
+    await waitFor(() => expect(headings(container)).toEqual(['Tweepersoonskamer met landzicht', 'Lagoon pavilion']));
     expect([...container.querySelectorAll('.overview-trip-room')].map((e) => e.textContent).join(' ')).toMatch(/Tweepersoonskamer met landzicht.*Tweepersoonskamer met landzicht/);
 
     const booking = await book(user);
@@ -125,7 +125,7 @@ describe('room names in the language of the site', () => {
     const searches = () => post.mock.calls.filter(([u]) => String(u).includes('hotel-availability/search')).length;
     const before = searches();
     await act(async () => { await i18n.changeLanguage('en'); });
-    await waitFor(() => expect(headings(container)).toEqual(['DOUBLE LAND VIEW', 'LAGOON PAVILION']));
+    await waitFor(() => expect(headings(container)).toEqual(['Double land view', 'Lagoon pavilion']));
     expect(searches()).toBe(before);
   });
 });

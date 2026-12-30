@@ -81,7 +81,7 @@ import { useToast } from '../../context/ToastContext';
 import { fetchUnpricedHotels } from '../../api/unpricedHotels';
 import { splitFareTypes } from '../../utils/fareTypes';
 import { roomDelta } from './roomDelta';
-import { roomNamesOf, shownRoomName, shownRoomNames, fullRoomName, fullRoomNames, withFullName } from '../../utils/roomLabel';
+import { roomNamesOf, shownRoomName, shownRoomNames, fullRoomName, fullRoomNames, withFullName, readableRoomName } from '../../utils/roomLabel';
 import { readRestore, makeRestore, saveRestore, consumeRestore } from './selectionRestore';
 import {
   packageFromParams, packageApplies, flightQuestion, confirmBody, mergePackageFlight, PACKAGE_FLIGHT,
@@ -97,6 +97,8 @@ import { takeHotelRecord } from './hotelRecord';
 import './HotelDetail.css';
 // SUNSKY Design 3.0 colour master: colour only, loaded after the page styles so it wins.
 import './HotelDetail.colours.css';
+// Hotel Detail V1.1 (30 Dec 2026): last, so it wins over the two above.
+import './HotelDetail.v11.css';
 
 const CONTRACTS_API = import.meta.env.VITE_CACHE_API_URL || 'https://cache.holidaybooking.be';
 
@@ -3905,6 +3907,15 @@ export default function HotelDetail() {
     ? roundStayTotal(liveRoom.price || 0, liveFlight?.totalPrice || 0, roomsCount)
     : null;
   const displayTotal = liveTotal != null ? liveTotal : stayFrom;
+  // A room is really chosen (the cheapest one is, on arrival): the heading then says "Your room"
+  // and asks for a choice only when one is still needed (HD-08.1).
+  const roomChosen = !!liveRoom && !liveBusy;
+  // The price bar on a wide screen (HD-07.1): from the first confirmed price on, never before.
+  // While a later check runs it stays, without a price and without a way to book.
+  const [barSeen, setBarSeen] = useState(false);
+  const quoteLive = liveTotal != null && !liveBusy;
+  if (quoteLive && !barSeen) setBarSeen(true);
+
   // The package total this same room would make with another flight: its package margin follows
   // the flight (withRoomMargins), so a difference in fares is not the difference in price. The
   // other-airport chips compare THIS with the confirmed total (Levent, 26 Nov 2026: the saving
@@ -4975,6 +4986,18 @@ export default function HotelDetail() {
     return partyOn && ovTotal != null ? baseForParty(altTotal - ovPromoAmt, ovPax) - ovTotal : altTotal - liveTotal;
   };
 
+  const barOnDesktop = !dayUnavailable && !adultsOnlyBlocked && (quoteLive || (barSeen && liveBusy));
+  const barParty = [
+    t('chips.adults', { count: Number(sAdults) || 2 }),
+    Number(sChildren) > 0 ? t('overview.childrenCount', { count: Number(sChildren) }) : null,
+  ].filter(Boolean).join(', ');
+  // The other airports by what they really change (HD-06): a fare order is not a package-price
+  // order. Without a difference yet (no room in) the order stays as it came.
+  const altsByDiff = shownAlternatives
+    .map((alt) => ({ alt, diff: altPackageDiff(alt) }))
+    .sort((a, b) => (a.diff == null || b.diff == null ? 0 : a.diff - b.diff))
+    .map((x) => x.alt);
+
   // What taking another flight changes on the FINAL price (Levent, 23 Dec 2026): the holiday's total
   // with that flight minus the total with the flight it is compared to, package margin and rounding
   // included, so the difference shown is the difference charged. A bare fare difference left out the
@@ -5219,44 +5242,6 @@ export default function HotelDetail() {
                 <p className="hd-adults-only" role="alert">{t('common:hotelInfo.adultsOnlyChildren', 'This accommodation cannot be booked with children or travellers under 18. Choose another accommodation or change your travel party.')}</p>
               )}
 
-              {/* What the strip's colours MEAN. The chart encodes four things at once: amber
-                  is a date still to be priced live, orange is the week's cheapest, blue is
-                  the day you're on, grey is sold out. None of that is legible without
-                  being told. Four swatches and nothing else (client design, Nov 2026): the
-                  "Reading this chart" caption went, the swatches say it on their own. Shown
-                  only alongside real bars: over a skeleton or a "choose your dates" panel it
-                  would explain colours that aren't on screen. */}
-              {usingLive && (
-                <div className="fc-legend">
-                  <span className="fc-legend-items">
-                    {/* The amber state first: bar height is self-evident, whereas an amber
-                        bar is the one mark on the strip whose meaning cannot be guessed, and
-                        the one a traveller is most likely to misread as "unavailable". */}
-                    <span className="fc-legend-item">
-                      <span className="fc-legend-swatch fc-legend-nopr" aria-hidden="true" />
-                      {t('prices.legend.priceCheck', 'Check price')}
-                    </span>
-                    <span className="fc-legend-item">
-                      <span className="fc-legend-swatch fc-legend-low" aria-hidden="true" />
-                      {t('prices.legend.lowestPrice', 'Lowest price')}
-                    </span>
-                    <span className="fc-legend-item">
-                      <span className="fc-legend-swatch fc-legend-sel" aria-hidden="true" />
-                      {t('prices.legend.selectedDate', 'Selected date')}
-                    </span>
-                    <span className="fc-legend-item">
-                      <span className="fc-legend-swatch fc-legend-out" aria-hidden="true" />
-                      {t('prices.legend.notAvailable', 'Not available')}
-                    </span>
-                  </span>
-                </div>
-              )}
-
-              {/* Says the quiet part out loud: these bars are cached estimates, and the live
-                  price is the one that gets booked. Worded as a fact about the prices rather
-                  than an apology about our cache — a traveller does not care that we are
-                  warming an index, they care whether the number they are looking at is the
-                  number they will pay, and what to do about it. */}
               {/* Flight + Hotel without package dates in the cache: the bars are the hotel's own
                   prices, and the flight is priced by the live check. Said, so a hotel price is
                   never read as a holiday price. */}
@@ -5285,25 +5270,6 @@ export default function HotelDetail() {
                   </div>
                 </div>
               )}
-              {usingLive && pkgMode && !useMatrix && (
-                <div className="fc-estimate fc-estimate-hotel" role="note">
-                  <span className="fc-estimate-ico" aria-hidden="true">{ICON.info}</span>
-                  <span className="fc-estimate-text">{t('prices.hotelOnlyStripNote', 'These are hotel prices. Flights are added when you check a date.')}</span>
-                </div>
-              )}
-              {usingLive && (
-                <div className="fc-estimate" role="note">
-                  <span className="fc-estimate-ico" aria-hidden="true">{ICON.info}</span>
-                  <span className="fc-estimate-text">
-                    <Trans i18nKey={stayOnly ? 'hotelDetail:prices.estimateNoteStay' : 'hotelDetail:prices.estimateNote'} t={t}>
-                      <b>Prices from, per person.</b> The prices shown are indicative and may
-                      change. Choose a travel date to check the current price and availability.
-                      After the live check you will see the confirmed price of your holiday.
-                    </Trans>
-                  </span>
-                </div>
-              )}
-
               {/* No cached prices exist for this hotel on these dates, so say so plainly and put
                   the check in front of the traveller rather than a week of empty bars. */}
               {liveOnly && (
@@ -5588,6 +5554,64 @@ export default function HotelDetail() {
                   </button>
                 )}
               </div>
+              )}
+
+              {/* What the cards MEAN, directly under them, then the note on the prices, then the
+                  check (Hotel Detail V1.1, HD-02 / HD-02.1). A price state and the selection are
+                  separate things: the picked date is a teal outline with a check, on whatever
+                  colour its price gives it. Only beside real cards, never over a skeleton. */}
+              {usingLive && (
+                <div className="fc-legend">
+                  <span className="fc-legend-items">
+                    <span className="fc-legend-item">
+                      <span className="fc-legend-swatch fc-legend-from" aria-hidden="true" />
+                      {t('prices.legend.from', 'From price')}
+                    </span>
+                    <span className="fc-legend-item">
+                      <span className="fc-legend-swatch fc-legend-nopr" aria-hidden="true" />
+                      {t('prices.legend.priceCheck', 'Check price')}
+                    </span>
+                    {/* Only when a card carries the marker: a week at one price has no lowest. */}
+                    {priceVaries && lowIdx >= 0 && (
+                      <span className="fc-legend-item">
+                        <span className="fc-legend-swatch fc-legend-low" aria-hidden="true" />
+                        {t('prices.legend.lowestPrice', 'Lowest price')}
+                      </span>
+                    )}
+                    <span className="fc-legend-item">
+                      <span className="fc-legend-swatch fc-legend-sel" aria-hidden="true" />
+                      {t('prices.legend.selected', 'Selected')}
+                    </span>
+                    <span className="fc-legend-item">
+                      <span className="fc-legend-swatch fc-legend-out" aria-hidden="true" />
+                      {t('prices.legend.notAvailable', 'Not available')}
+                    </span>
+                  </span>
+                </div>
+              )}
+
+              {/* Says the quiet part out loud: these bars are cached estimates, and the live
+                  price is the one that gets booked. Worded as a fact about the prices rather
+                  than an apology about our cache — a traveller does not care that we are
+                  warming an index, they care whether the number they are looking at is the
+                  number they will pay, and what to do about it. */}
+              {usingLive && pkgMode && !useMatrix && (
+                <div className="fc-estimate fc-estimate-hotel" role="note">
+                  <span className="fc-estimate-ico" aria-hidden="true">{ICON.info}</span>
+                  <span className="fc-estimate-text">{t('prices.hotelOnlyStripNote', 'These are hotel prices. Flights are added when you check a date.')}</span>
+                </div>
+              )}
+              {usingLive && (
+                <div className="fc-estimate" role="note">
+                  <span className="fc-estimate-ico" aria-hidden="true">{ICON.info}</span>
+                  <span className="fc-estimate-text">
+                    <Trans i18nKey={stayOnly ? 'hotelDetail:prices.estimateNoteStay' : 'hotelDetail:prices.estimateNote'} t={t}>
+                      <b>Prices from, per person.</b> The prices shown are indicative and may
+                      change. Choose a travel date to check the current price and availability.
+                      After the live check you will see the confirmed price of your holiday.
+                    </Trans>
+                  </span>
+                </div>
               )}
 
               {(usingLive || liveOnly) && (pd ? (
@@ -6001,9 +6025,10 @@ export default function HotelDetail() {
                         </div>
                       ) : shownAlternatives.length ? (
                         <div className="alt-airports">
-                          <div className="alt-airports-label">{t('flights.orFlyFromAnother', 'Or fly from another airport? Indicative prices, checked live when you choose:')}</div>
+                          <div className="alt-airports-title">{t('flights.flyFromAnotherTitle', 'Fly from another airport')}</div>
+                          <div className="alt-airports-label">{t('flights.indicativeDiffNote', 'Indicative price differences per person, checked live when you choose.')}</div>
                           <div className="alt-airport-chips">
-                            {shownAlternatives.map((alt) => {
+                            {altsByDiff.map((alt) => {
                               // Per person, against the CONFIRMED package price (Levent, 26 Nov
                               // 2026): the same room with that airport's flight, margin and
                               // rounding included, minus the total shown. Before the room is in
@@ -6154,7 +6179,9 @@ export default function HotelDetail() {
                   says so, a "Choose your room: none found" section under it would nag. */}
               {liveChecked && !dayUnavailable && (
               <div className="room-section reveal vis">
-                {!liveBusy && <div className="section-title"><span className="st-step">3</span> {t('rooms.chooseYourRoom', 'Choose your room')}</div>}
+                {!liveBusy && <div className="section-title"><span className="st-step">3</span> {roomChosen
+                  ? t('rooms.yourRoom', { count: roomsCount, defaultValue: roomsCount > 1 ? 'Your rooms' : 'Your room' })
+                  : t('rooms.chooseYourRooms', { count: roomsCount, defaultValue: roomsCount > 1 ? 'Choose your rooms' : 'Choose your room' })}</div>}
                 {liveRooms ? (
                   liveBusy ? (
                     <RoomsLoading />
@@ -6202,7 +6229,7 @@ export default function HotelDetail() {
                           ? roomDelta({ rowPrice: g.cheapest.price, basePrice: liveRatePrice, rooms: roomsCount, pax: stayOnly ? 1 : roomDeltaPax })
                           : null;
                         return (
-                        <div className={`room-group${open ? ' open' : ''}`} key={g.key}>
+                        <div className={`room-group${open ? ' open' : ''}${g.boards.some((b) => b.index === liveIndex && !b.unpriced) ? ' has-sel' : ''}`} key={g.key}>
                           {/* No room code chip. "DBL.ST" is the supplier's identifier, not
                               anything a traveller books on. It still travels on the rate for the
                               booking hand-off; it is just not shown. */}
@@ -6213,10 +6240,13 @@ export default function HotelDetail() {
                             onClick={() => setRoomOpen((p) => ({ ...p, [g.key]: !open }))}
                           >
                             <span className="room-group-id">
-                              <span className="room-group-name">{g.name}</span>
-                              {g.fullName && <span className="room-group-full">{g.fullName}</span>}
+                              <span className="room-group-name">{readableRoomName(g.name)}</span>
+                              {g.fullName && <span className="room-group-full">{readableRoomName(g.fullName)}</span>}
                             </span>
                             <span className="room-group-from">
+                              {g.boards.some((b) => b.index === liveIndex && !b.unpriced) && (
+                                <span className="room-group-sel">{t('common:offer.selected', 'Selected')}</span>
+                              )}
                               {!open && head && (
                                 head.perPerson == null ? (
                                   <span className="rgf-price">{pc(head.rowTotal)}</span>
@@ -6491,7 +6521,7 @@ export default function HotelDetail() {
                             <span className="overview-trip-room" key={i}>
                               <b>{t('overview.roomN', { n: i + 1, defaultValue: `Room ${i + 1}` })}</b>
                               {/* Each room its own name, not the offer's label once per room. */}
-                              <em>{shownRoomNames(liveRoom, i18n.language)?.[i] || shownRoomName(liveRoom, i18n.language)}</em>
+                              <em>{readableRoomName(shownRoomNames(liveRoom, i18n.language)?.[i] || shownRoomName(liveRoom, i18n.language))}</em>
                               {(() => {
                                 const all = fullRoomNames(liveRoom, i18n.language);
                                 const full = all ? all[i] : fullRoomName(liveRoom, i18n.language);
@@ -7381,15 +7411,20 @@ export default function HotelDetail() {
         </div>
       </div>
 
-      {/* Mobile sticky bar */}
-      <div className="mbar">
+      {/* The one price bar: always on phones and tablets, on a wide screen once a live price is
+          confirmed (HD-07.1). Same total and same button action as the overview above. */}
+      <div className={`mbar${barOnDesktop ? ' mbar-live' : ''}`}>
         <div className={`mbi${liveBusy && flightsChecking ? ' mbi-busy' : ''}`}>
+          <div className="mbt">
+            <b>{hotelName}</b>
+            <span>{[niceDate(tripFrom) && niceDate(tripTo) ? `${niceDate(tripFrom)} – ${niceDate(tripTo)}` : null, tripDayLabel, barParty].filter(Boolean).join(' · ')}</span>
+          </div>
           {/* No price at all while the live check runs, not even the last known one (Levent,
               6 Dec 2026): the bar says what is happening, as the check panel does. */}
           {liveBusy ? (
             <div className="mbp mbp-busy"><small>{t('prices.checkingTodaysPrice', 'Checking today’s price…')}</small></div>
           ) : (
-          <div className="mbp"><small>{liveTotal != null ? t('sidebar.liveTotal', 'live total') : fromPP != null ? (stayOnly ? t('sidebar.stayTotalFrom', 'total stay from') : t('sidebar.perPersonFrom', 'per person from')) : t('sidebar.noPriceYet', 'no price yet')}</small>{liveTotal != null
+          <div className="mbp"><small>{liveTotal != null ? t('sidebar.tripTotal', 'Total trip price') : fromPP != null ? (stayOnly ? t('sidebar.stayTotalFrom', 'total stay from') : t('sidebar.perPersonFrom', 'per person from')) : t('sidebar.noPriceYet', 'no price yet')}</small>{liveTotal != null
             ? pf(ovTotal ?? liveTotal) : fromPP != null ? pc(fromPP) : '—'}
             {/* The deposit, when the live total can be paid with one: the smaller number a
                 traveller weighing the trip on a phone most wants to see. */}
@@ -7398,8 +7433,8 @@ export default function HotelDetail() {
             )}
           </div>
           )}
-          <button className="mbc" onClick={goCheckout} disabled={flightsChecking || dayUnavailable}>
-            {flightsChecking ? t('sidebar.checkingShort', 'Checking…') : dayUnavailable ? t('sidebar.notAvailableShort', 'Not available') : `${flightNeedsChoice ? t('flights.choice.chooseFlight', 'Choose a flight') : liveTotal != null ? t('sidebar.bookNow', 'Book now') : t('sidebar.checkPrice', 'Check price')} →`}
+          <button className="mbc" onClick={goCheckout} disabled={liveBusy || dayUnavailable}>
+            {liveBusy ? t('sidebar.checkingShort', 'Checking…') : dayUnavailable ? t('sidebar.notAvailableShort', 'Not available') : `${flightNeedsChoice ? t('flights.choice.chooseFlight', 'Choose a flight') : liveTotal != null ? t('sidebar.continueBooking', 'Continue booking') : t('sidebar.checkPrice', 'Check price')} →`}
           </button>
         </div>
       </div>
