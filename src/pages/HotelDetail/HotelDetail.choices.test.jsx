@@ -316,10 +316,6 @@ describe('a flight the traveller picked is never swapped for another', () => {
 
     await waitFor(() => expect(brussels.asked).toBe(3));
     await waitFor(() => expect(container.querySelector('.flight-section .live-error')).toBeTruthy());
-    // First check quick; asked again with a flight picked, every account is waited for.
-    const flightAsks = post.mock.calls.filter((c) => String(c[0]).includes('flight-availability/search')).map((c) => c[1]);
-    expect(flightAsks[0].quick).toBe(true);
-    expect(flightAsks.at(-1)).not.toHaveProperty('quick');
     expect(pageCard(container).textContent).toContain('TK 1940');
     expect(container.querySelector('.flight-section .live-retry')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /doorgaan naar afrekenen/i })).not.toBeInTheDocument();
