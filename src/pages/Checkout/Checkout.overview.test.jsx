@@ -227,6 +227,14 @@ describe('the cart of a package (SC-01)', () => {
     expect(cart()).not.toHaveTextContent(/prijzen zijn live/i);
   });
 
+  it('a baby pays into the total but is not in the average (Levent, 31 Dec 2026)', async () => {
+    renderCheckout({ ...BOOKING, adults: 3, ppPrice: 200, search: { ...BOOKING.search, adults: 2, children: 1, childAges: '1' } });
+    await waitFor(() => expect(cart()).toBeTruthy());
+    expect(cart()).toHaveTextContent('Reissom voor 3 reizigers');
+    expect(cart()).toHaveTextContent(/€\s600,00/);
+    expect(cart()).toHaveTextContent(/Gemiddeld €\s300,00 p\.p\./);
+  });
+
   it('names every flight of a connection and says there is a stop', async () => {
     const [direct, back] = BOOKING.api.flight.legs;
     const legs = [{ ...direct, to: 'IST', arrival: '2026-09-07T11:00:00' }, { ...direct, from: 'IST', departure: '2026-09-07T12:30:00', flightNumber: '99' }, back];

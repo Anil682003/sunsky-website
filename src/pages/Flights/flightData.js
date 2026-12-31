@@ -382,7 +382,7 @@ export function mapAirtuerkFlight(af, ctx, idx) {
   const onlyAdults = ctx.adults > 0 && !ctx.children && !ctx.infants;
   const price = onlyAdults
     ? baseForParty(totalPrice, paxCount) / paxCount
-    : perAdult != null ? Math.ceil(Math.round(perAdult * 100) / 100) : Math.round(totalPrice / paxCount);
+    : perAdult != null ? Math.ceil(Math.round(perAdult * 100) / 100) : Math.round(totalPrice / Math.max(1, paxCount - (Number(ctx.infants) || 0)));   // babies never divide a price per person
   return {
     id: `air-${ctx.from.code}-${ctx.to.code}-${idx + 1}`,
     out, ret, price, origPrice: price, totalPrice,

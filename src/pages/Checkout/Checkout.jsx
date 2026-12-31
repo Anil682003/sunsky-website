@@ -55,7 +55,7 @@ import SupplierRemarks from '../../components/SupplierRemarks/SupplierRemarks';
 import { remarksOfRate } from '../../utils/supplierRemarks';
 import { bookerUnderage } from '../../utils/bookerAge';
 import { roundStayTotal } from '../../utils/priceRounding';
-import { splitFareTypes } from '../../utils/fareTypes';
+import { splitFareTypes, perPersonHeads } from '../../utils/fareTypes';
 import { fareMix, mixKey, recheckFlight } from './flightRecheck';
 import {
   trackBeginCheckout, trackPurchase, contextFromBooking, stashPurchaseContext,
@@ -1622,6 +1622,12 @@ function CheckoutContent({ stripe, elements }) {
 
   /* ── pricing ── */
   const pax = travellers.length;
+  // An average per person leaves babies of 0 and 1 out (Levent, 31 Dec 2026); the total keeps them.
+  // Their age on the travel date once the date of birth is in, the searched age until then.
+  const ppHeads = perPersonHeads({
+    adults: 0, children: pax,
+    childAges: travellers.map((tr) => ageAtCheckIn(tr.dateOfBirth, booking.api?.flight?.depdate || srch.checkin) ?? tr.searchAge),
+  });
   // Transfers are priced PER VEHICLE (the rate covers the whole party), so the
   // base is the fixed total — never multiplied by the traveller count.
   // An ACCEPTED re-check replaces the quoted stay+fare; until then nothing about the money
@@ -3019,7 +3025,7 @@ function CheckoutContent({ stripe, elements }) {
         payMethod={payMethod}
         card={card}
         idealBank={idealBank}
-        pricing={{ base, roomExtraTotal, transferTotal, total: paidPlan?.total ?? total, pax, promotion: paidPlan ? paidPlan.promotion : promo }}
+        pricing={{ base, roomExtraTotal, transferTotal, total: paidPlan?.total ?? total, pax, ppHeads, promotion: paidPlan ? paidPlan.promotion : promo }}
         payment={paidPlan}
         ccy={ccy}
         reservationPending={reservationPending}
@@ -5026,12 +5032,12 @@ function CheckoutContent({ stripe, elements }) {
                         <span className="ck-cart-base">
                           {t('checkout:cart.tripFor', { count: pax, defaultValue_one: 'Trip price for {{count}} traveller', defaultValue_other: 'Trip price for {{count}} travellers' })}
                           {/* An average, never a tariff per traveller; with a discount below, the total says it. */}
-                          {!promo && pax > 1 && <small>{t('checkout:cart.average', { price: moneyFull(cents((base + baseUplift) / pax)), defaultValue: 'Average {{price}} p.p.' })}</small>}
+                          {!promo && ppHeads > 1 && <small>{t('checkout:cart.average', { price: moneyFull(cents((base + baseUplift) / ppHeads)), defaultValue: 'Average {{price}} p.p.' })}</small>}
                         </span>
                         <b>{money(base + baseUplift)}</b>
                       </div>
                     )
-                    : <div className="ck-sum-row"><span>{t('checkout:summary.paxTimesPrice', { count: pax, price: money(baseUplift ? cents((base + baseUplift) / Math.max(1, pax)) : booking.ppPrice), defaultValue: '{{count}} × {{price}} p.p.' })}</span><b>{money(base + baseUplift)}</b></div>}
+                    : <div className="ck-sum-row"><span>{t('checkout:summary.paxTimesPrice', { count: ppHeads, price: money(baseUplift || ppHeads !== pax ? cents((base + baseUplift) / ppHeads) : booking.ppPrice), defaultValue: '{{count}} × {{price}} p.p.' })}</span><b>{money(base + baseUplift)}</b></div>}
                   {roomExtraTotal > 0 && <div className="ck-sum-row"><span>{t('checkout:summary.roomUpgrade', 'Room upgrade')}</span><b>{money(roomExtraTotal)}</b></div>}
                   {transferTotal > 0 && <div className="ck-sum-row"><span>{t('checkout:summary.airportTransfer', 'Airport transfer (per vehicle)')}</span><b>{money(transferTotal)}</b></div>}
                   {baggageRows.map((g) => (

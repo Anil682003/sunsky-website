@@ -26,4 +26,21 @@ export function splitFareTypes(searchedAdults, childAges = []) {
   };
 }
 
+/**
+ * Who a price per person is divided by: the adults and the children, never a baby of 0 or 1
+ * (Levent, 31 Dec 2026). The total being divided includes the baby's costs. One rule for the whole
+ * site, before and after the live check; the server divides the same way (packageEngine
+ * nonInfantCount). A child without a known age counts. Display only: totals, their rounding and
+ * deposits keep their own rules.
+ *
+ * @param {{adults:number|string, children?:number|string, childAges?:string|Array}} party
+ * @returns {number} at least 1
+ */
+export function perPersonHeads({ adults, children = 0, childAges = [] } = {}) {
+  const ages = (Array.isArray(childAges) ? childAges : String(childAges ?? '').split(','))
+    .filter((a) => a != null && String(a).trim() !== '').map(Number).filter(Number.isFinite);
+  const babies = ages.filter((a) => a >= 0 && a < 2).length;
+  return Math.max(1, (Number(adults) || 0) + Math.max(Number(children) || 0, ages.length) - babies);
+}
+
 export default splitFareTypes;

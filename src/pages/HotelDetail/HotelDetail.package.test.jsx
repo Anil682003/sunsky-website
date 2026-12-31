@@ -120,9 +120,9 @@ function CheckoutStub() {
   useEffect(() => { seen(booking); }, [booking]);
   return <div data-testid="checkout">CHECKOUT</div>;
 }
-const renderPage = (extra = `&${PKG_QS}`, transport = 'package') => render(
+const renderPage = (extra = `&${PKG_QS}`, transport = 'package', party = 'adults=2&children=0') => render(
   <Provider store={configureStore({ reducer: { auth: auth.reducer } })}>
-    <MemoryRouter initialEntries={[`/hotel/592205?checkIn=${CHECK_IN}&checkOut=${CHECK_OUT}&adults=2&children=0&rooms=1&nights=7&destination=TRAYT&name=Royal+Test&origin=FRA&transport=${transport}${extra}`]}>
+    <MemoryRouter initialEntries={[`/hotel/592205?checkIn=${CHECK_IN}&checkOut=${CHECK_OUT}&${party}&rooms=1&nights=7&destination=TRAYT&name=Royal+Test&origin=FRA&transport=${transport}${extra}`]}>
       <Routes>
         <Route path="/hotel/:hotelCode" element={<HotelDetail />} />
         <Route path="/checkout" element={<CheckoutStub />} />
@@ -230,6 +230,19 @@ describe('the live check asks about the package the card priced', () => {
     expect(container.querySelector('.overview-note')).toBeNull();
     expect(container.textContent).not.toMatch(/verplicht ter plaatse/i);
     expect(container.querySelector('[data-local-costs]')).toBeNull();
+  });
+
+  it('a baby is in the total and in the number of travellers, never in a price per person (Levent, 31 Dec 2026)', async () => {
+    const user = userEvent.setup();
+    const { container } = renderPage(`&${PKG_QS}`, 'package', 'adults=2&children=1&childAges=1');
+    await runCheck(user);
+    await waitFor(() => expect(container.querySelector('.overview-total-val').textContent).toMatch(/€/));
+    const cents = (t) => Number(t.replace(/[^\d,]/g, '').replace(',', '.'));
+    const total = cents(container.querySelector('.overview-total-val').textContent);
+    expect(total).toBeGreaterThan(0);
+    const avg = container.querySelector('[data-testid="average-per-person"] .overview-row-val').textContent;
+    expect(cents(avg.replace('p.p.', ''))).toBeCloseTo(total / 2, 2);
+    expect(container.querySelector('.overview-body:not(.overview-trip)')).toHaveTextContent(/aantal reizigers\s*3/i);
   });
 
   it('spells the package out on the overview: flights, rooms and baggage, then the price per head and in total (client design, Nov 2026)', async () => {

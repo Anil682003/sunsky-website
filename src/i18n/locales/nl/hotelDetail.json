@@ -478,7 +478,7 @@
     "travellersCount": "Aantal reizigers",
     "tripPrice": "Reisprijs",
     "averagePerPerson": "Gemiddeld per persoon",
-    "averagePerPersonHint": "Het totaal hierboven gedeeld door het aantal reizigers, kortingen inbegrepen.",
+    "averagePerPersonHint": "Het totaal hierboven gedeeld door het aantal volwassenen en kinderen, kortingen inbegrepen. Baby's onder 2 jaar zitten in het totaal, maar tellen hier niet mee.",
     "totalToPay": "Totale reissom te betalen aan SUNSKY",
     "totalToPayHint": "Het volledige bedrag van deze vakantie voor alle reizigers, inclusief belastingen. Kosten die je ter plaatse betaalt zijn niet inbegrepen.",
     "forParty": "Voor {{party}}",

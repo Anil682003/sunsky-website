@@ -81,7 +81,7 @@ import {
 } from '../../utils/availability';
 import { useToast } from '../../context/ToastContext';
 import { fetchUnpricedHotels } from '../../api/unpricedHotels';
-import { splitFareTypes } from '../../utils/fareTypes';
+import { splitFareTypes, perPersonHeads } from '../../utils/fareTypes';
 import { roomDelta } from './roomDelta';
 import { roomNamesOf, shownRoomName, shownRoomNames, fullRoomName, fullRoomNames, withFullName, readableRoomName } from '../../utils/roomLabel';
 import { readRestore, makeRestore, saveRestore, consumeRestore } from './selectionRestore';
@@ -3084,7 +3084,8 @@ export default function HotelDetail() {
     : 'none';
   // Bar heights scale across the PRICED days only. Including the un-costed ones dragged the
   // floor to 0, which flattened every real price into the top of the range.
-  const paxCount = Math.max(1, (Number(sAdults) || 1) + (Number(sChildren) || 0));
+  // Every price per person on this page is divided by this: adults and children, never babies.
+  const paxCount = perPersonHeads({ adults: Number(sAdults) || 2, children: sChildren, childAges: sChildAges });
   // A package's p.p. price, as the package search and the matrix divide it: by the travellers who
   // are not infants (a lap infant is not a share of the price).
   //
@@ -3092,9 +3093,7 @@ export default function HotelDetail() {
   // 23 Dec 2026): dividing by one makes every figure built on this (the strip, the live check, the
   // moved-price notes, the "from" chip and the phone bar) the party's total in one place.
   const stayOnly = transport === 'hotel_only';
-  const ppPax = stayOnly ? 1 : useMatrix
-    ? (() => { const p = splitFareTypes(Number(sAdults) || 2, sChildAges ? sChildAges.split(',') : []); return Math.max(1, p.adults + p.children); })()
-    : paxCount;
+  const ppPax = stayOnly ? 1 : paxCount;
   // The per-person figure a bar PRINTS. Heights, "flat week" and the "Lowest price" flag are read
   // off it, not off the party totals behind it: totals of €111 and €112 both print "€56", and
   // scaling on the totals drew one of seven identical "€56" bars at half height under a "Lowest
@@ -3552,14 +3551,12 @@ export default function HotelDetail() {
   }, [roomGroups, liveIndex]);
 
   /**
-   * Who a room difference is divided by: every traveller who pays a share of the room.
+   * Who a deposit per traveller is counted for: every traveller who pays a share.
    *
-   * A lap infant is not one, so it never divides the difference. Deliberately separate from
-   * `ppPax` above, which answers the same question only on the package path and falls back to a
-   * plain head count otherwise — borrowing it would have divided by the infant on hotel-only
-   * stays and quietly understated every room upgrade.
+   * A lap infant is not one, so it never divides the deposit. For the deposit only, as the server
+   * counts it; prices per person on the page are divided by `paxCount`.
    */
-  const roomDeltaPax = useMemo(() => {
+  const depositPax = useMemo(() => {
     const p = splitFareTypes(Number(sAdults) || 2, sChildAges ? sChildAges.split(',') : []);
     return Math.max(1, p.adults + p.children);
   }, [sAdults, sChildAges]);
@@ -4316,12 +4313,12 @@ export default function HotelDetail() {
   const ovTotal = ovBase != null ? (partyOn ? baseForParty(ovBase - ovPromoAmt, ovPax) : cents(ovBase - ovPromoAmt)) : null;
   const ovTrip = ovBase == null ? null : partyOn ? cents(ovTotal + ovPromoAmt) : ovBase;
   // The green box quotes the same trip price (before the discount, as it always has), per person
-  // over every traveller, so its figure and the overview's agree. Its "lower/higher after the live
+  // over the adults and children, so its figure and the overview's agree. Its "lower/higher after the live
   // check" note is measured on what it shows.
   const boxShown = partyOn && boxNow != null && boxNow === liveTotal && ovTrip != null ? ovTrip : boxNow;
   const boxShownPP = boxShown == null ? null
     : stayOnly ? boxShown
-      : (boxShown !== boxNow ? Math.round((boxShown / Math.max(1, ovPax)) * 100) / 100 : ppOf(boxShown));
+      : (boxShown !== boxNow ? Math.round((boxShown / paxCount) * 100) / 100 : ppOf(boxShown));
   const boxMovedShown = boxMoved == null ? null : (boxShown - cacheWas || null);
   const boxPPMovedShown = boxPPMoved == null ? null : (Math.round((boxShownPP - wasPP) * 100) / 100 || null);
   // A total with cents (a percentage discount) shows them; whole euros stay as they always were.
@@ -4332,7 +4329,7 @@ export default function HotelDetail() {
   // what the server reads off the booking it creates, so they are what this preview uses too.
   // On the price after the promotion: deposit rules apply to the discounted travel price.
   const ovDeposit = ovTotal != null
-    ? computeDeposit(checkoutCfg || DEFAULT_PRICING, ovTotal, tripFrom, { kind: pkgMode ? 'package' : 'hotel', pax: roomDeltaPax })
+    ? computeDeposit(checkoutCfg || DEFAULT_PRICING, ovTotal, tripFrom, { kind: pkgMode ? 'package' : 'hotel', pax: depositPax })
     : null;
   const shownBase = airportChecking ? null : ovBase;
   const shownTotal = airportChecking ? null : ovTotal;
@@ -6372,10 +6369,9 @@ export default function HotelDetail() {
                               // 2026): the same room with that airport's flight, margin and
                               // rounding included, minus the total shown. Before the room is in
                               // there is no package total to compare: "Check price".
-                              const altPax = Math.max(1, (Number(sAdults) || 2) + (Number(sChildren) || 0));
                               // With the whole-euro rules on, as charged: each total rounded for the party.
                               const diff = altPackageDiff(alt);
-                              const delta = diff == null ? null : Math.round((diff / altPax) * 100) / 100;
+                              const delta = diff == null ? null : Math.round((diff / paxCount) * 100) / 100;
                               return (
                                 <button type="button" key={alt.code} className="alt-chip alt-chip-priced"
                                   onClick={() => applyAlternative(alt.code)}>
@@ -6430,7 +6426,7 @@ export default function HotelDetail() {
                               // Maxwell 5 Dec, 26 Nov 2026). Until the room is in: "Check price".
                               const altTotal = packageTotalWith(alt.total);
                               const altPP = altTotal != null
-                                ? Math.round((baseForParty(altTotal, ovPax) / Math.max(1, (Number(sAdults) || 2) + (Number(sChildren) || 0))) * 100) / 100
+                                ? Math.round((baseForParty(altTotal, ovPax) / paxCount) * 100) / 100
                                 : null;
                               return (
                                 <button type="button" key={alt.code} className="alt-chip alt-chip-priced"
@@ -6565,7 +6561,7 @@ export default function HotelDetail() {
                         // board against the rate the page quotes, the same figure its first row
                         // would show.
                         const head = !open && g.cheapest && g.cheapest.price != null
-                          ? roomDelta({ rowPrice: g.cheapest.price, basePrice: liveRatePrice, rooms: roomsCount, pax: stayOnly ? 1 : roomDeltaPax })
+                          ? roomDelta({ rowPrice: g.cheapest.price, basePrice: liveRatePrice, rooms: roomsCount, pax: ppPax })
                           : null;
                         return (
                         <div className={`room-group${open ? ' open' : ''}${g.boards.some((b) => b.index === liveIndex && !b.unpriced) ? ' has-sel' : ''}`} key={g.key}>
@@ -6664,7 +6660,7 @@ export default function HotelDetail() {
                               rowPrice: b.price,
                               basePrice: liveRatePrice,
                               rooms: roomsCount,
-                              pax: stayOnly ? 1 : roomDeltaPax,
+                              pax: ppPax,
                             });
                             return (
                               <div
@@ -7031,16 +7027,17 @@ export default function HotelDetail() {
                   </div>
                   )}
                   {/* The average per person directly under the total, after any discount (Price
-                      Display brief, 26 Nov 2026): the total ÷ the travellers, to the cent. */}
+                      Display brief, 26 Nov 2026): the total ÷ the adults and
+                      children (never babies: Levent, 31 Dec 2026), to the cent. */}
                   {shownTotal != null && ovPax > 0 && (
                     <div className="overview-pay overview-pay-avg">
                       <div className="overview-row overview-row-tight overview-row-avg" data-testid="average-per-person">
                         <span className="overview-row-label">
                           {t('overview.averagePerPerson', 'Average per person')}
-                          <FilterHint text={t('overview.averagePerPersonHint', 'The total above divided by the number of travellers, discounts included.')} />
+                          <FilterHint text={t('overview.averagePerPersonHint', 'The total above divided by the adults and children, discounts included. Babies under 2 are in the total but not counted here.')} />
                         </span>
                         <span className="overview-leader" />
-                        <span className="overview-row-val overview-row-val-plain">{pf(Math.round((shownTotal / ovPax) * 100) / 100)} p.p.</span>
+                        <span className="overview-row-val overview-row-val-plain">{pf(Math.round((shownTotal / paxCount) * 100) / 100)} p.p.</span>
                       </div>
                     </div>
                   )}

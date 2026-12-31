@@ -63,6 +63,7 @@ import { usePackageDepartureDates, makeIsUnavailable, departureSummary } from '.
 const DEPARTURE_LOOKAHEAD_DAYS = 92;
 import { fetchUnpricedHotels } from '../../api/unpricedHotels';
 import { roundHotelStay, perPersonFrom } from '../../utils/priceRounding';
+import { perPersonHeads } from '../../utils/fareTypes';
 import { sortHotels, isContentSort } from '../../utils/resultSort';
 import styles from './Results.module.css';
 import { defaultSearchContext } from '../../utils/searchDefaults';
@@ -4595,7 +4596,7 @@ function ResultsSearch({ baseQuery = null, seo = null }) {
                 // Whole euros (rule 10): the stay rounds up per room, per person is derived from
                 // that and rounded up again. Worked out from the EXACT stay total so the card is
                 // right whichever cache version is answering, and so a package below rounds once.
-                const partySize = Math.max(1, (Number(fetchParams.adults) || 0) + (Number(fetchParams.children) || 0));
+                const partySize = perPersonHeads({ adults: fetchParams.adults, children: fetchParams.children, childAges: fetchParams.childAges ?? childAges });
                 const roomsN = Math.max(1, Number(fetchParams.rooms) || 1);
                 const exactStay = Number(h.totalAmountUnrounded ?? h.totalAmount);
                 const perPersonVal = Number.isFinite(exactStay) && exactStay > 0
