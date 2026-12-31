@@ -52,7 +52,7 @@ import { journeyMinutes, legMinutes, layoverMinutes } from '../../utils/flightTi
 // The LIVE departure-airport registry, never the static seed: once the dashboard's master list has
 // loaded it replaces the seed, so an airport the team deactivated is neither probed nor offered
 // here (spec 3.6). `useDepartureAirports` is what loads it on a hotel page opened in a new tab.
-import { DEFAULT_ORIGIN, normaliseOrigin, getDepartureAirports } from '../../utils/airports';
+import { DEFAULT_ORIGIN, normaliseOrigin, getDepartureAirports, parseOrigins } from '../../utils/airports';
 import { useDepartureAirports } from '../../hooks/useDepartureAirports';
 import { pickPriorityIndex } from '../../utils/flightPriority';
 import AirlineMark from '../../components/AirlineMark/AirlineMark';
@@ -2248,7 +2248,13 @@ export default function HotelDetail() {
   // the link (the address-bar sync below writes it).
   const cardFromRaw = urlPkg?.from || String(qp('fromCard') || '').trim().toUpperCase();
   const cardFrom = pkgMode && cardFromRaw ? normaliseOrigin(cardFromRaw) : '';
-  const holdCardAirport = !!cardFrom && ovr.originPicked === undefined;
+  // The airports the traveller ticked, here or on Results: a SET, '' = no preference. The airport of
+  // the offer (`origin`) follows the chosen date and never edits it (HD-01, Levent, 30 Dec 2026).
+  const poolRaw = String(ovr.origins ?? qp('origins') ?? '').trim();
+  const poolSize = parseOrigins(poolRaw).length;
+  // With several ticked the date's own winner is the offer (HD-01), so the card's airport is held
+  // only when the traveller did not name several.
+  const holdCardAirport = !!cardFrom && ovr.originPicked === undefined && poolSize < 2;
   // (`pkgOffer`, the package of the day on screen, is read below the matrix.)
 
   /**
@@ -2693,23 +2699,24 @@ export default function HotelDetail() {
    * "an airport choice is never narrowed without the traveller doing it", broken by the page that
    * is supposed to honour it. So:
    *
-   *   they picked an airport here  → that one, because it IS their choice;
-   *   they ticked some on Results  → those compete, each date from the cheapest of them;
-   *   they ticked none             → empty, which the API reads as every active airport.
+   *   they ticked some, here or on Results → those compete, each date from the cheapest of them,
+   *                                          also after another airport was taken for one date (HD-01);
+   *   they ticked none, took one airport   → that one, because it IS their choice;
+   *   they ticked none                     → empty, which the API reads as every active airport.
    *
-   * Only `originPicked` narrows it. `ovr.origin` alone is also set by picking a date, which
+   * Without ticked airports only `originPicked` narrows it. `ovr.origin` alone is also set by picking a date, which
    * follows that date's winner; letting that narrow the strip would re-price the other six from
    * it and move the prices the traveller was comparing.
    */
   // While the bar shows the clicked card's airport (held, nothing ticked on Results), the strip
   // prices from that airport too: the bar said Münster while 21 Feb showed a Cologne price
   // (Suncanarias La Chocita, Levent 28 Nov 2026). "No preference" in the bar still compares all.
-  const holdOnly = holdCardAirport && !String(qp('origins') || '').trim();
-  const matrixOrigins = ovr.originPicked && ovr.origin ? [ovr.origin] : (holdOnly ? [cardFrom] : qp('origins'));
+  const holdOnly = holdCardAirport && !poolRaw;
+  const matrixOrigins = poolRaw || (ovr.originPicked && ovr.origin ? [ovr.origin] : (holdOnly ? [cardFrom] : ''));
   // "No preference" in the bar: no airport named here and none ticked on Results — every active
   // airport competes (the default for a hotel opened from an all-airports search).
   // The card's airport, while it is held, is shown as the airport, not as "No preference".
-  const originAny = !holdCardAirport && !(ovr.originPicked && ovr.origin) && !String(qp('origins') || '').trim();
+  const originAny = !holdCardAirport && !(ovr.originPicked && ovr.origin) && !poolRaw;
   const matrix = usePackageMatrix({
     enabled: pkgMode && !!matrixDate, hotelCode, destination, date: matrixDate, travelDays: matrixTravelDays,
     origins: matrixOrigins, adults: sAdults, children: sChildren, childAges: sChildAges, rooms: sRooms,
@@ -2748,11 +2755,10 @@ export default function HotelDetail() {
   });
   // The airports the traveller ticked on the results page, the offer's own first (Levent, 26 Nov
   // 2026): they stay available to choose here, also when one has no package around this date.
-  const searchedAirports = String(qp('origins') || '');
   const searchedOrigins = useMemo(() => {
-    const ticked = searchedAirports.split(',').map((c) => c.trim().toUpperCase()).filter((c, i, all) => departureCodes.includes(c) && all.indexOf(c) === i);
+    const ticked = poolRaw.split(',').map((c) => c.trim().toUpperCase()).filter((c, i, all) => departureCodes.includes(c) && all.indexOf(c) === i);
     return cardFrom && ticked.includes(cardFrom) ? [cardFrom, ...ticked.filter((c) => c !== cardFrom)] : ticked;
-  }, [searchedAirports, departureCodes, cardFrom]);
+  }, [poolRaw, departureCodes, cardFrom]);
   const originCodes = useMemo(() => {
     const rest = departureCodes.filter((c) => !searchedOrigins.includes(c));
     return [...searchedOrigins, ...(pkgAirportsAround.origins ? rest.filter((c) => pkgAirportsAround.origins.has(c) || c === origin) : rest)];
@@ -2801,7 +2807,7 @@ export default function HotelDetail() {
     // narrows to the arrival airports whose GeoData scope covers it.
     enabled: pkgMode && !!destination,
     destinations: destination ? [destination] : [],
-    hotelCode,
+    hotelCode, origins: searchedOrigins,
     from: calFrom,
     to: addDaysISO(calFrom, DEPARTURE_LOOKAHEAD_DAYS),
     travelDays: calTravelDays,
@@ -2815,7 +2821,7 @@ export default function HotelDetail() {
   const allDates = usePackageDepartureDates({
     enabled: calendarOpened && pkgMode && !!destination,
     destinations: destination ? [destination] : [],
-    hotelCode,
+    hotelCode, origins: searchedOrigins,
     from: stayDateFrom,
     to: lastDateFor('package'),
     travelDays: calTravelDays,
@@ -2853,7 +2859,7 @@ export default function HotelDetail() {
     // Without a date there is nothing to ask around: the coming weeks say nothing about summer.
     enabled: pkgMode && !!destination && !!matrixBase,
     destinations: destination ? [destination] : [],
-    hotelCode,
+    hotelCode, origins: searchedOrigins,
     from: durFrom,
     to: addDaysISO(durFrom, 30),
     adults: sAdults, children: sChildren, childAges: sChildAges,
@@ -3178,17 +3184,24 @@ export default function HotelDetail() {
   // The package the live check asks about: a date picked in the matrix, else the results card's
   // package on its own day, else the matrix's package for the day on screen (a date typed in the
   // search bar). It answers only its own stay (packageApplies); any other stay asks its dates.
+  // Airports ticked anew here make a new question: the card's own package no longer answers it.
+  const cardPkgHere = !!urlPkg && ovr.origins === undefined && urlPkg.checkin === pickedISO && keepsStay(urlPkg);
   const pkgOffer = !pkgMode ? null
-    : (pkgPick || (urlPkg && urlPkg.checkin === pickedISO && keepsStay(urlPkg) ? urlPkg : null) || pickedEntry?.pkg || null);
+    : (pkgPick || (cardPkgHere ? urlPkg : null) || pickedEntry?.pkg || null);
   // The date on screen is the matrix's package for it — also when it was never clicked: the
   // page opens on the check-in of its link, and a trip-length chip only changes the nights. A
   // 7-day package of an overnight flight has 5 nights; kept at the link's 6, the live check asked
   // (and the checkout would have booked) 2 → 8 Jul, an 8-day trip, under "7 days" (Levent,
   // 16 Nov 2026, Delphin Diva). So adopt the package's nights as a click on the date does
   // (pickDay), keeping the trip length the matrix was asked for so it is not asked again.
-  const adoptNights = pkgMode && useMatrix && !stayFixed && !pkgPick && !(urlPkg && urlPkg.checkin === pickedISO)
+  const adoptNights = pkgMode && useMatrix && !stayFixed && !pkgPick && !(urlPkg && ovr.origins === undefined && urlPkg.checkin === pickedISO)
     && pickedEntry?.pkg?.checkin === pickedISO && Number(pickedEntry.pkg.nights) > 0
     ? Number(pickedEntry.pkg.nights) : null;
+  // The airport the offer on screen leaves from (HD-01, "Actief aanbod"): the one checked live, the
+  // one the traveller took, else the winner of the chosen date. Null while that is not known yet.
+  const activeFrom = !pkgMode ? null
+    : liveFlights?.from || (liveChecked || ovr.originPicked || holdCardAirport || poolSize === 1 ? origin
+      : mustPickDay || matrix.loading ? null : (pkgOffer?.from || pickedEntry?.from || null));
   useEffect(() => {
     if (adoptNights == null || adoptNights === nights) return;
     setOvr((p) => ({ ...p, nights: adoptNights, travelDays: matrixTravelDays }));
@@ -3354,6 +3367,9 @@ export default function HotelDetail() {
     else url.searchParams.delete('fixedStay');
     if (ovr.originPicked && ovr.origin) url.searchParams.set('pickedFrom', ovr.origin);
     else url.searchParams.delete('pickedFrom');
+    // Airports ticked anew here survive a refresh too.
+    if (ovr.origins) url.searchParams.set('origins', ovr.origins);
+    else if (ovr.origins !== undefined) url.searchParams.delete('origins');
     // The birthdays survive a refresh with everything else, and LEAVE the URL the moment they
     // stop matching the ages being priced — a stale date is worse than none (see childDob.js).
     if (sChildDobs) url.searchParams.set('childDobs', sChildDobs);
@@ -3363,7 +3379,7 @@ export default function HotelDetail() {
     else url.searchParams.delete('occupancy');
     // The card's package belongs to its own stay: a stay edited away from it leaves the link, so a
     // refresh never asks that package's flights for another stay.
-    if (urlPkg && (urlCheckIn !== urlPkg.checkin || urlCheckOut !== urlPkg.checkout)) {
+    if (urlPkg && (ovr.origins !== undefined || urlCheckIn !== urlPkg.checkin || urlCheckOut !== urlPkg.checkout)) {
       for (const k of ['pkgOut', 'pkgBack', 'pkgDep', 'pkgRet', 'pkgHome', 'pkgFrom', 'pkgTo', 'pkgFlight', 'pkgDays']) url.searchParams.delete(k);
     }
     // The card's total goes with it, for the same reason: refreshed onto another stay, the page
@@ -3371,7 +3387,7 @@ export default function HotelDetail() {
     // price for a date the card never priced.
     if (urlCheckIn !== paramCheckIn || urlCheckOut !== paramCheckOut) url.searchParams.delete('total');
     if (url.toString() !== window.location.href) window.history.replaceState(window.history.state, '', url);
-  }, [filtersTouched, selectedISO, urlCheckIn, urlCheckOut, paramCheckIn, paramCheckOut, sAdults, sChildren, sRooms, sOccupancy, sChildAges, sChildDobs, nights, transport, origin, urlPkg, stayFixed, holdCardAirport, cardFrom, ovr.originPicked, ovr.origin]);
+  }, [filtersTouched, selectedISO, urlCheckIn, urlCheckOut, paramCheckIn, paramCheckOut, sAdults, sChildren, sRooms, sOccupancy, sChildAges, sChildDobs, nights, transport, origin, urlPkg, stayFixed, holdCardAirport, cardFrom, ovr.originPicked, ovr.origin, ovr.origins]);
 
   // Only a REAL "from" figure goes in the message; `stayFrom` already refuses the €0 the price
   // cache returns for an uncosted day and the total of a search that has since been edited.
@@ -4013,7 +4029,28 @@ export default function HotelDetail() {
   // Editing any field re-prices the stay, so every live result gathered under the OLD
   // parameters is dropped: keeping them would show a price for a search the traveller
   // has just changed. The calendar re-fetches on its own (these values are its deps).
+  // Other airports ticked in the bar (HD-01): every date is priced again from exactly these, and the
+  // offer becomes the chosen date's winner among them. Date, length, party and meals stay. Nothing is
+  // asked live: the traveller checks the new offer.
+  const applyAirports = (codes) => {
+    const all = departureCodes.length > 1 && departureCodes.every((c) => codes.includes(c));
+    const next = all ? [] : codes;
+    const shown = originAny ? [] : poolRaw ? searchedOrigins : [origin];
+    if (next.length === shown.length && next.every((c) => shown.includes(c))) return;
+    setOvr((p) => ({
+      ...p, origins: next.join(','), originPicked: false,
+      origin: !next.length || next.includes(origin) ? origin : next[0],
+    }));
+    setPkgPick(null);
+    setFlightPick(null);
+    keepRoomRef.current = null;
+    setLiveChecked(false);
+    invalidateRooms(); setLiveRooms(null);
+    invalidateFlights(); setLiveFlights(null);
+  };
+
   const applyFilter = (rawPatchIn) => {
+    if (rawPatchIn?.origins) { applyAirports(rawPatchIn.origins); return; }
     // With a flight the date field is the DEPARTURE date (it shows tripFrom). The page's own
     // state is the hotel check-in, so a departure whose flight lands the next day maps to that
     // day's check-in, and the strip selects the departure that was typed rather than the one
@@ -4078,6 +4115,8 @@ export default function HotelDetail() {
     // only until the traveller sets one), and a new check-in or party is a new package question.
     setOvr((p) => ({
       ...p, ...patch, ...(keys.includes('nights') ? { travelDays: undefined } : {}),
+      // Another date or length: with airports ticked, its own winner is the offer again (HD-01).
+      ...(poolRaw && p.originPicked && (keys.includes('checkIn') || keys.includes('nights')) ? { originPicked: false } : {}),
       ...(keys.includes('checkIn') || keys.includes('nights') ? { fixedStay: false } : {}),
     }));
     keepRoomRef.current = null;
@@ -4440,7 +4479,8 @@ export default function HotelDetail() {
       if (stayFixed) { setOvr((p) => ({ ...p, fixedStay: false })); keepRoomRef.current = null; }
       // The date's own package. The results card's package stays when its own date is picked
       // again: that is the package the traveller came here for.
-      const own = !!(urlPkg && entry?.pkg && entry.pkg.checkin === urlPkg.checkin && entry.pkg.depdate === urlPkg.depdate);
+      const own = !!(urlPkg && entry?.pkg && ovr.origins === undefined
+        && (poolSize < 2 || entry.pkg.from === urlPkg.from) && entry.pkg.checkin === urlPkg.checkin && entry.pkg.depdate === urlPkg.depdate);
       setPkgPick(own ? null : (entry?.pkg || null));
       // Its stay may be a night shorter or longer than the one on screen (flight times decide
       // it). The trip length the matrix was asked for stays, so the strip is not asked again.
@@ -4453,7 +4493,10 @@ export default function HotelDetail() {
       // the date they chose.
       // A card's airport is held (Levent, 26 Nov 2026): the date changes, the airport does not.
       const dayFrom = holdCardAirport ? cardFrom : (own ? urlPkg.from : entry?.from);
-      if (dayFrom && dayFrom !== origin) setOvr((p) => ({ ...p, origin: dayFrom }));
+      if (dayFrom && (dayFrom !== origin || (poolRaw && ovr.originPicked))) {
+        // An airport taken for the previous date does not follow to this one; the ticked ones stay.
+        setOvr((p) => ({ ...p, origin: dayFrom, ...(poolRaw && p.originPicked ? { originPicked: false } : {}) }));
+      }
       // The strip re-centres on the picked day — three dates before it, three after — as the
       // hotel calendar does (Levent, 27 Oct 2026): the day chosen is the one everything follows.
       // Its DEPARTURE date: an evening flight's check-in is the next day.
@@ -5250,6 +5293,7 @@ export default function HotelDetail() {
                       : t('prices.boardHintUnknown', 'Check a date to see which meal plans this hotel actually offers.')}
                 origin={origin} originAny={originAny && !originGone} originOptions={originCodes} originLabel={airportName} destination={destination}
                 searchedOrigins={searchedOrigins}
+                airportsTicked={originAny ? [] : poolRaw ? searchedOrigins : [origin]}
                 originNotes={originNotes}
                 transport={transport}
                 nights={nights}
@@ -5315,6 +5359,12 @@ export default function HotelDetail() {
 
               {/* The arrows live OUTSIDE the three states below so they stay reachable on a week
                   that came back empty — otherwise a blank week is a dead end with no way back. */}
+              {/* Several airports compete per date: which one the offer on screen leaves from. */}
+              {(originAny || poolSize > 1) && activeFrom && (
+                <p className="fc-active" role="status">
+                  {t('prices.activeOffer', { airport: `${airportName(activeFrom)} (${activeFrom})`, defaultValue: 'Active offer: {{airport}}' })}
+                </p>
+              )}
               {!liveOnly && (
               <div className="fc-week">
                 {(useMatrix ? usingLive : winStart) && (
@@ -5886,7 +5936,7 @@ export default function HotelDetail() {
                                 <div className="fcu-item">
                                   <span className="fcu-ico">{ICON.plane}</span>
                                   <span className="fcu-k">{t('prices.airport', 'Airport')}</span>
-                                  <span className="fcu-v">{`${airportName(origin)} (${origin})`}</span>
+                                  <span className="fcu-v">{`${airportName(activeFrom || origin)} (${activeFrom || origin})`}</span>
                                 </div>
                               )}
                               {/* Baggage, only when the supplier actually stated it. The fare
@@ -5975,7 +6025,7 @@ export default function HotelDetail() {
                       </div>
                     </div>
                     <button type="button" className="own-transport-add"
-                      onClick={() => applyFilter({ transport: 'package', origin })}>
+                      onClick={() => applyFilter(poolRaw ? { transport: 'package' } : { transport: 'package', origin })}>
                       {ICON.plane} {t('flights.addFlightsFrom', { airport: airportName(origin), defaultValue: `Add flights from ${airportName(origin)}` })}
                     </button>
                   </div>
@@ -6524,8 +6574,8 @@ export default function HotelDetail() {
                         <span className="overview-trip-k">{pkgMode ? ICON.plane : ICON.bed}<span>{t('chips.transport', 'Transport')}</span></span>
                         <span className="overview-trip-v">
                           <b>{pkgMode ? t('home:hero.transport.inclFlight', 'Incl. flight') : t('chips.hotelOnly', 'Hotel only')}</b>
-                          {/* No airport while the bar says "no preference" and no flight is chosen yet. */}
-                          {pkgMode && origin && (!originAny || originGone || liveChecked) && <em>{airportName(origin) === origin ? origin : `${airportName(origin)} (${origin})`}</em>}
+                          {/* The airport of the offer; none while no date has been chosen. */}
+                          {activeFrom && <em>{airportName(activeFrom) === activeFrom ? activeFrom : `${airportName(activeFrom)} (${activeFrom})`}</em>}
                         </span>
                         {changeLink(t('chips.transport', 'Transport'), () => editStay('origin'))}
                       </div>

@@ -132,3 +132,6 @@
   .sd .overview-trip-row:has(> .overview-change) > .overview-trip-v { grid-column:1 / -1; }
   .sd .overview-change { min-height:40px; }
 }
+
+/* ── HD-01 · The airport of the offer, while several compete ── */
+.sd .fc-active { margin:0 0 14px; font-size:var(--fs-body); font-weight:700; color:var(--ss-turquoise-deep); }

@@ -98,6 +98,49 @@ function OptionList({ options, current, onPick, scroll }) {
   );
 }
 
+/**
+ * The departure airports as a set of ticks (HD-01), by the home page's rules: nothing ticked is "no
+ * preference" (every airport competes), and ticking one from there starts a new set. Nothing reaches
+ * the page before "Apply"; closing the field any other way keeps what was applied.
+ */
+function AirportSet({ groups, applied, onApply, onCancel }) {
+  const { t } = useTranslation(['hotelDetail', 'home']);
+  const [ticked, setTicked] = useState(applied);
+  const toggle = (code) => setTicked((p) => (p.includes(code) ? p.filter((c) => c !== code) : [...p, code]));
+  const row = (id, label, note, on, onClick) => (
+    <button type="button" key={id || 'any'} role="checkbox" aria-checked={on}
+      className={`${styles.opt}${on ? ` ${styles.optTicked}` : ''}`} onClick={onClick}>
+      <span className={`${styles.box}${on ? ` ${styles.boxOn}` : ''}`} aria-hidden="true">{on && <Tick />}</span>
+      <span className={styles.optMain}>{label}</span>
+      {note && <span className={styles.optNote}>{note}</span>}
+    </button>
+  );
+  return (
+    <>
+      <div className={`${styles.list} ${styles.listScroll}`}>
+        {row('', t('home:hero.transport.noPreference', 'No preference'), null, !ticked.length, () => setTicked([]))}
+        {groups.filter((g) => g.options.length).map((g) => (
+          <div key={g.title} role="group" aria-label={g.title}>
+            <div className={styles.popTitle}>{g.title}</div>
+            {g.options.map((o) => row(o.id, o.label, o.note, ticked.includes(o.id), () => toggle(o.id)))}
+          </div>
+        ))}
+      </div>
+      <div className={styles.popFoot}>
+        <span className={styles.popSummary} role="status">
+          {ticked.length
+            ? t('stayBar.airportsChosen', { codes: ticked.join(', '), defaultValue: 'Chosen: {{codes}}' })
+            : t('home:hero.allDepartureAirports', 'All departure airports')}
+        </span>
+      </div>
+      <div className={styles.setActions}>
+        <button type="button" className={styles.cancelBtn} onClick={onCancel}>{t('stayBar.cancel', 'Cancel')}</button>
+        <button type="button" className={styles.doneBtn} onClick={() => onApply(ticked)}>{t('stayBar.apply', 'Apply')}</button>
+      </div>
+    </>
+  );
+}
+
 // The rooms for the popover. When the page knows how the traveller arranged them (`occupancy`,
 // "2-1,1-0", already checked against the totals) they come back exactly so; otherwise the flat
 // totals are spread across N rooms, biggest rooms first.
@@ -130,6 +173,8 @@ export default function StayBar({
   adults, children: childCount, childAges = '', childDobs = '', rooms: roomCount = 1, occupancy = '',
   board = '', boardOptions = [], boardHint = '',
   origin, originAny = false, originOptions = [], originLabel = (c) => c, destination = '', originNotes = {}, searchedOrigins = [],
+  // The airports that compete (HD-01); [] = no preference. `origin` is only the offer's own.
+  airportsTicked = originAny ? [] : [origin],
   transport = 'package',
   nights,
   // The TRIP length in days the page is showing (Flight + Hotel: the package's own). An overnight
@@ -413,6 +458,8 @@ export default function StayBar({
         <Field id="origin" icon={ICONS.plane} label={t('chips.transport', 'Transport')} open={openField === 'origin'} onToggle={toggle} area={styles.aOrigin} popRight
           value={transport === 'hotel_only'
             ? t('home:hero.hotelOnly', 'Hotel only')
+            : airportsTicked.length > 1
+              ? `${t('stayBar.airportsSelected', { count: airportsTicked.length, defaultValue: '{{count}} airports selected' })}${destination ? ` → ${destination}` : ''}`
             : originAny
               ? `${t('home:hero.transport.noPreference', 'No preference')}${destination ? ` → ${destination}` : ''}`
               : `${originLabel(origin)} (${origin})${destination ? ` → ${destination}` : ''}${originNotes[origin] ? ` · ${originNotes[origin]}` : ''}`}>
@@ -432,22 +479,16 @@ export default function StayBar({
           </div>
           {transport !== 'hotel_only' && (
             <>
-              {/* The airports ticked in the search first, under their own name (04C-D.05): Brussels
-                  and Düsseldorf stay the two at hand, the others follow. */}
-              {searchedOrigins.length > 1 && (
-                <>
-                  <div className={styles.popTitle}>{t('stayBar.yourAirports', 'Your departure airports')}</div>
-                  <OptionList current={originAny ? '' : origin} options={searchedOrigins.map(airportOption)}
-                    onPick={(o) => { onChange({ origin: o }); close(); }} />
-                </>
-              )}
-              <div className={styles.popTitle}>{searchedOrigins.length > 1
-                ? t('stayBar.otherAirports', 'Other departure airports')
-                : t('home:hero.flyingFrom', 'Flying from')}</div>
-              <OptionList scroll current={originAny ? '' : origin}
-                options={[{ id: '', label: t('home:hero.transport.noPreference', 'No preference'), note: null },
-                  ...originOptions.filter((o) => searchedOrigins.length < 2 || !searchedOrigins.includes(o)).map(airportOption)]}
-                onPick={(o) => { onChange({ origin: o }); close(); }} />
+              {/* The ticked airports first, under their own name (04C-D.05): Brussels and Düsseldorf
+                  stay the two at hand, the others follow. */}
+              <AirportSet
+                applied={airportsTicked}
+                groups={searchedOrigins.length > 1 ? [
+                  { title: t('stayBar.yourAirports', 'Your departure airports'), options: searchedOrigins.map(airportOption) },
+                  { title: t('stayBar.otherAirports', 'Other departure airports'), options: originOptions.filter((o) => !searchedOrigins.includes(o)).map(airportOption) },
+                ] : [{ title: t('home:hero.flyingFrom', 'Flying from'), options: originOptions.map(airportOption) }]}
+                onApply={(codes) => { onChange({ origins: codes }); close(); }}
+                onCancel={close} />
             </>
           )}
         </Field>

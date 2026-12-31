@@ -622,7 +622,8 @@
     "liveCheckFailedText": "We kunnen de prijs en beschikbaarheid van deze vakantie momenteel niet controleren. Probeer het over enkele ogenblikken opnieuw.",
     "checkedAgain": "Beschikbaarheid en prijs opnieuw gecontroleerd",
     "notAvailableForPeriod": "Deze vakantie is voor de gekozen reisperiode momenteel niet beschikbaar.",
-    "otherDatesMayBeAvailable": "Andere vertrekdatums of reisperiodes kunnen wel beschikbaar zijn. Bekijk de kalender en probeer een andere datum of reisduur."
+    "otherDatesMayBeAvailable": "Andere vertrekdatums of reisperiodes kunnen wel beschikbaar zijn. Bekijk de kalender en probeer een andere datum of reisduur.",
+    "activeOffer": "Actief aanbod: {{airport}}"
   },
   "rooms": {
     "allTaxesIncluded": "Alle prijzen zijn inclusief belastingen en kosten.",
@@ -713,7 +714,12 @@
     "roomsSuffix_other": " · {{count}} kamers",
     "travellingCompany": "Reisgezelschap",
     "yourAirports": "Jouw vertrekluchthavens",
-    "otherAirports": "Andere vertrekluchthavens"
+    "otherAirports": "Andere vertrekluchthavens",
+    "airportsSelected_one": "{{count}} luchthaven geselecteerd",
+    "airportsSelected_other": "{{count}} luchthavens geselecteerd",
+    "airportsChosen": "Gekozen: {{codes}}",
+    "apply": "Toepassen",
+    "cancel": "Annuleren"
   },
   "hotelNameUnavailable": "Hotel",
   "loadingHotelName": "Hotelnaam laden",

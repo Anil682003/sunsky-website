@@ -120,9 +120,9 @@ const ENTRY = `/hotel/592205?checkIn=${START}&checkOut=${addDays(START, NIGHTS)}
 const auth = createSlice({ name: 'auth', initialState: { isAuthenticated: false }, reducers: {} });
 // The page writes its context back into the REAL address bar (window.location, not the router's
 // memory), so the address bar starts where a browser would have it: on the link that was opened.
-const renderPage = () => (window.history.replaceState(null, '', ENTRY), render(
+const renderPage = (extra = '') => (window.history.replaceState(null, '', ENTRY + extra), render(
   <Provider store={configureStore({ reducer: { auth: auth.reducer } })}>
-    <MemoryRouter initialEntries={[ENTRY]}>
+    <MemoryRouter initialEntries={[ENTRY + extra]}>
       <Routes><Route path="/hotel/:hotelCode" element={<HotelDetail />} /></Routes>
     </MemoryRouter>
   </Provider>
@@ -204,9 +204,9 @@ describe('clicking a matrix date moves the window with it and keeps the mode (Ch
     expect(after).toEqual({ ...before, date: alt });
   });
 
-  // Levent, 26 Nov 2026: the results card's airport is held on every date; the date's own
-  // package from another airport is only an alternative (it used to be taken: 25 Oct 2026).
-  it('a picked date whose package leaves from another airport: the live check still asks the card\'s airport', async () => {
+  // HD-01 (Levent, 30 Dec 2026): with several airports ticked, the date's own winner is the offer and
+  // the ticked ones stay. Replaces, for that case only, the held card airport of 26 Nov 2026.
+  it('a picked date won by another ticked airport: that airport is the offer, and every tick stays', async () => {
     const user = userEvent.setup();
     renderPage();
     await waitFor(() => expect(stripDates()).toEqual(around(START)));
@@ -223,13 +223,15 @@ describe('clicking a matrix date moves the window with it and keeps the mode (Ch
     await user.click(await screen.findByRole('button', { name: /prijs & beschikbaarheid controleren/i }));
     await waitFor(() => expect(flightSearches().length).toBeGreaterThan(0));
 
-    // From the card's FRA, for that date's trip; DUS's package is not confirmed in its place.
-    // (The first search: other airports are probed afterwards, as alternatives.)
-    expect(flightSearches()[0]).toMatchObject({ from: 'FRA', depdate: alt });
-    await new Promise((r) => setTimeout(r, 100));
-    expect(confirms().some((b) => b?.from === 'DUS')).toBe(false);
-    // A refresh keeps it: the card's package has left the link, its airport has not.
-    expect(new URLSearchParams(window.location.search).get('fromCard')).toBe('FRA');
+    // That date's own package, from DUS, is what is searched and confirmed.
+    expect(flightSearches()[0]).toMatchObject({ from: 'DUS', depdate: alt });
+    await waitFor(() => expect(confirms().some((x) => x?.from === 'DUS')).toBe(true));
+    // The set is untouched, on screen and in the link.
+    expect(screen.getByRole('button', { name: /2 luchthavens geselecteerd/i })).toBeTruthy();
+    expect(screen.getByText(/Actief aanbod: .*\(DUS\)/)).toBeTruthy();
+    const q = new URLSearchParams(window.location.search);
+    expect([q.get('origins'), q.get('origin'), q.get('fromCard')]).toEqual(['FRA,DUS', 'DUS', null]);
+    expect(matrixCalls().every((m) => m.origins === 'DUS,FRA')).toBe(true);
   });
 
   it('after the click the SearchContext names the clicked trip, with the flexibility it was searched with', async () => {
@@ -256,5 +258,66 @@ describe('clicking a matrix date moves the window with it and keeps the mode (Ch
     expect(q.get('origins')).toBe('FRA,DUS');
     expect(q.get('routing')).toBe('nonstop');
     expect([q.get('adults'), q.get('children'), q.get('childAges'), q.get('rooms')]).toEqual(['2', '1', '8', '1']);
+  });
+});
+
+describe('departure airports as a set (HD-01)', () => {
+  const field = () => screen.getByRole('button', { name: /^Vervoer/ });
+  const tick = (code) => screen.getByRole('checkbox', { name: new RegExp(`\\(${code}\\)`) });
+  const ticks = () => screen.getAllByRole('checkbox').filter((x) => x.getAttribute('aria-checked') === 'true').map((x) => /\((\w{3})\)/.exec(x.textContent)?.[1] || 'any');
+  const ready = async () => { renderPage(); await waitFor(() => expect(stripDates()).toEqual(around(START))); };
+
+  it('opens on the ticked airports with the card\'s own as the active offer; Cancel keeps them', async () => {
+    const user = userEvent.setup();
+    await ready();
+    expect(screen.getByText(/Actief aanbod: .*\(FRA\)/)).toBeTruthy();
+    await user.click(field());
+    expect(ticks().sort()).toEqual(['DUS', 'FRA']);
+    await user.click(tick('AMS'));
+    expect(screen.getByText('Gekozen: FRA, DUS, AMS')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Annuleren' }));
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    await user.click(field());
+    expect(ticks().sort()).toEqual(['DUS', 'FRA']);
+    expect(matrixCalls()).toHaveLength(1);
+  });
+
+  it('Apply prices every date again from exactly the new set, without a live call, and survives a refresh', async () => {
+    const user = userEvent.setup();
+    await ready();
+    await user.click(field());
+    await user.click(tick('FRA'));
+    await user.click(tick('AMS'));
+    await user.click(screen.getByRole('button', { name: 'Toepassen' }));
+    await waitFor(() => expect(matrixCalls().at(-1)).toMatchObject({ origins: 'AMS,DUS', date: START }));
+    expect(liveChecks()).toHaveLength(0);
+    expect(flightSearches()).toHaveLength(0);
+    const q = new URLSearchParams(window.location.search);
+    expect(q.get('origins').split(',').sort()).toEqual(['AMS', 'DUS']);
+    // The card's package left from an airport that is no longer ticked: it is not in the link.
+    expect([q.get('pkgFrom'), q.get('pkgDep'), q.get('origin')]).toEqual([null, null, 'DUS']);
+  });
+
+  it('"No preference" lets every airport compete again', async () => {
+    const user = userEvent.setup();
+    await ready();
+    await user.click(field());
+    await user.click(screen.getByRole('checkbox', { name: 'Geen voorkeur' }));
+    await user.click(screen.getByRole('button', { name: 'Toepassen' }));
+    await waitFor(() => expect(matrixCalls().at(-1).origins).toBe(''));
+    expect(new URLSearchParams(window.location.search).get('origins')).toBeNull();
+  });
+
+  it('an airport taken by hand counts for its own date: the ticks stay, the next date shows its own winner', async () => {
+    const user = userEvent.setup();
+    renderPage('&pickedFrom=AMS');
+    await waitFor(() => expect(stripDates()).toEqual(around(START)));
+    expect(screen.getByText(/Actief aanbod: .*\(AMS\)/)).toBeTruthy();
+    expect(matrixCalls()[0].origins).toBe('DUS,FRA');
+    await user.click(barOn(addDays(START, 1)));                 // a DUS date
+    await waitFor(() => expect(screen.getByText(/Actief aanbod: .*\(DUS\)/)).toBeTruthy());
+    const q = new URLSearchParams(window.location.search);
+    expect([q.get('origins'), q.get('origin'), q.get('pickedFrom')]).toEqual(['FRA,DUS', 'DUS', null]);
+    expect(liveChecks()).toHaveLength(0);
   });
 });

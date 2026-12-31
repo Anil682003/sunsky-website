@@ -129,6 +129,21 @@
 .optMain { flex: 1 0 auto; white-space: nowrap; }
 .optNote { flex-shrink: 0; white-space: nowrap; font-size: var(--fs-small); font-weight: 600; color: var(--ss-ink-2, #526987); }
 .optOn .optNote { color: var(--ss-azure, #0A97F3); }
+/* departure airports: a set of ticks, teal as every chosen thing (HD-02.1) */
+.optTicked { color: var(--ss-ink, #18344F); font-weight: 700; }
+.opt:focus-visible, .cancelBtn:focus-visible { outline: 2px solid var(--ss-azure, #0A97F3); outline-offset: -2px; }
+.box {
+  flex-shrink: 0; display: grid; place-items: center; width: 20px; height: 20px; box-sizing: border-box;
+  border: 1.5px solid var(--ss-border, #DCE7F0); border-radius: 5px; background: var(--ss-white, #FFFFFF);
+}
+.boxOn { background: var(--ss-turquoise-deep, #2F7D73); border-color: var(--ss-turquoise-deep, #2F7D73); }
+.boxOn .tick { color: var(--ss-white, #FFFFFF); width: 13px; height: 13px; }
+.setActions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.setActions .doneBtn, .cancelBtn { min-height: 44px; }
+.cancelBtn {
+  font-family: 'Sora', sans-serif; font-size: var(--fs-control); font-weight: var(--fw-button); color: var(--ss-ink, #18344F);
+  background: var(--ss-white, #FFFFFF); border: 1px solid var(--ss-border, #DCE7F0); border-radius: 999px; cursor: pointer;
+}
 .tick { flex-shrink: 0; color: var(--ss-azure, #0A97F3); }
 
 /* The departure date opens the site's own calendar in a .pop like every other field. A month

@@ -622,7 +622,8 @@
     "liveCheckFailedText": "We cannot check the price and availability of this holiday at the moment. Please try again in a few moments.",
     "checkedAgain": "Availability and price checked again",
     "notAvailableForPeriod": "This holiday is currently not available for the chosen travel period.",
-    "otherDatesMayBeAvailable": "Other departure dates or travel periods may be available. Check the calendar and try another date or trip length."
+    "otherDatesMayBeAvailable": "Other departure dates or travel periods may be available. Check the calendar and try another date or trip length.",
+    "activeOffer": "Active offer: {{airport}}"
   },
   "rooms": {
     "allTaxesIncluded": "All prices include taxes, fees and charges.",
@@ -713,7 +714,12 @@
     "roomsSuffix_other": " · {{count}} rooms",
     "travellingCompany": "Travelling company",
     "yourAirports": "Your departure airports",
-    "otherAirports": "Other departure airports"
+    "otherAirports": "Other departure airports",
+    "airportsSelected_one": "{{count}} airport selected",
+    "airportsSelected_other": "{{count}} airports selected",
+    "airportsChosen": "Chosen: {{codes}}",
+    "apply": "Apply",
+    "cancel": "Cancel"
   },
   "hotelNameUnavailable": "Hotel",
   "loadingHotelName": "Loading hotel name",
