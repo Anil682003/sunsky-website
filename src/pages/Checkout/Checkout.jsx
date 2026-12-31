@@ -17,6 +17,7 @@ import { rememberBookingToken } from '../../services/bookingAccess';
 import { ENDPOINTS } from '../../api/endpoints';
 import { airportName } from '../../utils/flightNames';
 import { ageAtCheckIn } from '../../utils/childDob';
+import { stayParty } from '../../utils/paxStore';
 import { cancellationState, parseRateKey, boardInfo } from '../../utils/rateDetails';
 import { splitBookedLegs, stayOfFlight } from '../../utils/packageHandoff';
 import { flightDirections, transferFlightTimes } from './flightDirections';
@@ -1041,6 +1042,9 @@ function CheckoutContent({ stripe, elements }) {
     // Hotelbeds, rooms of different shapes: every room's rate (utils/hotelOffer).
     rateKeys: booking.api?.hotel?.rateKeys || null,
     parts: booking.api?.hotel?.parts || null,
+    // Who sleeps in which room, as priced: the split and the child ages in room order.
+    occupancy: booking.api?.hotel?.occupancy || null,
+    childAges: booking.api?.hotel?.childAges || null,
     roomCode: booking.api?.hotel?.roomCode || null,
     boardCode: booking.api?.hotel?.boardCode || null,
     // Carried because refundability is a property of the RATE: a re-priced room can be
@@ -1145,13 +1149,16 @@ function CheckoutContent({ stripe, elements }) {
     const searchedAdults = Number(srch.adults) || 1;
     const party = splitFareTypes(searchedAdults - (list.length - searchedChildren.length), list);
     const pricedParty = splitFareTypes(searchedAdults, searchedAges);
+    // The room is asked as the hotel page asked it: everyone in the room they were searched in.
+    const stay = stayParty(travellers.map((x) => ({ child: !!x.isSearchChild, age: ageAtCheckIn(x.dateOfBirth, srch.checkin) })), srch.occupancy, srch.rooms);
     setReprice({ status: 'checking', ages });
     try {
       const hotelReq = axiosInstance.post('/hotel-availability/search', {
         hotelCode: String(booking.api?.hotel?.hotelCode || booking.hotelCode),
         checkin: srch.checkin, checkout: srch.checkout,
-        adults: party.adults, children: party.childAges.length,
-        childAges: party.childAges, rooms: Number(srch.rooms) || 1,
+        adults: stay.adults, children: stay.childAges.length,
+        childAges: stay.childAges, rooms: Number(srch.rooms) || 1,
+        ...(stay.occupancy ? { occupancy: stay.occupancy } : {}),
         productType: booking.api?.flight ? 'FLIGHT_HOTEL' : 'HOTEL_ONLY',
       });
       // The fare is only re-searched when the PASSENGER MIX changed — an 11-year-old
@@ -1246,6 +1253,7 @@ function CheckoutContent({ stripe, elements }) {
         flight: flight.price,
         rateKey: match.rateKey, roomCode: match.roomCode, boardCode: match.boardCode,
         rateKeys: match.rateKeys, parts: match.parts,
+        occupancy: stay.occupancy || null, childAges: stay.childAges,
         cancellation: match.cancellation,
         flightKeys: flight.keys,
         localCost: match.localCost,
@@ -2580,6 +2588,8 @@ function CheckoutContent({ stripe, elements }) {
             // replaced whole by a re-price, so its own list, never the hotel page's, is sent).
             rateKeys: quote.rateKeys || null,
             parts: quote.parts || null,
+            occupancy: quote.occupancy || null,
+            childAges: quote.childAges,
             roomCode: quote.roomCode ?? api.hotel.roomCode,
             boardCode: quote.boardCode ?? api.hotel.boardCode,
             price: quote.hotel || api.hotel.price,
@@ -3078,13 +3088,14 @@ function CheckoutContent({ stripe, elements }) {
     ? boardInfo(booking.api?.hotel?.boardCode, booking.board || booking.meal) : null;
   // A stay without meals has nothing to call included.
   const boardIncluded = !!cartBoard && !/^(RO|SC|OB)$/.test(cartBoard.code || '') && !/^(room only|logies|alleen logies)$/i.test(cartBoard.label);
-  // Who sleeps in which room, only as it was PRICED: the parts of the supplier's offer, or a party
-  // of adults that divides evenly. The arrangement picked in the search is not what was priced, so
-  // it is not shown as if it were; unsure means no line.
+  // Who sleeps in which room, only as it was PRICED: the parts of the supplier's offer (in
+  // the order of its room names), else the split the price was asked with, or a party of adults that divides evenly; unsure means no line.
   const cartOccupancy = (() => {
-    const parts = booking.api?.hotel?.parts;
+    const parts = quote.parts;
     const rows = Array.isArray(parts)
       ? parts.flatMap((p) => Array.from({ length: Number(p.rooms) || 1 }, () => ({ adults: Number(p.adults) || 0, children: Number(p.children) || 0 })))
+      : quote.occupancy
+        ? quote.occupancy.split(',').map((x) => { const [a, c] = x.split('-').map(Number); return { adults: a, children: c }; })
       : (Number(srch.children) || 0) === 0 && Number(srch.adults) % cartRooms === 0
         ? Array.from({ length: cartRooms }, () => ({ adults: Number(srch.adults) / cartRooms, children: 0 }))
         : [];

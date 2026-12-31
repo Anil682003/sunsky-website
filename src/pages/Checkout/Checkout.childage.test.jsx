@@ -61,9 +61,9 @@ const roomsAt = (price) => ({
 });
 
 const auth = createSlice({ name: 'auth', initialState: { isAuthenticated: false, user: null }, reducers: {} });
-const renderCheckout = () => render(
+const renderCheckout = (booking = BOOKING) => render(
   <Provider store={configureStore({ reducer: { auth: auth.reducer } })}>
-    <MemoryRouter initialEntries={[{ pathname: '/checkout', state: { booking: BOOKING } }]}>
+    <MemoryRouter initialEntries={[{ pathname: '/checkout', state: { booking } }]}>
       <Routes><Route path="/checkout" element={<Checkout />} /></Routes>
     </MemoryRouter>
   </Provider>
@@ -109,6 +109,18 @@ describe('a child slot with no date carried from the search', () => {
     await user.click(screen.getByRole('button', { name: /nieuwe prijs accepteren/i }));
     await waitFor(() => expect(panel()).toHaveTextContent(/nieuwe prijs geaccepteerd/i));
     expect(cta()).toBeEnabled();
+  });
+
+  it('asks again for the same rooms: each child in the room they were searched in', async () => {
+    const search = { ...BOOKING.search, adults: 3, children: 2, rooms: 2, childAges: '10,5', childDobs: '', occupancy: '1-1,2-1' };
+    renderCheckout({ ...BOOKING, adults: 5, search, api: { hotel: { ...BOOKING.api.hotel, rooms: 2, occupancy: '1-1,2-1', childAges: [10, 5] } } });
+    const cards = () => [...document.querySelectorAll('.ck-trav')];
+    await waitFor(() => expect(cards()).toHaveLength(5));
+    setDob(cards()[3], '2014-01-01');   // 12 at check-in, priced as 10
+    setDob(cards()[4], '2021-01-01');   // 5, as priced
+    await waitFor(() => expect(post.mock.calls.some(([u]) => String(u).includes('hotel-availability'))).toBe(true), { timeout: 3000 });
+    expect(post.mock.calls.find(([u]) => String(u).includes('hotel-availability'))[1])
+      .toMatchObject({ adults: 3, children: 2, childAges: [12, 5], rooms: 2, occupancy: '1-1,2-1' });
   });
 
   it('asks nobody anything when the date matches the age it was priced at', async () => {

@@ -84,4 +84,12 @@ describe('the room name at the checkout', () => {
     await waitFor(() => expect(lines()).toHaveLength(2));
     expect(lines().join(' ')).not.toMatch(/volwassen|kind/);
   });
+
+  it('without parts from the supplier, the split the price was asked with', async () => {
+    renderCheckout({ ...BOOKING, search: { adults: 4, children: 2, childAges: '6,9', rooms: 2, occupancy: '1-2,3-0' }, api: { hotel: { ...TWO.hotel, occupancy: '1-2,3-0' } }, roomNames: ['A ROOM', 'B ROOM'], roomNamesNl: ['Kamer A', 'Kamer B'] });
+    const lines = () => [...document.querySelectorAll('.ck-cart-room')].map((e) => e.textContent);
+    await waitFor(() => expect(lines()).toHaveLength(2));
+    expect(lines()[0]).toMatch(/1 volwassene · 2 kinderen/);
+    expect(lines()[1]).toMatch(/3 volwassenen/);
+  });
 });

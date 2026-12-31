@@ -151,6 +151,25 @@ describe('Select checks the fare live before anyone can book it', () => {
     expect(JSON.parse(detail.textContent).total).toBe(505);
   });
 
+  it('PRICE_CHANGED to a fare without the bag says the bag is gone', async () => {
+    const bag = (kg) => ({ checkedKg: kg, checkedPieces: 0, handKg: 8 });
+    post.mockImplementation((url) =>
+      url === '/flight-availability/cached-search'
+        ? Promise.resolve({ data: body([{ ...fare(460), baggage: bag(23) }]) })
+        : Promise.resolve({
+            data: {
+              success: true, status: 'PRICE_CHANGED', livePrice: 400, difference: -60,
+              flight: { ...fare(400, { keys: ['K1', 'K2'] }), baggage: bag(0) },
+            },
+          }),
+    );
+    renderPage();
+    await userEvent.click(await selectButton());
+
+    const box = await screen.findByRole('dialog', { name: /De prijs is gewijzigd/i });
+    expect(box.textContent).toMatch(/Ruimbagage23 kg niet inbegrepen/);
+  });
+
   it('NOT_AVAILABLE says so and stops, without moving on', async () => {
     post.mockImplementation((url) =>
       url === '/flight-availability/cached-search'

@@ -109,6 +109,9 @@
     "priceChangedLede": "This flight is still available, but the airline is now asking a different fare.",
     "priceWas": "Price shown",
     "priceNow": "Price now",
+    "checkedBag": "Checked baggage",
+    "bagNotStated": "not stated",
+    "bagNone": "not included",
     "backToList": "Back to the list",
     "continueAt": "Continue at this price"
   }

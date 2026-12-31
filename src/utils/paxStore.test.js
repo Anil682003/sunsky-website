@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { loadPax, savePax, clearPax, purgePax, hasPaxParams, agesForCheckIn, PAX_TTL_MS } from './paxStore';
+import { loadPax, savePax, clearPax, purgePax, hasPaxParams, agesForCheckIn, stayParty, PAX_TTL_MS } from './paxStore';
 import { grantFunctional, clearConsent } from '../test/consent';
 
 const KEY = 'sunsky.pax';
@@ -121,5 +121,24 @@ describe('clearPax', () => {
     savePax({ adults: '2', children: '1', rooms: '1', childAges: '8', childDobs: '2016-01-01' });
     clearPax();
     expect(loadPax()).toBeNull();
+  });
+});
+
+describe('stayParty: the rooms after dates of birth are typed', () => {
+  const a = (age = null) => ({ child: false, age });
+  const c = (age) => ({ child: true, age });
+  it('keeps every child in the room of the search, with their own age', () => {
+    expect(stayParty([a(), a(), a(), c(12), c(5)], '1-1,2-1', 2)).toEqual({ adults: 3, childAges: [12, 5], occupancy: '1-1,2-1' });
+  });
+  it('an adult who turns out to be a child is a child of their own room', () => {
+    expect(stayParty([a(40), a(40), a(8), c(5)], '2-0,1-1', 2)).toEqual({ adults: 2, childAges: [8, 5].reverse(), occupancy: '' });
+    expect(stayParty([a(40), a(8), a(40), c(5)], '2-0,1-1', 2)).toEqual({ adults: 2, childAges: [8, 5], occupancy: '1-1,1-1' });
+  });
+  it('someone of 18 or over in a child slot is an adult of that room', () => {
+    expect(stayParty([a(), a(), c(30), c(14)], '1-1,1-1', 2)).toEqual({ adults: 3, childAges: [14], occupancy: '2-0,1-1' });
+  });
+  it('one room, or a split of another party: totals only', () => {
+    expect(stayParty([a(), a(), c(6)], '', 1)).toEqual({ adults: 2, childAges: [6], occupancy: '' });
+    expect(stayParty([a(), a(), c(6)], '2-0,1-0', 2)).toEqual({ adults: 2, childAges: [6], occupancy: '' });
   });
 });

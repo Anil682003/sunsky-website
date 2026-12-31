@@ -3856,7 +3856,7 @@
 .sd .hi-room-nophoto svg { width: 30px; height: 30px; }
 .sd .hi-room-body { padding: 12px 14px 14px; }
 .sd .hi-room-name { font-size: var(--fs-card-title); font-weight: var(--fw-card-title); color: var(--dark); line-height: 1.4; }
-.sd .hi-room-code { font-size: var(--fs-micro); font-weight: 700; letter-spacing: .06em; color: var(--text-light); margin-top: 2px; }
+.sd .hi-room-code { font-size: var(--fs-micro); font-weight: 700; letter-spacing: .06em; color: var(--ss-ink-2); margin-top: 2px; }
 .sd .hi-room-pax { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: var(--fs-small); font-weight: 600; color: var(--text-sec); }
 
 /* ══════════════════ FACILITIES ══════════════════ */
@@ -4021,7 +4021,7 @@
 }
 .sd .hi-room-body { padding: 14px 12px 14px 14px; display: flex; flex-direction: column; justify-content: center; min-width: 0; }
 .sd .hi-room-name { font-size: var(--fs-card-title); font-weight: var(--fw-card-title); color: var(--dark); line-height: 1.35; }
-.sd .hi-room-code { font-size: var(--fs-micro); font-weight: 700; letter-spacing: .04em; color: var(--text-light); margin-top: 3px; }
+.sd .hi-room-code { font-size: var(--fs-micro); font-weight: 700; letter-spacing: .04em; color: var(--ss-ink-2); margin-top: 3px; }
 .sd .hi-room-pax { margin-top: 9px; color: var(--text-sec); font-size: var(--fs-small); font-weight: 600; }
 .sd .hi-room-photo { aspect-ratio: auto; width: 96px; height: 100%; border-radius: 0; }
 

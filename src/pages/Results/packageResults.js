@@ -85,6 +85,8 @@ export function packageBody({ fp, childAges = '', filters = {}, origins = [], ho
   };
   const ages = fp.childAges || childAges;
   if (ages) body.childAges = ages;
+  // Several rooms: who sleeps in which one, so the package is priced for those rooms.
+  if (Number(fp.rooms) > 1 && fp.occupancy) body.occupancy = fp.occupancy;
   // UI-21 (Ch1 §12B.3) / 03H.7: a category's departure window (Zomervakantie 2027 = 1 Jun–30 Sep
   // 2027) is the traveller's starting point rather than a date they chose, so a date of their own
   // beats it. Sent whole: the admin answers the standard search from the night's months inside it

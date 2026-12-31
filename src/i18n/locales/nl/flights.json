@@ -109,6 +109,9 @@
     "priceChangedLede": "Deze vlucht is nog beschikbaar, maar de luchtvaartmaatschappij vraagt nu een ander tarief.",
     "priceWas": "Getoonde prijs",
     "priceNow": "Prijs nu",
+    "checkedBag": "Ruimbagage",
+    "bagNotStated": "niet vermeld",
+    "bagNone": "niet inbegrepen",
     "backToList": "Terug naar de lijst",
     "continueAt": "Doorgaan met deze prijs"
   }

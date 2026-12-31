@@ -137,10 +137,11 @@ describe('a child date of birth from the search', () => {
     await waitFor(() => expect(panel()).toBeTruthy(), { timeout: 3000 });
     await waitFor(() => expect(panel()).toHaveTextContent(/de prijs voor deze vakantie is gewijzigd/i), { timeout: 3000 });
 
-    // The supplier was asked with the CORRECTED party: the 13-year-old counts as an adult and
-    // no longer has a child age.
+    // The hotel was asked with the CORRECTED party, as the hotel page asks it: a 13-year-old with
+    // their age, which the hotel prices itself (31 Dec 2026: 681 as a 13-year-old, 646 as an
+    // adult). Only the airline counts them as an adult.
     const call = post.mock.calls.find(([url]) => String(url).includes('hotel-availability'));
-    expect(call[1]).toMatchObject({ adults: 3, children: 0, childAges: [] });
+    expect(call[1]).toMatchObject({ adults: 2, children: 1, childAges: [13] });
 
     // Nothing can move forward until the new price is accepted.
     expect(cta()).toBeDisabled();

@@ -64,9 +64,9 @@ function CheckoutStub() {
   return <div data-testid="checkout">CHECKOUT</div>;
 }
 // Two rooms, two adults in each, own transport.
-const renderPage = () => render(
+const renderPage = (party = 'adults=4&children=0&rooms=2') => render(
   <Provider store={configureStore({ reducer: { auth: auth.reducer } })}>
-    <MemoryRouter initialEntries={[`/hotel/165406?checkIn=${CHECK_IN}&checkOut=${iso(37)}&adults=4&children=0&rooms=2&nights=7&destination=BJV&name=Test+Hotel&transport=hotel_only`]}>
+    <MemoryRouter initialEntries={[`/hotel/165406?checkIn=${CHECK_IN}&checkOut=${iso(37)}&${party}&nights=7&destination=BJV&name=Test+Hotel&transport=hotel_only`]}>
       <Routes>
         <Route path="/hotel/:hotelCode" element={<HotelDetail />} />
         <Route path="/checkout" element={<CheckoutStub />} />
@@ -97,6 +97,29 @@ const book = async (user) => {
   await screen.findByTestId('checkout');
   return seen.mock.calls.at(-1)[0];
 };
+
+describe('the price is for the rooms the customer arranged (Levent, 31 Dec 2026)', () => {
+  it('asks for who sleeps in which room, and hands the same rooms to the checkout', async () => {
+    const user = userEvent.setup();
+    const { container } = renderPage('adults=4&children=2&childAges=6,9&rooms=2&occupancy=1-2,3-0');
+    await checkFirstDay(user);
+    const asked = post.mock.calls.find(([u]) => String(u).includes('hotel-availability/search'))[1];
+    expect(asked).toMatchObject({ adults: 4, children: 2, childAges: [6, 9], rooms: 2, occupancy: '1-2,3-0' });
+    const calendar = global.fetch.mock.calls.map(([u]) => String(u)).find((u) => u.includes('hotel-price-calendar'));
+    expect(new URL(calendar, 'http://x').searchParams.get('occupancy')).toBe('1-2,3-0');
+    await waitFor(() => expect(options(container).length).toBeGreaterThan(0));
+    const handedOver = await book(user);
+    expect(handedOver.api.hotel).toMatchObject({ rooms: 2, occupancy: '1-2,3-0', childAges: [6, 9] });
+    expect(handedOver.search).toMatchObject({ rooms: 2, occupancy: '1-2,3-0', childAges: '6,9' });
+  });
+
+  it('sends no split that is not this party', async () => {
+    const user = userEvent.setup();
+    renderPage('adults=4&children=0&rooms=2&occupancy=2-1,2-0');
+    await checkFirstDay(user);
+    expect(post.mock.calls.find(([u]) => String(u).includes('hotel-availability/search'))[1]).not.toHaveProperty('occupancy');
+  });
+});
 
 describe('two rooms always share one board (Ch2 §5)', () => {
   it('one live question for both rooms, so every rate offered is one board for both', async () => {

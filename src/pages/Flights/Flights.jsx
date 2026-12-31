@@ -12,6 +12,7 @@ import { buildContext, paxLabel, fmtDateShort, mapAirtuerkFlight, badgeFlights, 
 import AirlineMark from '../../components/AirlineMark/AirlineMark';
 import { useAirlineName } from '../../utils/airlineLogos';
 import confirmFlight, { canConfirm, CONFIRMED, PRICE_CHANGED, NOT_AVAILABLE } from './confirmFlight';
+import { checkedAllowance } from '../HotelDetail/flightSave';
 
 /** The search body, shared by the cached search and the live fallback so both price the same party. */
 const searchBody = (s) => ({
@@ -424,6 +425,10 @@ export default function Flights() {
     setConfirmState({ id: f.id, kind: 'sourceError' });
   };
 
+  /** A fare's checked baggage in words; null = the supplier did not state it. */
+  const bagWords = (a) => (!a ? t('flights:confirm.bagNotStated', 'not stated')
+    : a.kg ? `${a.kg} kg` : a.pieces ? `${a.pieces}×` : t('flights:confirm.bagNone', 'not included'));
+
   /** Continue at the confirmed new price. */
   const acceptPriceChange = () => {
     const s = confirmState;
@@ -739,6 +744,13 @@ export default function Flights() {
                 <span>{t('flights:confirm.priceNow', 'Price now')}</span>
                 <b>{moneyTotal(confirmState.livePrice ?? flightTotal(confirmState.flight))}</b>
               </div>
+              {/* Another fare of the same flight can come without the bag the card showed. */}
+              {JSON.stringify(checkedAllowance(confirmState.cached)) !== JSON.stringify(checkedAllowance(confirmState.flight)) && (
+                <div className="fl-pricechg-row">
+                  <span>{t('flights:confirm.checkedBag', 'Checked baggage')}</span>
+                  <span><s>{bagWords(checkedAllowance(confirmState.cached))}</s> <b>{bagWords(checkedAllowance(confirmState.flight))}</b></span>
+                </div>
+              )}
             </div>
             <div className="fl-pricechg-btns">
               <button className="fl-pricechg-back" onClick={() => setConfirmState(null)}>

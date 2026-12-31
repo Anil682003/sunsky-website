@@ -193,6 +193,24 @@ describe('Save flight checks the choice live first', () => {
     expect(total(container)).toContain('2420');
   }, 30000);
 
+  // DUS-SUF EW 9852/9853, 31 Dec 2026: one Airtürk account sells the flight with 23 kg, the other
+  // without. With the chosen fare's account silent, the other one's fare came back as a price change.
+  it('asks only the account the fare came from, and its silence never becomes the other fare', async () => {
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    await armIstanbul(user, container);
+    const other = withFare(VIA_IST, { totalPrice: 1424, flightKeys: ['other-account'], baggage: { checkedKg: 23, checkedPieces: 0, handKg: 0 } });
+    flightReply = (body) => (body.fareKey === 's'
+      ? Promise.resolve({ data: { results: { airtuerk: { available: false, flights: [], error: 'no answer' } } } })
+      : Promise.resolve(flightAnswer([other])));
+    await save(user);
+    await waitFor(() => expect(foot(container)).toMatch(/konden deze vlucht/i));
+    expect(alertBox(container)).toBeNull();
+    expect(searches('flight-availability/search').every((b) => b.fareKey === 's')).toBe(true);
+    expect(searches('cached-search/confirm').map((b) => b.fareKey)).toEqual(['s']);
+    expect(pageCard(container).textContent).toContain('XQ 1653');
+  }, 30000);
+
   it('a changed price is shown and applied only on an explicit yes', async () => {
     const user = userEvent.setup();
     const { container } = renderPage();
@@ -296,7 +314,8 @@ describe('Save flight checks the choice live first', () => {
     });
     await save(user);
     await waitFor(() => expect(foot(container)).toMatch(/vlucht is niet meer beschikbaar\. Je huidige vlucht blijft staan/i));
-    expect(searches('cached-search/confirm')).toHaveLength(1);
+    // Its own Airtürk account first; "no longer sold" is said only after every account was asked.
+    expect(searches('cached-search/confirm').map((b) => b.fareKey)).toEqual(['s', undefined]);
     expect(container.querySelector('.modal-foot-save')).toBeDisabled();
     expect(pageCard(container).textContent).toContain('XQ 1653');
 

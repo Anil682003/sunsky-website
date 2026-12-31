@@ -100,6 +100,40 @@ export const roomsFromOccupancy = (occupancy, childDobs = '') => {
 };
 
 /**
+ * The party a stay is priced for again after dates of birth were typed (checkout): every traveller
+ * stays in the room the search put them in. Rows are the searched adults, then the searched
+ * children in room order; an adult whose age turns out under 12 is a child of their own
+ * room, and someone of 18 or over in a child's place is an adult there.
+ * Without a usable allocation (or when a room would be left without an adult) `occupancy` is ''.
+ *
+ * @param {{ child: boolean, age: number|null }[]} rows
+ * @returns {{ adults: number, childAges: number[], occupancy: string }}
+ */
+export const stayParty = (rows, occupancy, rooms) => {
+  const adults = rows.filter((r) => !r.child);
+  const kids = rows.filter((r) => r.child);
+  const valid = Number(rooms) > 1 ? validOccupancy(occupancy, adults.length, kids.length, rooms) : '';
+  const layout = valid ? valid.split(',').map((x) => x.split('-').map(Number)) : [[adults.length, kids.length]];
+  let a = 0; let c = 0;
+  const placed = layout.map(([na, nc]) => {
+    const own = adults.slice(a, (a += na));
+    const young = own.filter((r) => r.age != null && r.age < 12);
+    const theirs = kids.slice(c, (c += nc));
+    const grown = theirs.filter((r) => r.age >= 18);
+    return {
+      adults: own.length - young.length + grown.length,
+      ages: [...theirs.filter((r) => !(r.age >= 18)), ...young].map((r) => r.age),
+    };
+  });
+  const list = placed.map((r) => ({ adults: r.adults, children: r.ages.length }));
+  return {
+    adults: list.reduce((n, r) => n + r.adults, 0),
+    childAges: placed.flatMap((r) => r.ages),
+    occupancy: valid && list.every((r) => r.adults > 0) ? occupancyOf(list) : '',
+  };
+};
+
+/**
  * Normalise whatever was stored (or is about to be) into a record the pages can trust.
  *
  * The lists are forced to agree with the child count, because half a party is worse than none:

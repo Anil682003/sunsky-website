@@ -84,14 +84,14 @@ export function sevenColumns(days, selected, floor, edges = {}) {
 /**
  * @param {object} q  enabled, hotelCode, destination, date (departure, YYYY-MM-DD), travelDays,
  *                    origins (array or csv; empty = every airport), adults, children,
- *                    childAges (csv), rooms, routing ('nonstop' | ''),
+ *                    childAges (csv), rooms, occupancy ('2-1,1-0'), routing ('nonstop' | ''),
  *                    reload (a counter: a new value asks again)
  * @returns {{ scope: string, loading: boolean, error: object|null, days: object[], prev: string|null, next: string|null, status: string|null }}
  */
 export function usePackageMatrix(q) {
   const origins = originsParam(q.origins);
   const scope = q.enabled && q.hotelCode && q.destination && q.date
-    ? [q.hotelCode, q.destination, q.date, q.travelDays, origins, q.adults, q.children, q.childAges, q.rooms, q.routing, q.reload].join('|')
+    ? [q.hotelCode, q.destination, q.date, q.travelDays, origins, q.adults, q.children, q.childAges, q.rooms, q.occupancy || '', q.routing, q.reload].join('|')
     : '';
   const [answer, setAnswer] = useState({ scope: '', days: [], prev: null, next: null, status: null, error: null });
 
@@ -104,6 +104,7 @@ export function usePackageMatrix(q) {
       adults: q.adults, children: q.children, rooms: q.rooms,
     };
     if (q.childAges) params.childAges = q.childAges;
+    if (q.occupancy) params.occupancy = q.occupancy;
     if (q.routing) params.routing = q.routing;
     // The first ask for a hotel and date computes its packages on the server and can take well
     // over the site's usual 15 s (Levent, 11 Nov: cut off, so the strip fell back to hotel-only

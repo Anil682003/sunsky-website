@@ -117,9 +117,8 @@ const CONTRACTS_API = import.meta.env.VITE_CACHE_API_URL || 'https://cache.holid
  * indistinguishable string, so the only thing left to branch on was "is there a message",
  * and every kind of failure got the same treatment. The cause now travels as a code on the
  * state (src/utils/availability.js) and this function is the only place that turns it into
- * words. `serverMsg` is our own API's message when it wrote one for people; a state carries
- * no prose, by design. */
-const friendlyError = (av, what, serverMsg = null) => {
+ * words. The server's own message is never shown: it is English and written for developers. */
+const friendlyError = (av, what) => {
   switch (av?.cause) {
     case CAUSE.TIMEOUT:
       // Say what we could not do and what happens next — nothing else. The old wording
@@ -135,9 +134,7 @@ const friendlyError = (av, what, serverMsg = null) => {
     case CAUSE.UPSTREAM:
       return i18n.t('hotelDetail:errors.unavailable', { what, defaultValue: `Live ${what} prices are unavailable right now. Please try again shortly.` });
     default:
-      // A rejected request (4xx) is our bug, not a supplier outage, and our own API writes its
-      // messages for people; anything else is an internal string a shopper cannot use.
-      return serverMsg || i18n.t('hotelDetail:errors.generic', { what, defaultValue: `We couldn’t load ${what} prices for these dates. Please try again.` });
+      return i18n.t('hotelDetail:errors.generic', { what, defaultValue: `We couldn’t load ${what} prices for these dates. Please try again.` });
   }
 };
 // Hotelbeds 400s on a child with no age, so a newly-added child gets this until asked.
@@ -2196,7 +2193,10 @@ export default function HotelDetail() {
   // A confirmed "no" answers ONE question: this departure day, for this length of stay and this
   // party. Keyed on all of it, so a day or a duration a supplier has confirmed as empty never
   // starts another live check, while any other combination on the same day still can.
-  const emptyKey = (iso) => [iso, nights, sAdults, sChildren, sRooms, sChildAges].join('|');
+  // The rooms as the customer arranged them, sent with every price question (Levent, 31 Dec 2026:
+  // the price is for who sleeps in which room). One room needs no split.
+  const roomSplit = Number(sRooms) > 1 ? sOccupancy : '';
+  const emptyKey = (iso) => [iso, nights, sAdults, sChildren, sRooms, sChildAges, roomSplit].join('|');
   // The active departure airports: the dashboard's master list once it has loaded, the seed
   // until then. The hook fetches it (once per session) and re-renders when it lands, so the
   // airport picker, the chips and the probe below all read the same, current list.
@@ -2496,8 +2496,8 @@ export default function HotelDetail() {
   // `av` is the shared availability value and the ONLY thing allowed to decide what this page
   // claims about a day. `rooms` are the rates behind an AVAILABLE, `unpriced` the rates the
   // supplier sent with no rate at all (kept, not dropped: see checkAvailabilityForDay), and
-  // `serverMsg` our own API's message when it wrote one for people. null = never asked.
-  const [liveRoomsRaw, setLiveRooms] = useState(() => restoredLive?.rooms ?? null);   // {av, rooms[]?, unpriced[]?, cheapest?, serverMsg?}
+  // null = never asked.
+  const [liveRoomsRaw, setLiveRooms] = useState(() => restoredLive?.rooms ?? null);   // {av, rooms[]?, unpriced[]?, cheapest?}
   // The Margin Menu on live prices (Levent, 16 Nov 2026: rooms and packages were sold at purchase
   // price). The supplier's answer is kept as it came; `liveRooms` is the same answer as this page
   // SELLS it — each room's price with its margin (a package's on flight + room together) — so
@@ -2527,7 +2527,7 @@ export default function HotelDetail() {
   // state is only a FALLBACK for a hotel the harvest hasn't covered yet: if the traveller picks
   // a date, the availability response carries a live rating we adopt (see checkAvailability).
   const [review, setReview]         = useState(() => restoredLive?.review ?? null);
-  const [liveFlights, setLiveFlights] = useState(() => restoredLive?.flights ?? null); // {av, flights[]?, cheapest?, from?, checkin?, checkout?, probing?, alternatives?, airportsUnknown?, checkingAirport?, askedPkg?, serverMsg?}
+  const [liveFlights, setLiveFlights] = useState(() => restoredLive?.flights ?? null); // {av, flights[]?, cheapest?, from?, checkin?, checkout?, probing?, alternatives?, airportsUnknown?, checkingAirport?, askedPkg?}
 
   // ── the page's one reading of "can this be booked" ──────────────────────────
   // Everything below asks these, never the raw objects. `unavailable()` cannot be built
@@ -2553,9 +2553,9 @@ export default function HotelDetail() {
   const roomsMessage = !roomsUnsettled ? null
     : roomsPriceUnknown
       ? t('rooms.priceUnknown', 'This hotel has rooms for your dates, but no price came back. Try the check again.')
-      : friendlyError(roomsAv, 'room', liveRooms?.serverMsg);
+      : friendlyError(roomsAv, 'room');
   const flightsMessage = !flightsFailed ? null
-    : friendlyError(flightsAv, 'flight', liveFlights?.serverMsg);
+    : friendlyError(flightsAv, 'flight');
 
   // Scroll-reveal.
   //
@@ -2675,7 +2675,7 @@ export default function HotelDetail() {
     if (!force) setAutoLand('asking');
     return fetchPackages({
       ...packageBody({
-        fp: { adults: sAdults || '2', children: sChildren || '0', rooms: sRooms || '1' }, childAges: sChildAges,
+        fp: { adults: sAdults || '2', children: sChildren || '0', rooms: sRooms || '1', occupancy: roomSplit }, childAges: sChildAges,
         // The airports the traveller chose are never widened.
         origins: parseOrigins(poolRaw), hotelCodes: [String(hotelCode)], dated: false,
         bandNights: force ? null : askedNights, band: force ? null : askedBand,
@@ -2762,7 +2762,7 @@ export default function HotelDetail() {
   const originAny = !holdCardAirport && !(ovr.originPicked && ovr.origin) && !poolRaw;
   const matrix = usePackageMatrix({
     enabled: pkgMode && !!matrixDate, hotelCode, destination, date: matrixDate, travelDays: matrixTravelDays,
-    origins: matrixOrigins, adults: sAdults, children: sChildren, childAges: sChildAges, rooms: sRooms,
+    origins: matrixOrigins, adults: sAdults, children: sChildren, childAges: sChildAges, rooms: sRooms, occupancy: roomSplit,
     routing: qp('routing').toLowerCase() === 'nonstop' ? 'nonstop' : '', reload: matrixReload,
   });
   // By check-in (what the rest of the page prices); two departures with one check-in: the cheaper.
@@ -2941,7 +2941,7 @@ export default function HotelDetail() {
 
   // Prices only compare within one search, so this is the identity the cached days belong to.
   // `calReload` is part of it, which is what makes the "Try again" button re-fetch.
-  const calScope = [hotelCode, destination, nights, sAdults, sChildren, sRooms, transport, calReload].join('|');
+  const calScope = [hotelCode, destination, nights, sAdults, sChildren, sRooms, roomSplit, transport, calReload].join('|');
 
   // Every day already asked for, so stepping never re-requests one. A ref rather than state
   // because writing it must not itself re-run the effect that reads it.
@@ -2972,6 +2972,7 @@ export default function HotelDetail() {
         maxAdultsPerRoom: String(Math.ceil((parseInt(sAdults, 10) || 1) / roomsN)),
         maxChildrenPerRoom: String(Math.ceil((parseInt(sChildren, 10) || 0) / roomsN)),
       });
+      if (roomSplit) qs.set('occupancy', roomSplit);
       // Hotel only: each day at the price SUNSKY sells the hotel alone for (Hotel Only margin).
       if (transport === 'hotel_only') qs.set('sell', 'hotel');
       const ask = visible ? ++calAskRef.current : 0;
@@ -3030,7 +3031,7 @@ export default function HotelDetail() {
     const warm = rest.length ? setTimeout(() => rest.forEach((b) => load(b, false)), 500) : null;
 
     return () => { if (warm) clearTimeout(warm); };
-  }, [useMatrix, hotelCode, destination, winStart, nights, sAdults, sChildren, sRooms, calScope, today, urlLive]);
+  }, [useMatrix, hotelCode, destination, winStart, nights, sAdults, sChildren, sRooms, roomSplit, calScope, today, urlLive]);
 
   // Live prices only. There is deliberately NO demo fallback: this strip used to drop to a
   // hardcoded week of March 2026 fares whenever the call failed OR the hotel was genuinely
@@ -3359,6 +3360,7 @@ export default function HotelDetail() {
       adults: sAdults, children: sChildren, rooms: String(roomsN),
       pageSize: '1', source: 'combined',
     });
+    if (roomSplit) qs.set('occupancy', roomSplit);
     let cancelled = false;
     fetch(`${CONTRACTS_API}/contracts/cheapest?${qs.toString()}`)
       // A 5xx that answers with a JSON body carries no boardFacets, and `Object.keys` of
@@ -3370,7 +3372,7 @@ export default function HotelDetail() {
       // like every other catch on this page; the hint below only needs to know it happened.
       .catch((e) => { if (!cancelled) { setDateBoards(null); setBoardsFailed(fromFailure(e, { sources: ['cache-boards'] })); } });
     return () => { cancelled = true; };
-  }, [hotelCode, destination, pickedIso, nights, sAdults, sChildren, sRooms]);
+  }, [hotelCode, destination, pickedIso, nights, sAdults, sChildren, sRooms, roomSplit]);
 
   // ── shareable link ──────────────────────────────────────────────────────────
   // A shared link must re-open the SAME stay, so the whole search context rides in
@@ -3591,7 +3593,7 @@ export default function HotelDetail() {
   // the selected W2M rate is checked once, as the Hotelbeds one above (tracker r10, 24 Nov 2026).
   const selW2m = liveRoom && String(liveRoom.supplier || '').toLowerCase() === 'w2m' && liveRoom.bookingCode && liveRoom.w2mHotelCode && liveRoom.stayCheckin
     ? liveRoom : null;
-  const selW2mKey = selW2m ? `w2m|${selW2m.w2mHotelCode}|${selW2m.bookingCode}|${selW2m.stayCheckin}|${selW2m.stayCheckout}|${sAdults}|${sChildAges}|${sRooms}` : null;
+  const selW2mKey = selW2m ? `w2m|${selW2m.w2mHotelCode}|${selW2m.bookingCode}|${selW2m.stayCheckin}|${selW2m.stayCheckout}|${sAdults}|${sChildAges}|${sRooms}|${roomSplit}` : null;
   useEffect(() => {
     if (!selW2mKey || selW2mKey in checkedRates) return;
     let alive = true;
@@ -3603,6 +3605,7 @@ export default function HotelDetail() {
       children: sChildAges ? sChildAges.split(',').length : 0,
       childAges: sChildAges ? sChildAges.split(',').map(Number) : [],
       rooms: Number(sRooms) || 1,
+      ...(roomSplit ? { occupancy: roomSplit } : {}),
     }, { timeout: SUPPLIER_TIMEOUT })
       .then(({ data }) => {
         // W2M's DirectPayment supplements (city tax, resort fee), as the admin reads them from the
@@ -4506,7 +4509,7 @@ export default function HotelDetail() {
         const av = noStayMatch
           ? unavailable({ confirmedBy: ['airtuerk'], detail: 'no-flight-for-stay' })
           : emptyFlightAnswer(data);
-        if (av.state === AVAILABILITY.SOURCE_ERROR) return { av, serverMsg: null, flights: [], ...asked };
+        if (av.state === AVAILABILITY.SOURCE_ERROR) return { av, flights: [], ...asked };
         return { av, flights: [], ...asked, probing: true, alternatives: null, noStayMatch, ...pkgInfo };
       }
       // Found flights — and the traveller still deserves to know what the airport an hour up
@@ -4526,7 +4529,6 @@ export default function HotelDetail() {
       // fromFailure() cannot produce UNAVAILABLE, which is the whole point of routing every
       // catch block through it: a dead supplier can never surface as "no flights from here".
       av: fromFailure(e, { sources: ['airtuerk'] }),
-      serverMsg: e?.response?.data?.message || null,
       ...asked,
     }));
   };
@@ -4669,6 +4671,8 @@ export default function HotelDetail() {
     // HB requires an age per child; rooms lets groups get multi-room rates
     childAges: sChildAges ? sChildAges.split(',').map(Number) : [],
     rooms: Number(sRooms) || 1,
+    // Who sleeps in which room; the ages above are in room order.
+    ...(roomSplit ? { occupancy: roomSplit } : {}),
     // API Settings: the product this price is for, so a supplier not allowed to sell it is left
     // out of the answer (the booking is checked again before it is made).
     productType: transport === 'hotel_only' ? 'HOTEL_ONLY' : 'FLIGHT_HOTEL',
@@ -4680,6 +4684,9 @@ export default function HotelDetail() {
     const from = liveFlights?.from || normaliseOrigin(origin);
     const q = flightAsPackage(chosen, { from, fallback: flightQuestion(pkgOffer, checkin, checkout, destination) });
     const wanted = flightSig(chosen);
+    // Only the Airtürk account this fare came from: the other one sells the same flights as another
+    // fare, which came back as "the price has changed" whenever the fare's own account was silent.
+    const own = chosen.flightKeys?.[0] ? { fareKey: chosen.flightKeys[0] } : {};
     // The very same fare, else the same flights sold with other baggage (shown as a change).
     const among = (data) => {
       const list = matchStayFlights(transformFlights(data, from), checkin, checkout);
@@ -4690,21 +4697,26 @@ export default function HotelDetail() {
       const { data } = await axiosInstance.post('/flight-availability/search', {
         from: q.from, to: q.to, depdate: q.depdate, retdate: q.retdate,
         adults: flightParty.adults, children: flightParty.children, infants: flightParty.infants,
-        package: true,
+        package: true, ...own,
       }, { timeout: SUPPLIER_TIMEOUT });
       const hit = flightAnswerFailed(data) ? null : among(data);
       if (hit) return { flight: hit };
     } catch { /* the confirm below may still answer */ }
     // The search returns a capped list; the confirm looks for exactly these flights.
-    try {
-      const { data } = await axiosInstance.post('/flight-availability/cached-search/confirm', confirmBody(q, flightParty), { timeout: SUPPLIER_TIMEOUT });
-      const hit = data?.flight ? among({ results: { airtuerk: { flights: [data.flight] } } }) : null;
-      if (hit) return { flight: hit };
-      if (data?.status === 'NOT_AVAILABLE') return { gone: true };
-    } catch (e) {
-      if (e?.response?.data?.status === 'NOT_AVAILABLE') return { gone: true };
-    }
-    return { failed: true };
+    const confirm = async (extra) => {
+      try {
+        const { data } = await axiosInstance.post('/flight-availability/cached-search/confirm', { ...confirmBody(q, flightParty), ...extra }, { timeout: SUPPLIER_TIMEOUT });
+        const hit = data?.flight ? among({ results: { airtuerk: { flights: [data.flight] } } }) : null;
+        if (hit) return { flight: hit };
+        if (data?.status === 'NOT_AVAILABLE') return { gone: true };
+      } catch (e) {
+        if (e?.response?.data?.status === 'NOT_AVAILABLE') return { gone: true };
+      }
+      return { failed: true };
+    };
+    const found = await confirm(own);
+    // Its own account answered and sells it no more: the other may (shown as a change).
+    return found.gone && own.fareKey ? confirm({}) : found;
   };
   /** The room the page quotes, live again for the same stay: { live, rate } · { gone } · { failed }. */
   const findRoomAgain = async (checkin, checkout) => {
@@ -4787,7 +4799,7 @@ export default function HotelDetail() {
     // selection as though it had been quoted for it. CHECKING carries no price here by
     // construction, so there is nothing to leak.
     setLiveRooms({ av: checking({ sources: ['hotel-availability'] }) });
-    const roomsKey = ['rooms', transport, checkin, checkout, sAdults, sChildren, sChildAges, sRooms].join('|');
+    const roomsKey = ['rooms', transport, checkin, checkout, sAdults, sChildren, sChildAges, sRooms, roomSplit].join('|');
     askOnce(roomsKey,
       () => searchRooms(checkin, checkout),
       ({ data }) => readRoomsAnswer(data, checkin, checkout).av.state === AVAILABILITY.AVAILABLE).then(({ data }) => {
@@ -4830,7 +4842,6 @@ export default function HotelDetail() {
         // catch block through it: a timeout can no longer be drawn as a sold-out hotel. The
         // cause rides along as a code and only friendlyError turns it into a sentence.
         av: fromFailure(e, { sources: ['hotel-availability'] }),
-        serverMsg: e?.response?.data?.message || null,
       });
     });
 
@@ -4870,7 +4881,7 @@ export default function HotelDetail() {
   const recheckRef = useRef(null);
   useEffect(() => { recheckRef.current = () => checkAvailabilityForDay(pickedISO); });
   const recheckKey = [pickedISO, selectedDep, nights, transport, origin, poolRaw, ovr.originPicked, matrix.scope,
-    sAdults, sChildren, sChildAges, sRooms, pkgOffer?.from, pkgOffer?.depdate].join('|');
+    sAdults, sChildren, sChildAges, sRooms, roomSplit, pkgOffer?.from, pkgOffer?.depdate].join('|');
   useEffect(() => {
     if (!recheckReady) return undefined;
     const wait = setTimeout(() => recheckRef.current(), RECHECK_PAUSE_MS);
@@ -5120,6 +5131,7 @@ export default function HotelDetail() {
             adults: Number(sAdults) || 2,
             children: Number(sChildren) || 0,
             rooms: Number(sRooms) || 1,
+            occupancy: roomSplit,
             childAges: sChildAges,
             // Empty unless the dates still agree with the ages that were priced (childDob.js).
             childDobs: sChildDobs,
@@ -5163,6 +5175,9 @@ export default function HotelDetail() {
               // rounds the charge itself — the rounding is never taken from the client.
               price: useLive ? liveRoom.price : total, currency: ccy,
               rooms: roomsCount,
+              // The rooms as priced: the booking puts the same people in the same rooms.
+              occupancy: roomSplit || null,
+              childAges: sChildAges ? sChildAges.split(',').map(Number) : [],
               // The supplier price before the margin: only for the promotion's margin check on
               // the checkout's display (the server checks with its own verified cost).
               cost: useLive ? (Number(liveRoom.supplierPrice ?? liveRoom.price) || null) : null,

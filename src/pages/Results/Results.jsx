@@ -2094,7 +2094,7 @@ function ResultsSearch({ baseQuery = null, seo = null }) {
   }, [scope, scopeCities, applied, fetchParams]);
 
   // "A different search" (vs. a different filter): scope or head-counts/dates changed.
-  const searchKey = `${scopeKey}|${fetchParams.checkIn}|${fetchParams.checkOut}|${fetchParams.adults}|${fetchParams.children}|${fetchParams.rooms}|${fetchParams.childAges ?? childAges}`;
+  const searchKey = `${scopeKey}|${fetchParams.checkIn}|${fetchParams.checkOut}|${fetchParams.adults}|${fetchParams.children}|${fetchParams.rooms}|${fetchParams.childAges ?? childAges}|${fetchParams.occupancy || ''}`;
   const prevSearchKeyRef = useRef(null);
   // The last search reported to GA4. Separate from `prevSearchKeyRef`, which tracks "is this
   // a new search or a filter change" for the UI's loading state: a committed filter change IS
