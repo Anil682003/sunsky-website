@@ -6557,6 +6557,7 @@ export default function HotelDetail() {
                           with no priced board at all follows every room that has one. */}
                       {visibleGroups.map((g) => {
                         const open = isRoomOpen(g.key);
+                        const hasSel = g.boards.some((b) => b.index === liveIndex && !b.unpriced);
                         // A folded room still says what opening it costs: its cheapest priced
                         // board against the rate the page quotes, the same figure its first row
                         // would show.
@@ -6564,7 +6565,7 @@ export default function HotelDetail() {
                           ? roomDelta({ rowPrice: g.cheapest.price, basePrice: liveRatePrice, rooms: roomsCount, pax: ppPax })
                           : null;
                         return (
-                        <div className={`room-group${open ? ' open' : ''}${g.boards.some((b) => b.index === liveIndex && !b.unpriced) ? ' has-sel' : ''}`} key={g.key}>
+                        <div className={`room-group${open ? ' open' : ''}${hasSel ? ' has-sel' : ''}`} key={g.key}>
                           {/* No room code chip. "DBL.ST" is the supplier's identifier, not
                               anything a traveller books on. It still travels on the rate for the
                               booking hand-off; it is just not shown. */}
@@ -6578,22 +6579,26 @@ export default function HotelDetail() {
                               <span className="room-group-name">{readableRoomName(g.name)}</span>
                               {g.fullName && <span className="room-group-full">{readableRoomName(g.fullName)}</span>}
                             </span>
+                            {/* Fixed tracks: count, price or state, chevron (HD-08.2). The middle
+                                cell is there on every card, also when it has nothing to say, so a
+                                card without a price does not move the others. */}
                             <span className="room-group-from">
-                              {g.boards.some((b) => b.index === liveIndex && !b.unpriced) && (
-                                <span className="room-group-sel">{t('common:offer.selected', 'Selected')}</span>
-                              )}
-                              {!open && head && (
-                                head.perPerson == null ? (
-                                  <span className="rgf-price">{pc(head.rowTotal)}</span>
-                                ) : head.perPerson === 0 ? (
-                                  <span className="rgf-price">{t('common:offer.samePrice', 'Same price')}</span>
-                                ) : (
-                                  <span className="rgf-price">
-                                    {pc(head.diff < 0 ? -Math.abs(head.perPerson) : Math.abs(head.perPerson), { sign: true })} <em>{stayOnly ? t('prices.stayTotal', 'total') : 'p.p.'}</em>
-                                  </span>
-                                )
-                              )}
                               <span className="rgf-count">{t('rooms.optionCount', { count: g.boards.length, defaultValue: `${g.boards.length} options` })}</span>
+                              <span className="rgf-cell">
+                                {hasSel ? (
+                                  <span className="room-group-sel">{t('common:offer.selected', 'Selected')}</span>
+                                ) : head && (
+                                  head.perPerson == null ? (
+                                    <span className="rgf-price">{pc(head.rowTotal)}</span>
+                                  ) : head.perPerson === 0 ? (
+                                    <span className="rgf-price rgf-same">{t('common:offer.samePrice', 'Same price')}</span>
+                                  ) : (
+                                    <span className={`rgf-price${head.diff < 0 ? ' cheaper' : ''}`}>
+                                      {pc(head.diff < 0 ? -Math.abs(head.perPerson) : Math.abs(head.perPerson), { sign: true })} <em>{stayOnly ? t('prices.stayTotal', 'total') : 'p.p.'}</em>
+                                    </span>
+                                  )
+                                )}
+                              </span>
                               <span className="rgf-chev" aria-hidden="true">
                                 <S sw={2.5}><path d="M6 9l6 6 6-6" /></S>
                               </span>

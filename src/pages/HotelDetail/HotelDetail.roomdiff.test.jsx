@@ -154,4 +154,33 @@ describe('room differences are measured from the rate being quoted', () => {
     expect(cta(rowFor(container, 'garden view'))).toMatch(/\+\s*€?\s*90/);
     expect(rowFor(container, 'sea view').querySelector('.room-delta-pill.cheaper')).toBeNull();
   });
+
+  // HD-08.2: the header's cells are the same on every card, so the prices stand in one line.
+  it('a room header reads count, then price or state, then the chevron, on every card', async () => {
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    await checkFirstDay(user);
+    await waitFor(() => expect(rowFor(container, 'land view')).toBeTruthy());
+
+    const asked = post.mock.calls.length;
+    for (const h of container.querySelectorAll('.room-group-head[aria-expanded="true"]')) await user.click(h);
+    const froms = [...container.querySelectorAll('.room-group-from')];
+    expect(froms).toHaveLength(3);
+    for (const f of froms) {
+      expect([...f.children].map((x) => x.classList[0])).toEqual(['rgf-count', 'rgf-cell', 'rgf-chev']);
+      expect(f.querySelector('.rgf-count')).toHaveTextContent('1 optie');
+    }
+    const cell = (name) => rowFor(container, name).closest('.room-group').querySelector('.rgf-cell');
+    // The chosen room says so and carries no figure; the unit is a cell of its own.
+    expect(cell('land view')).toHaveTextContent(/^Geselecteerd$/);
+    expect(cell('garden view')).toHaveTextContent(/^\+€\s90 p\.p\.$/);
+    expect(cell('garden view').querySelector('em')).toHaveTextContent('p.p.');
+    expect(cell('sea view')).toHaveTextContent(/^\+€\s157 p\.p\.$/);
+
+    // An open card is not a chosen one: no state, but its cell stays. No supplier is asked.
+    await user.click(cell('garden view').closest('.room-group-head'));
+    expect(cell('garden view')).toBeEmptyDOMElement();
+    expect(container.querySelectorAll('.room-group-sel')).toHaveLength(1);
+    expect(post.mock.calls).toHaveLength(asked);
+  });
 });

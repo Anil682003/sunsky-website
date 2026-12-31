@@ -98,6 +98,32 @@
   .sd .room-select-btn, .sd .room-delta-pill, .sd .room-price-pill { justify-content:flex-end; }
 }
 
+/* ── HD-08.2 · Room and board prices on one line down the list ────────────────────────────────
+   Count, price (or state) and chevron each have their own track, the same on every card, so the
+   width of one never moves the next. The price track may grow for a long amount; nothing is cut
+   off. "p.p." is a cell of its own: every amount ends at the same place. */
+.sd .room-group-from {
+  display:grid; grid-template-columns:88px minmax(160px, max-content) 24px; align-items:center;
+  column-gap:12px; flex-shrink:0;
+}
+.sd .rgf-count { padding:0; border:0; background:none; text-align:center; font-size:var(--fs-small); font-weight:500; color:var(--ss-ink-2); }
+.sd .rgf-cell { display:flex; justify-content:flex-end; align-items:baseline; }
+.sd .room-group-head .rgf-price { display:inline-flex; align-items:baseline; gap:6px; font-size:var(--fs-key); }
+.sd .rgf-price em, .sd .room-delta-pill em { display:inline-block; min-width:30px; text-align:left; font-size:var(--fs-small); }
+.sd .room-delta-pill { gap:6px; white-space:nowrap; }
+.sd .room-group-head .rgf-price.rgf-same { font-size:var(--fs-small); color:var(--ss-ink-2); }
+.sd .room-group-head .rgf-price.cheaper, .sd .room-group-head .rgf-price.cheaper em { color:var(--ss-success); }
+.sd .room-group-sel { padding:0; background:none; }
+.sd .rgf-chev { justify-self:end; }
+@media (max-width:600px) {
+  /* The full room name on its own line; count left, price right, chevron last below it. */
+  .sd button.room-group-head { flex-wrap:wrap; row-gap:4px; }
+  .sd .room-group-head .room-group-id { flex:1 0 100%; max-width:100%; }
+  .sd .room-group-head .room-group-from { flex:1 0 100%; grid-template-columns:minmax(0, 1fr) max-content 24px; gap:8px; }
+  .sd .room-group-head .rgf-count { display:block; text-align:left; }
+  .sd .room-group-sel { padding:0; font-size:var(--fs-small); }
+}
+
 /* ── HD-07.1 · The price bar. Phones and tablets as before; from 1025px once a price is live ── */
 .sd .mbt { display:none; }
 @media (min-width:1025px) {
