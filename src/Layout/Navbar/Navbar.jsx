@@ -9,6 +9,7 @@ import { useHomepageConfig, useHeaderConfig, useHolidayTypes } from '../../api';
 import { groupLinkUrl, groupLinkLabel } from '../../utils/cmsDestinations';
 import { popularLinkLabel, popularGroupTitle } from '../../utils/popularLabels';
 import { hotelDetailHref } from '../../utils/searchDefaults';
+import { activeSearchContext, withSearchContext } from '../../utils/searchContext';
 import { hotelPathFor, permanentHotelHref } from '../../utils/hotelPaths';
 import { openCheckoutSignIn, checkoutCanResume } from '../../utils/checkoutSignIn';
 import { clearDraft } from '../../utils/checkoutDraft';
@@ -406,21 +407,21 @@ export default function Navbar() {
   const goToSearchResult = (item) => {
     if (!item) return;
     if (item.type === 'hotel' && item.hotelCode) {
-      const href = hotelDetailHref({
+      // What the traveller chose in the search on screen comes along; the rest is a default (HD-05).
+      const href = withSearchContext(hotelDetailHref({
         hotelCode: item.hotelCode,
         name: item.name,
         destinationCode: item.destinationCode,
         stars: item.stars,
         img: item.image,
         loc: [item.destinationName, item.country].filter(Boolean).join(', '),
-      });
-      // auto=1: the dates are the default, so the hotel page may land on its cheapest package.
+      }), activeSearchContext());
       // Opened at the hotel's permanent URL (08.21 §2), waiting at most a moment for it: a
       // slow answer opens the code URL, which shows the same page under the same canonical.
       if (href) {
         setMobileOpen(false);
         const code = String(item.hotelCode);
-        hotelPathFor(code).then((path) => navigate(permanentHotelHref(`${href}&auto=1`, path ? { [code]: path } : null)));
+        hotelPathFor(code).then((path) => navigate(permanentHotelHref(href, path ? { [code]: path } : null)));
         return;
       }
     }

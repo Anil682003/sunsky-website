@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useMemo, Fragment } from 'react';
-import { fetchPackages } from '../../api/filters';
+import { fetchPackages, fetchHotelCheapestStay } from '../../api/filters';
+import { packageBody } from '../Results/packageResults';
 import { createPortal, flushSync } from 'react-dom';
 import { useParams, useLocation, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useTranslation, Trans } from 'react-i18next';
@@ -33,7 +34,7 @@ import { remarksOfRate } from '../../utils/supplierRemarks';
 import HotelImg from '../../components/HotelImg/HotelImg';
 import HotelPhotoFallback from '../../components/HotelPhotoFallback/HotelPhotoFallback';
 import { groupRoomsByBoard, boardCount, findRateAgain, NO_BOARD_LABEL } from '../../utils/roomBoards';
-import { nightsToDays, stayDays, packageTravelDays, bandForNights } from '../../utils/durations';
+import { nightsToDays, stayDays, packageTravelDays, bandForNights, bandByLabel, daysInBand } from '../../utils/durations';
 import { trackViewItem } from '../../analytics';
 import { countryName } from '../../utils/countryName';
 import { useSeoHotelCode } from '../SeoLanding/seoHotelCode';
@@ -85,7 +86,7 @@ import { roomDelta } from './roomDelta';
 import { roomNamesOf, shownRoomName, shownRoomNames, fullRoomName, fullRoomNames, withFullName, readableRoomName } from '../../utils/roomLabel';
 import { readRestore, makeRestore, saveRestore, consumeRestore } from './selectionRestore';
 import {
-  packageFromParams, packageApplies, flightQuestion, confirmBody, mergePackageFlight, PACKAGE_FLIGHT,
+  packageFromParams, packageParams, packageApplies, flightQuestion, confirmBody, mergePackageFlight, PACKAGE_FLIGHT,
   stayFitIndexes, matchStayFlights, flightIsPackage,
 } from '../../utils/packageHandoff';
 import { flightAsPackage, saveChanges, losesCheckedBag, withLiveFare } from './flightSave';
@@ -144,6 +145,8 @@ const CHILD_AGE_DEFAULT = 8;
 // Live flight quotes older than this are not re-used — a fare cached at page-open time
 // should not still be answering an airport switch made ten minutes later.
 const FLIGHT_CACHE_TTL_MS = 5 * 60 * 1000;
+// HD-04: how long the page waits for a next change before it checks the new selection.
+const RECHECK_PAUSE_MS = 400;
 
 /* Normalise a raw /flight-availability/search response into the card shape, cheapest first.
  * Pure — the SAME code path serves the traveller's chosen airport and every alternative the
@@ -794,18 +797,6 @@ const FAC_SVG = {
   accessible:    <S sw={2}><circle cx="12" cy="4" r="2" /><path d="M9 8h6l-1 5h-3l3 8" /><path d="M12 13a5 5 0 11-4.5 7" /></S>,
   shield:        <S sw={2}><path d="M12 2l8 4v6c0 5-3.4 8.7-8 10-4.6-1.3-8-5-8-10V6l8-4z" /><polyline points="9 12 11 14 15 10" /></S>,
   check:         <S sw={2.5}><polyline points="20 6 9 17 4 12" /></S>,
-};
-
-// "Hotel at a glance" tiles.
-const GLANCE_SVG = {
-  star:   <S sw={2}><polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2" /></S>,
-  bed:    <S sw={2}><path d="M2 20v-8a2 2 0 012-2h16a2 2 0 012 2v8" /><path d="M2 17h20" /><path d="M6 10V7a2 2 0 012-2h8a2 2 0 012 2v3" /></S>,
-  board:  <S sw={2}><path d="M3 2v7a2 2 0 002 2h1a2 2 0 002-2V2" /><path d="M6 11v11" /><path d="M18 2c-1.7 1.3-2.5 3.3-2.5 6 0 2 .8 3 2.5 3v11" /></S>,
-  floors: <S sw={2}><rect x="3" y="3" width="18" height="18" rx="2" /><line x1="3" y1="9" x2="21" y2="9" /><line x1="3" y1="15" x2="21" y2="15" /></S>,
-  reno:   <S sw={2}><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" /><path d="M18.5 2.5a2.12 2.12 0 013 3L12 15l-4 1 1-4 9.5-9.5z" /></S>,
-  cal:    <S sw={2}><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></S>,
-
-  clock:  <S sw={2}><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></S>,
 };
 
 // Weather shapes, keyed by whatever weatherIcon() resolves a condition code to.
@@ -2354,6 +2345,12 @@ export default function HotelDetail() {
   // landing after midnight), so the check-in alone cannot say which bar was picked.
   const [selectedDep, setSelectedDep] = useState(() => restored?.selectedDep ?? null);
   const [liveChecked, setLiveChecked] = useState(() => !!restoredLive);
+  // HD-04 (Levent, 31 Dec 2026): true from the traveller's first SUCCESSFUL check on. Before it no
+  // supplier is asked without a click (25 Oct 2026); after it every committed change is checked again
+  // by itself (`recheckPending`) and the check button does not come back.
+  const [postLive, setPostLive] = useState(false);
+  // A departure date taken in the calendar that the strip had not loaded yet: picked once it has.
+  const [typedDay, setTypedDay] = useState(null);
   // The rate card the checkout prices from (admin → Pricing & Rules), read here for ONE thing:
   // the deposit rule, so the overview can preview the deposit and the balance the checkout
   // will ask for. Null until it answers, or when it cannot be read: the overview then prices
@@ -2650,38 +2647,84 @@ export default function HotelDetail() {
   // when a date is picked, so picking never re-asks the matrix; editing the nights does.
   const matrixTravelDays = ovr.travelDays ?? (ovr.nights == null && urlPkg?.travelDays ? urlPkg.travelDays : nights + 1);
 
-  // Opened from the search bar by name (`auto=1`: the dates are a default, not chosen): an
-  // Incl. flight page lands on this hotel's cheapest complete package from the 12-month search,
-  // never on a default day that may have no flight (Levent, 25 Oct 2026). Once, and only while
-  // the traveller has not set a date or length here; no package found keeps the default.
+  // Opened without dates of the traveller's own (by name: `auto=1`, or a bare link): the page lands
+  // on this hotel's cheapest dates of the coming 12 months, never on a default day that may have no
+  // flight or price (Levent, 25 Oct 2026; HD-05). Flight + Hotel: the cheapest complete package,
+  // Hotel Only: the cheapest hotel stay, without a flight or airport in the question. Stored prices
+  // only. Once, and only while the traveller has not set a date or length here.
+  // `auto=day`: the dates ARE their choice, brought along from the search; the page opens on them.
   // Back from the checkout the page reopens what the traveller chose, never the cheapest package.
   const autoLandRef = useRef(!!restored);
-  const [cheapestPkg, setCheapestPkg] = useState({ state: 'idle' }); // idle | asking | none
+  const autoMode = restored || urlPkg ? '' : (qp('auto') || (paramCheckIn ? '' : '1'));
+  const [cheapestPkg, setCheapestPkg] = useState({ state: 'idle' }); // idle | asking | none | failed
+  // The page's own lookup: waiting | asking | done (dates found) | missed (none, so none is chosen).
+  const [autoLand, setAutoLand] = useState(() => (autoMode === '1' ? 'waiting' : 'off'));
+  const autoLanding = autoLand === 'waiting' || autoLand === 'asking';
+  const [landed, setLanded] = useState(null);           // { checkIn, nights } the lookup chose
+  // The day on the strip that belongs to it, or the traveller's own day: selected once loaded.
+  const [autoDay, setAutoDay] = useState(() => (autoMode === 'day' && transport === 'package' ? paramCheckIn : null));
+  const [ownDayMissing, setOwnDayMissing] = useState(false);
+  // A duration category chosen in the search, with no dates.
+  const askedBand = !paramCheckIn || autoMode === '1' ? qp('duration') : '';
+  const askedNights = askedBand ? daysInBand(bandByLabel(askedBand)).map((d) => d - 1).filter((n) => n > 0) : null;
+  const askedForRef = useRef(null);
+  useEffect(() => { askedForRef.current = transport; }, [transport]);
   // `force`: the traveller asked (button), so it moves the date even over one they set.
   const landOnCheapestPackage = (force = false) => {
     setCheapestPkg({ state: 'asking' });
+    if (!force) setAutoLand('asking');
     return fetchPackages({
-      adults: String(sAdults || '2'), children: String(sChildren || '0'), rooms: String(sRooms || '1'),
-      ...(sChildAges ? { childAges: sChildAges } : {}),
-      destinations: [destination], hotelCodes: [String(hotelCode)], pageSize: 1,
+      ...packageBody({
+        fp: { adults: sAdults || '2', children: sChildren || '0', rooms: sRooms || '1' }, childAges: sChildAges,
+        // The airports the traveller chose are never widened.
+        origins: parseOrigins(poolRaw), hotelCodes: [String(hotelCode)], dated: false,
+        bandNights: force ? null : askedNights, band: force ? null : askedBand,
+        filters: { nonstop: qp('routing').toLowerCase() === 'nonstop' },
+      }),
+      destinations: [destination], pageSize: 1,
     }).then((data) => {
       const h = (data?.hotels || []).find((x) => String(x.hotelCode) === String(hotelCode));
       const ci = h?.stay?.checkin;
-      if (!ci || !h?.stay?.nights) { setCheapestPkg({ state: 'none' }); return; }
+      if (!ci || !h?.stay?.nights) {
+        // Part of the search unanswered is not "no package".
+        setCheapestPkg({ state: data?.complete === false ? 'failed' : 'none' });
+        if (!force) setAutoLand('missed');
+        return;
+      }
       setCheapestPkg({ state: 'idle' });
+      if (!force) {
+        setAutoLand('done');
+        if (askedForRef.current !== 'package') { landOnCheapestStay(); return; }   // switched to Hotel Only meanwhile
+        setLanded({ checkIn: ci, nights: h.stay.nights });
+        setAutoDay(packageParams(h).pkgDep || ci);
+      }
       setOvr((p) => (!force && (p.checkIn || p.nights != null) ? p : {
         ...p, checkIn: ci, nights: h.stay.nights,
         ...(h.flight?.travelDays ? { travelDays: h.flight.travelDays } : {}),
       }));
-    }).catch(() => setCheapestPkg({ state: 'none' }));
+    }).catch(() => { setCheapestPkg({ state: 'failed' }); if (!force) setAutoLand('missed'); });
+  };
+  const landOnCheapestStay = () => {
+    setAutoLand('asking');
+    return fetchHotelCheapestStay({
+      hotelCode: String(hotelCode), destination, adults: String(sAdults || '2'), children: String(sChildren || '0'), rooms: String(sRooms || '1'),
+      ...(sChildAges ? { childAges: sChildAges } : {}), ...(askedNights?.length ? { nights: askedNights.join(',') } : {}),
+    }).then(({ stay }) => {
+      if (!stay?.checkIn || !stay?.nights) { setAutoLand('missed'); return; }
+      setAutoLand('done');
+      if (askedForRef.current !== 'hotel_only') { landOnCheapestPackage(false); return; }
+      setLanded({ checkIn: stay.checkIn, nights: stay.nights });
+      setOvr((p) => (p.checkIn || p.nights != null ? p : { ...p, checkIn: stay.checkIn, nights: stay.nights }));
+    }).catch(() => setAutoLand('missed'));
   };
   useEffect(() => {
-    if (autoLandRef.current || qp('auto') !== '1' || transport !== 'package' || !hotelCode || !destination) return;
-    if (ovr.checkIn || ovr.nights != null || stayFixed) return;
+    if (autoLandRef.current || autoMode !== '1' || !hotelCode) return;
+    if (!destination) { if (infoSettled) setAutoLand('missed'); return; }
+    if (ovr.checkIn || ovr.nights != null || stayFixed) { setAutoLand('off'); return; }
     autoLandRef.current = true;
-    landOnCheapestPackage(false);
+    if (transport === 'package') landOnCheapestPackage(false); else landOnCheapestStay();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hotelCode, destination, transport]);
+  }, [hotelCode, destination, transport, infoSettled]);
   const matrixBase = urlPkg && urlPkg.checkin === baseCheckIn ? urlPkg.depdate : baseCheckIn;
   const [mAnchor, setMAnchor] = useState({ base: null, date: null });
   // The departure date of the day the traveller picked on the strip: the strip stays centred on it
@@ -2903,6 +2946,10 @@ export default function HotelDetail() {
   // Every day already asked for, so stepping never re-requests one. A ref rather than state
   // because writing it must not itself re-run the effect that reads it.
   const askedRef = useRef({ scope: '', days: new Set() });
+  // The newest request for days on screen: the one that says when loading ends. Not the effect that
+  // sent it: stepping on before the answer re-runs the effect with nothing left to ask, and
+  // "loading" then never ended (HD-04 waits for it).
+  const calAskRef = useRef(0);
 
   useEffect(() => {
     if (urlLive) return;                   // nothing cached to fetch — see `urlLive`
@@ -2911,7 +2958,6 @@ export default function HotelDetail() {
     const asked = askedRef.current;
     if (asked.scope !== calScope) { asked.scope = calScope; asked.days = new Set(); }
 
-    let cancelled = false;
     const roomsN = Math.max(1, parseInt(sRooms, 10) || 1);
 
     // One request, covering CAL_DAYS days forward from `blockStart`.
@@ -2928,6 +2974,7 @@ export default function HotelDetail() {
       });
       // Hotel only: each day at the price SUNSKY sells the hotel alone for (Hotel Only margin).
       if (transport === 'hotel_only') qs.set('sell', 'hotel');
+      const ask = visible ? ++calAskRef.current : 0;
       if (visible) { setCalLoading(true); setCalError(false); }
       fetch(`${CONTRACTS_API}/contracts/hotel-price-calendar?${qs.toString()}`)
         // A 4xx/5xx that returns an HTML error page used to land in .catch() looking exactly
@@ -2955,9 +3002,9 @@ export default function HotelDetail() {
           // Let a failed block be retried rather than remembered as "asked and empty".
           for (let k = 0; k < CAL_DAYS; k++) asked.days.delete(addDaysISO(blockStart, k));
           // Kept as a classified failure, never a bare flag: it can only ever be SOURCE_ERROR.
-          if (visible && !cancelled) setCalError(fromFailure(e, { sources: ['price-calendar'] }));
+          if (visible && ask === calAskRef.current && askedRef.current.scope === calScope) setCalError(fromFailure(e, { sources: ['price-calendar'] }));
         })
-        .finally(() => { if (visible && !cancelled) setCalLoading(false); });
+        .finally(() => { if (visible && ask === calAskRef.current) setCalLoading(false); });
     };
 
     // Cover a week either side of the visible seven days, so a run of single-day steps never
@@ -2982,7 +3029,7 @@ export default function HotelDetail() {
     const rest = blocks.filter((b) => b !== onScreen);
     const warm = rest.length ? setTimeout(() => rest.forEach((b) => load(b, false)), 500) : null;
 
-    return () => { cancelled = true; if (warm) clearTimeout(warm); };
+    return () => { if (warm) clearTimeout(warm); };
   }, [useMatrix, hotelCode, destination, winStart, nights, sAdults, sChildren, sRooms, calScope, today, urlLive]);
 
   // Live prices only. There is deliberately NO demo fallback: this strip used to drop to a
@@ -2991,7 +3038,7 @@ export default function HotelDetail() {
   // like seven bookable days, and the day the traveller clicked carried no date to price.
   // Only the days priced under the CURRENT search count; anything left from a previous one is
   // ignored rather than shown next to freshly quoted days.
-  const stripLoading = useMatrix ? matrix.loading : calLoading;
+  const stripLoading = autoLanding || (useMatrix ? matrix.loading : calLoading);
   const stripReload = () => (useMatrix ? setMatrixReload((n) => n + 1) : setCalReload((n) => n + 1));
   // The arrows: one day for the hotel calendar, the next flight dates for the matrix.
   const stripCanBack = useMatrix ? !!matrixColumns.prev : canPageBack;
@@ -3133,7 +3180,10 @@ export default function HotelDetail() {
   // this ONE rule — before, the tick showed the link's date while the button still said "pick a
   // date", and only picking another day and back made it work.
   const urlDayChosen = !!(urlPkg && pickedISO && urlPkg.checkin === pickedISO);
-  const mustPickDay = pkgMode && useMatrix && !selectedISO && !urlDayChosen && !stayFixed;
+  // No cheapest date was found for a page opened without dates: the default one is nobody's choice,
+  // so Hotel Only selects nothing either (HD-05).
+  const noOwnDate = !selectedISO && !ovr.checkIn && (autoLanding || autoLand === 'missed');
+  const mustPickDay = (pkgMode && useMatrix && !selectedISO && !urlDayChosen && !stayFixed) || (!urlDayChosen && !stayFixed && noOwnDate);
   // Position of the picked day IN THE VISIBLE WEEK, for the highlight alone. -1 once the
   // traveller has paged away from it, which correctly leaves no bar selected on screen — and -1
   // while no day is selected (mustPickDay), so the strip never ticks a day the button ignores.
@@ -3185,7 +3235,9 @@ export default function HotelDetail() {
   // package on its own day, else the matrix's package for the day on screen (a date typed in the
   // search bar). It answers only its own stay (packageApplies); any other stay asks its dates.
   // Airports ticked anew here make a new question: the card's own package no longer answers it.
-  const cardPkgHere = !!urlPkg && ovr.origins === undefined && urlPkg.checkin === pickedISO && keepsStay(urlPkg);
+  const cardPkgCounts = !!urlPkg && ovr.origins === undefined && (!urlPkg.travelDays || matrixTravelDays === urlPkg.travelDays);
+  // Another trip length neither: that date's package of the new length does (its nights and flights).
+  const cardPkgHere = cardPkgCounts && urlPkg.checkin === pickedISO && keepsStay(urlPkg);
   const pkgOffer = !pkgMode ? null
     : (pkgPick || (cardPkgHere ? urlPkg : null) || pickedEntry?.pkg || null);
   // The date on screen is the matrix's package for it — also when it was never clicked: the
@@ -3194,7 +3246,7 @@ export default function HotelDetail() {
   // (and the checkout would have booked) 2 → 8 Jul, an 8-day trip, under "7 days" (Levent,
   // 16 Nov 2026, Delphin Diva). So adopt the package's nights as a click on the date does
   // (pickDay), keeping the trip length the matrix was asked for so it is not asked again.
-  const adoptNights = pkgMode && useMatrix && !stayFixed && !pkgPick && !(urlPkg && ovr.origins === undefined && urlPkg.checkin === pickedISO)
+  const adoptNights = pkgMode && useMatrix && !stayFixed && !pkgPick && !(cardPkgCounts && urlPkg.checkin === pickedISO)
     && pickedEntry?.pkg?.checkin === pickedISO && Number(pickedEntry.pkg.nights) > 0
     ? Number(pickedEntry.pkg.nights) : null;
   // The airport the offer on screen leaves from (HD-01, "Actief aanbod"): the one checked live, the
@@ -3240,6 +3292,20 @@ export default function HotelDetail() {
   // on screen (pickDay refuses re-picks, not the original selection), so the action card must
   // say so — not quote the stale cache estimate under a green "available" tick.
   const dayUnavailable = !!(pd && checkedEmpty.has(emptyKey(pd.iso)));
+  // ── HD-04: the selection changed after the first successful check ──
+  // `liveChecked` goes false with every committed change, so "post-live and not checked" IS the
+  // question still to be asked. It waits for the strip (stored prices): that says which package,
+  // airport and nights the date stands for. A date with nothing to sell is never asked. Stored
+  // hotel prices that could not be read say nothing about a stay: that one is asked all the same.
+  const calWait = !useMatrix && !urlLive && !pkgNoDates && !!winStart
+    && (calLoading || (cal.scope !== calScope && !calError));
+  const recheckWaits = matrix.loading || calWait || w2mChecking || (adoptNights != null && adoptNights !== nights);
+  const recheckPending = postLive && !liveChecked && !!pickedISO && !hotelOff && !dayUnavailable && (
+    recheckWaits ? (!mustPickDay || !!typedDay)
+      : !mustPickDay && (((usingLive || liveOnly) && !!pd) || (!pkgMode && !!calError)) && pickedEntry?.state !== 'NO_VALID_COMBINATION');
+  const recheckReady = recheckPending && !recheckWaits;
+  // What the page shows as "being checked or checked": the sections stay in place meanwhile.
+  const checkShown = liveChecked || recheckPending;
   // Whether the picked day carries a cache estimate at all. A lavender (un-cached) day has
   // price 0 — every card that would print "from €{pd.price}" must check this first, or a
   // failed live check quotes "from €0" as if it were a fare.
@@ -3365,6 +3431,9 @@ export default function HotelDetail() {
     else url.searchParams.delete('fromCard');
     if (stayFixed) url.searchParams.set('fixedStay', '1');
     else url.searchParams.delete('fixedStay');
+    // Dates the page chose by itself are looked up again after a refresh; the traveller's own are kept.
+    if (landed && urlCheckIn === landed.checkIn && nights === landed.nights) url.searchParams.set('auto', '1');
+    else if (autoMode && (ovr.checkIn || ovr.nights != null || selectedISO)) { url.searchParams.set('auto', 'day'); url.searchParams.delete('duration'); }
     if (ovr.originPicked && ovr.origin) url.searchParams.set('pickedFrom', ovr.origin);
     else url.searchParams.delete('pickedFrom');
     // Airports ticked anew here survive a refresh too.
@@ -3387,7 +3456,7 @@ export default function HotelDetail() {
     // price for a date the card never priced.
     if (urlCheckIn !== paramCheckIn || urlCheckOut !== paramCheckOut) url.searchParams.delete('total');
     if (url.toString() !== window.location.href) window.history.replaceState(window.history.state, '', url);
-  }, [filtersTouched, selectedISO, urlCheckIn, urlCheckOut, paramCheckIn, paramCheckOut, sAdults, sChildren, sRooms, sOccupancy, sChildAges, sChildDobs, nights, transport, origin, urlPkg, stayFixed, holdCardAirport, cardFrom, ovr.originPicked, ovr.origin, ovr.origins]);
+  }, [filtersTouched, selectedISO, urlCheckIn, urlCheckOut, paramCheckIn, paramCheckOut, sAdults, sChildren, sRooms, sOccupancy, sChildAges, sChildDobs, nights, transport, origin, urlPkg, stayFixed, holdCardAirport, cardFrom, ovr.originPicked, ovr.origin, ovr.origins, landed, autoMode, ovr.checkIn, ovr.nights]);
 
   // Only a REAL "from" figure goes in the message; `stayFrom` already refuses the €0 the price
   // cache returns for an uncosted day and the total of a search that has since been edited.
@@ -3450,9 +3519,12 @@ export default function HotelDetail() {
   // An explicit pick wins for as long as it is still on screen; otherwise the cheapest rate
   // the traveller can actually see. `roomGroups` and each group's boards are both sorted
   // cheapest-first, so that is the first board of the first group.
+  // HD-04: the room the traveller had chosen is not sold for the changed selection. Nothing takes
+  // its place by itself: they choose again, and until then there is no total and no booking.
+  const roomNeedsChoice = !!selectedRoom.gone && selectedRoom.live == null && roomGroups.length > 0;
   const liveIndex = (selectedRoom.live != null && visibleRateIndices.has(selectedRoom.live))
     ? selectedRoom.live
-    : (roomGroups[0]?.boards?.[0]?.index ?? null);
+    : roomNeedsChoice ? null : (roomGroups[0]?.boards?.[0]?.index ?? null);
 
   /**
    * The price every other room row is measured against: the rate the page is CURRENTLY quoting
@@ -3914,7 +3986,11 @@ export default function HotelDetail() {
   // "€172 lower", Best Nobel 25 Nov, CRL → CGN, Levent 5 Nov 2026), until CGN came in at €149.
   const probingNoFlight = transport === 'package' && !!liveFlights?.probing && !(liveFlights?.flights || []).length;
   const marginsPending = !marginsAsked && !!liveRoomsRaw?.rooms?.length;
-  const liveBusy = (transport === 'package' && (flightsChecking || probingNoFlight)) || roomsChecking || marginsPending;
+  const liveBusy = (transport === 'package' && (flightsChecking || probingNoFlight)) || roomsChecking || marginsPending || recheckPending;
+  // Another airport taken by the traveller is being checked: flights and rooms stay in place, but the
+  // price on screen is no longer the one they are choosing, so it is not shown and not booked (HD-04).
+  const airportChecking = transport === 'package' && !!liveFlights?.checkingAirport;
+  const priceBusy = liveBusy || airportChecking;
 
   // Hotel + flight only. The airport transfer is priced and added at the checkout now, so
   // this page never quotes a total that includes something it does not sell.
@@ -3937,8 +4013,9 @@ export default function HotelDetail() {
   // The price bar on a wide screen (HD-07.1): from the first confirmed price on, never before.
   // While a later check runs it stays, without a price and without a way to book.
   const [barSeen, setBarSeen] = useState(false);
-  const quoteLive = liveTotal != null && !liveBusy;
+  const quoteLive = liveTotal != null && !priceBusy;
   if (quoteLive && !barSeen) setBarSeen(true);
+  if (quoteLive && liveChecked && !postLive) setPostLive(true);
 
   // The package total this same room would make with another flight: its package margin follows
   // the flight (withRoomMargins), so a difference in fares is not the difference in price. The
@@ -4030,8 +4107,7 @@ export default function HotelDetail() {
   // parameters is dropped: keeping them would show a price for a search the traveller
   // has just changed. The calendar re-fetches on its own (these values are its deps).
   // Other airports ticked in the bar (HD-01): every date is priced again from exactly these, and the
-  // offer becomes the chosen date's winner among them. Date, length, party and meals stay. Nothing is
-  // asked live: the traveller checks the new offer.
+  // offer becomes the chosen date's winner among them. Date, length, party and meals stay.
   const applyAirports = (codes) => {
     const all = departureCodes.length > 1 && departureCodes.every((c) => codes.includes(c));
     const next = all ? [] : codes;
@@ -4043,14 +4119,60 @@ export default function HotelDetail() {
     }));
     setPkgPick(null);
     setFlightPick(null);
-    keepRoomRef.current = null;
+    holdRoom();
     setLiveChecked(false);
     invalidateRooms(); setLiveRooms(null);
     invalidateFlights(); setLiveFlights(null);
   };
 
+  // The room the traveller CHOSE goes along to the next check, which looks it up again (HD-04). A
+  // second change while a check still runs keeps the one already held; the page's own default does
+  // not go along, it is simply the cheapest again.
+  const holdRoom = () => {
+    if (liveRoom) keepRoomRef.current = postLive && selectedRoom.live != null ? liveRoom : null;
+    else if (!postLive) keepRoomRef.current = null;
+  };
+  // The same offer once more, for a changed room or board whose live prices have aged (HD-04).
+  const recheckOffer = (room) => {
+    keepRoomRef.current = room;
+    setLiveChecked(false);
+    invalidateRooms(); setLiveRooms(null);
+    invalidateFlights(); setLiveFlights(null);
+  };
+  const pricesAged = () => postLive && liveChecked && Date.now() - (liveRoomsRaw?.at || 0) > FLIGHT_CACHE_TTL_MS;
+  // Another meal plan: the chosen room stays when it is sold with it, else the traveller chooses.
+  const applyBoard = (id) => {
+    setOvr((p) => ({ ...p, board: id }));
+    const pref = BOARD_PREFS.find((b) => b.id === id);
+    const fits = (b) => !pref?.match || pref.match.test(`${b.boardLabel} ${b.boardCode || ''}`);
+    let room = liveRoom;
+    if (postLive && liveRoom && selectedRoom.live != null) {
+      const boards = allRoomGroups.find((g) => g.boards.some((b) => b.index === selectedRoom.live))?.boards || [];
+      const same = boards.find((b) => b.index === selectedRoom.live && fits(b)) || boards.find(fits);
+      room = same || null;
+      setSelectedRoom((p) => ({ ...p, live: same ? same.index : null, gone: !same }));
+    } else if (selectedRoom.live == null) room = null;
+    if (pricesAged()) recheckOffer(room);
+  };
+  const pickRoom = (rate) => {
+    setSelectedRoom((p) => ({ ...p, live: rate.index, gone: false }));
+    if (pricesAged()) recheckOffer(rate);
+  };
+
   const applyFilter = (rawPatchIn) => {
     if (rawPatchIn?.origins) { applyAirports(rawPatchIn.origins); return; }
+    // After the first check an unchanged value is no change, and a date of birth that keeps the age
+    // prices nothing: neither asks a supplier again.
+    if (postLive) {
+      const now = {
+        checkIn: pkgMode ? tripFrom : pickedISO, adults: String(sAdults), children: String(sChildren), rooms: String(sRooms),
+        childAges: sChildAges, occupancy: sOccupancy, transport,
+        nights: pkgMode && useMatrix ? matrixTravelDays - 1 : nights,
+      };
+      const ks = Object.keys(rawPatchIn);
+      if (ks.every((k) => k === 'childDobs')) { setOvr((p) => ({ ...p, ...rawPatchIn })); return; }
+      if (!mustPickDay && ks.every((k) => k in now && String(rawPatchIn[k]) === String(now[k] ?? ''))) return;
+    }
     // With a flight the date field is the DEPARTURE date (it shows tripFrom). The page's own
     // state is the hotel check-in, so a departure whose flight lands the next day maps to that
     // day's check-in, and the strip selects the departure that was typed rather than the one
@@ -4081,7 +4203,8 @@ export default function HotelDetail() {
         setPkgPick(null);
         setSelectedISO(day); setSelectedDep(day);
         setMCentre({ base: matrixBase, date: day });
-        keepRoomRef.current = liveRoom;
+        if (liveRoom || !postLive) keepRoomRef.current = liveRoom;
+        keepForFlightRef.current = true;
       }
       invalidateFlights();          // orphan any in-flight flight response
       // A new airport (or flights switched off) is the traveller's own new choice, and a flight
@@ -4092,6 +4215,8 @@ export default function HotelDetail() {
       if (nextTransport === 'hotel_only') {
         // Flights off: the flight leaves the price. The room stays.
         setLiveFlights(null);
+        // The room is sold under other terms without a flight, so it is asked again (HD-04).
+        if (postLive) { holdRoom(); setLiveChecked(false); invalidateRooms(); setLiveRooms(null); }
         return;
       }
       const checkin = pd?.iso || baseCheckIn;
@@ -4102,7 +4227,8 @@ export default function HotelDetail() {
       if (!liveChecked) { setLiveFlights(null); return; }
       // Hotel only → Incl. flight is a different holiday: the page goes back to "Check price &
       // availability" and asks the suppliers only when the traveller clicks (no hidden live
-      // call — Lowest Price by Entry §4, Levent 25 Oct 2026).
+      // call — Lowest Price by Entry §4, Levent 25 Oct 2026). After a first successful check it is
+      // asked by itself (HD-04).
       if (patch.transport === 'package' && transport !== 'package') {
         setLiveChecked(false); invalidateRooms(); setLiveRooms(null); setLiveFlights(null);
         return;
@@ -4119,7 +4245,7 @@ export default function HotelDetail() {
       ...(poolRaw && p.originPicked && (keys.includes('checkIn') || keys.includes('nights')) ? { originPicked: false } : {}),
       ...(keys.includes('checkIn') || keys.includes('nights') ? { fixedStay: false } : {}),
     }));
-    keepRoomRef.current = null;
+    holdRoom();
     if (!keys.every((k) => k === 'childDobs' || k === 'board')) setPkgPick(null);
     // Every live result was priced under the OLD parameters, so it goes — a rate fetched for
     // dates the traveller has just changed must never stay on screen, let alone be bookable.
@@ -4139,9 +4265,11 @@ export default function HotelDetail() {
     // arriving alongside an age the traveller just saved must not drop the picked day.
     const keepsTheDay = keys.every((k) => k === 'childAges' || k === 'childDobs' || k === 'nights');
     if (typedDep) { setSelectedISO(typedDep.iso); setSelectedDep(typedDep.departure); }
-    else if (!keepsTheDay) { setSelectedISO(null); setSelectedDep(null); }
+    // After the first check only another date moves the day: a saved party is checked on it.
+    else if (!keepsTheDay && (!postLive || keys.includes('checkIn'))) { setSelectedISO(null); setSelectedDep(null); }
+    if (keys.includes('checkIn')) setTypedDay(postLive && pkgMode && !typedDep ? patch.checkIn : null);
   };
-  const resetFilters = () => { setOvr({}); setPkgPick(null); setMAnchor({ base: null, date: null }); setMCentre({ base: null, date: null }); setSelectedISO(null); setSelectedDep(null); setWin({ base: null, start: null }); setLiveChecked(false); invalidateRooms(); setLiveRooms(null); invalidateFlights(); setLiveFlights(null); };
+  const resetFilters = () => { keepRoomRef.current = null; setTypedDay(null); setSelectedRoom({}); setOvr({}); setPkgPick(null); setMAnchor({ base: null, date: null }); setMCentre({ base: null, date: null }); setSelectedISO(null); setSelectedDep(null); setWin({ base: null, start: null }); setLiveChecked(false); invalidateRooms(); setLiveRooms(null); invalidateFlights(); setLiveFlights(null); };
 
   // The same figure as `liveTotal`, so the overview can never quote a package the rest of the
   // page refuses to book (a failed or unpriced flight check, or a flight still to be chosen).
@@ -4203,6 +4331,9 @@ export default function HotelDetail() {
   const ovDeposit = ovTotal != null
     ? computeDeposit(checkoutCfg || DEFAULT_PRICING, ovTotal, tripFrom, { kind: pkgMode ? 'package' : 'hotel', pax: roomDeltaPax })
     : null;
+  const shownBase = airportChecking ? null : ovBase;
+  const shownTotal = airportChecking ? null : ovTotal;
+  const shownDeposit = airportChecking ? null : ovDeposit;
   // "2027-01-27" → "27/01/2027": the balance date as SUNSKY prints every date.
   const ovDueDate = ovDeposit?.balanceDueDate ? ovDeposit.balanceDueDate.split('-').reverse().join('/') : '';
 
@@ -4223,6 +4354,7 @@ export default function HotelDetail() {
   const altSeqRef = useRef(0);
   // The room of a Hotel Only stay a flight is being added to: looked up again by the next check.
   const keepRoomRef = useRef(null);
+  const keepForFlightRef = useRef(false);
   const roomPickRef = useRef(selectedRoom);
   useEffect(() => { roomPickRef.current = selectedRoom; }, [selectedRoom]);
   const invalidateFlights = () => { flightSeqRef.current += 1; altSeqRef.current += 1; };
@@ -4237,11 +4369,19 @@ export default function HotelDetail() {
   const flightParty = splitFareTypes(Number(sAdults) || 2, sChildAges ? sChildAges.split(',') : []);
   const flightSearchKey = (from, checkin, checkout) =>
     `${from}|${checkin}|${checkout}|${flightParty.adults}|${flightParty.children}|${flightParty.infants}`;
-  const readFlightCache = (key) => {
-    const hit = flightCacheRef.current.get(key);
-    if (!hit) return null;
-    if (Date.now() - hit.at > FLIGHT_CACHE_TTL_MS) { flightCacheRef.current.delete(key); return null; }
-    return hit.data;
+  // One supplier question at a time and never the same one twice within the TTL: a question still
+  // being answered is shared, a real answer (`keep`) is reused, anything else is asked anew.
+  const askOnce = (key, ask, keep) => {
+    const cache = flightCacheRef.current;
+    const hit = cache.get(key);
+    if (hit && Date.now() - hit.at <= FLIGHT_CACHE_TTL_MS) return hit.answer;
+    const mine = { at: Date.now() };
+    mine.answer = ask().then(
+      (data) => { if (!keep(data) && cache.get(key) === mine) cache.delete(key); return data; },
+      (e) => { if (cache.get(key) === mine) cache.delete(key); throw e; },
+    );
+    cache.set(key, mine);
+    return mine.answer;
   };
   // The package's stay asks the package's flight dates and arrival airport (an overnight flight
   // leaves the day before check-in); every other stay asks its own dates (utils/packageHandoff).
@@ -4285,19 +4425,14 @@ export default function HotelDetail() {
   };
   const searchFlightsTo = (from, fq, to) => {
     const key = `${flightSearchKey(from, fq.depdate, fq.retdate)}|${to}`;
-    const cached = readFlightCache(key);
-    if (cached) return Promise.resolve(cached);
-    return axiosInstance.post('/flight-availability/search', {
+    return askOnce(key, () => axiosInstance.post('/flight-availability/search', {
       from, to, depdate: fq.depdate, retdate: fq.retdate,
       adults: flightParty.adults, children: flightParty.children, infants: flightParty.infants,
       // A package holiday: the backend returns only what the airport's connection policy allows.
       package: true,
-    }, { timeout: SUPPLIER_TIMEOUT }).then(({ data }) => {
       // Only a real answer is kept. A supplier that failed inside a 200 used to be cached for
       // five minutes, so "Try again" replayed the same failure without asking anyone.
-      if (!flightAnswerFailed(data)) flightCacheRef.current.set(key, { data, at: Date.now() });
-      return data;
-    });
+    }, { timeout: SUPPLIER_TIMEOUT }).then(({ data }) => data), (data) => !flightAnswerFailed(data));
   };
 
   const fetchFlights = (checkin, checkout, fromOverride = null) => {
@@ -4332,7 +4467,9 @@ export default function HotelDetail() {
     // list, the confirm looks for exactly these flights (no cap). Only from the package's own
     // departure airport, and only for its own stay.
     const confirmReq = pkgHere
-      ? axiosInstance.post('/flight-availability/cached-search/confirm', confirmBody(pkgHere, flightParty), { timeout: SUPPLIER_TIMEOUT }).then(({ data }) => data)
+      ? askOnce(`confirm|${JSON.stringify(confirmBody(pkgHere, flightParty))}`,
+        () => axiosInstance.post('/flight-availability/cached-search/confirm', confirmBody(pkgHere, flightParty), { timeout: SUPPLIER_TIMEOUT }).then(({ data }) => data),
+        (data) => !!data?.flight)
       : Promise.resolve(null);
     const asked = { from, checkin, checkout, askedPkg: pkgHere && pkgHere !== pkgOffer ? pkgHere : null };
     return Promise.allSettled([searchFlightsRaw(from, checkin, checkout, pkgHere || pkgOffer), confirmReq]).then(([searched, confirmed]) => {
@@ -4472,14 +4609,18 @@ export default function HotelDetail() {
 
   const pickDay = (iso, entry = null) => {
     if (!iso || checkedEmpty.has(emptyKey(iso))) return;
+    // The date already checked, clicked again: nothing changed, so nothing is asked (HD-04).
+    if (postLive && liveChecked && !mustPickDay && iso === pickedISO && (!entry?.departure || entry.departure === (selectedDep || tripFrom))) return;
+    setTypedDay(null);
+    holdRoom();
     if (useMatrix) {
       // A matrix date with flights and no room for any of their stays has nothing to sell.
       if (entry?.state === 'NO_VALID_COMBINATION') return;
       // Another date: a new trip, no longer the hotel stay a flight was added to.
-      if (stayFixed) { setOvr((p) => ({ ...p, fixedStay: false })); keepRoomRef.current = null; }
+      if (stayFixed) { setOvr((p) => ({ ...p, fixedStay: false })); if (!postLive) keepRoomRef.current = null; }
       // The date's own package. The results card's package stays when its own date is picked
       // again: that is the package the traveller came here for.
-      const own = !!(urlPkg && entry?.pkg && ovr.origins === undefined
+      const own = !!(cardPkgCounts && entry?.pkg
         && (poolSize < 2 || entry.pkg.from === urlPkg.from) && entry.pkg.checkin === urlPkg.checkin && entry.pkg.depdate === urlPkg.depdate);
       setPkgPick(own ? null : (entry?.pkg || null));
       // Its stay may be a night shorter or longer than the one on screen (flight times decide
@@ -4646,7 +4787,10 @@ export default function HotelDetail() {
     // selection as though it had been quoted for it. CHECKING carries no price here by
     // construction, so there is nothing to leak.
     setLiveRooms({ av: checking({ sources: ['hotel-availability'] }) });
-    searchRooms(checkin, checkout).then(({ data }) => {
+    const roomsKey = ['rooms', transport, checkin, checkout, sAdults, sChildren, sChildAges, sRooms].join('|');
+    askOnce(roomsKey,
+      () => searchRooms(checkin, checkout),
+      ({ data }) => readRoomsAnswer(data, checkin, checkout).av.state === AVAILABILITY.AVAILABLE).then(({ data }) => {
       // An answer for a selection the traveller has since moved off is dropped, not painted.
       if (roomsSeq !== roomsSeqRef.current) return;
       console.log('[Detail] hotel-availability response', data?.results);
@@ -4656,14 +4800,23 @@ export default function HotelDetail() {
       // to quote while the list below showed something else. `liveIndex` resolves the default
       // from what is actually on screen.
       // A flight added to a Hotel Only stay keeps that stay's room and board (REV D §4.3, H07).
+      // HD-04: so does the room the traveller had chosen, after any change.
       const kept = keepRoomRef.current;
-      keepRoomRef.current = null;
+      const forFlight = keepForFlightRef.current;
+      keepForFlightRef.current = false;
       const same = kept && rooms?.length
         ? findRateAgain(groupRoomsByBoard(rooms, i18n.language), kept, i18n.language) || findRateAgain(groupRoomsByBoard(rooms), kept)
         : null;
-      setSelectedRoom((p) => ({ ...p, live: same ? same.index : null }));
-      if (kept && rooms?.length && !same) showToast(t('flights.addedRoomGone', 'Your room cannot be booked together with a flight. Please choose a room.'), 'error');
-      setLiveRooms({ av, rooms, unpriced, cheapest });
+      // Chosen by the traveller and not sold here: they choose again, nothing replaces it. Held on to
+      // meanwhile, so the next change can still find it.
+      const gone = !!kept && !!rooms?.length && !same && roomPickRef.current.live != null;
+      if (!gone) keepRoomRef.current = null;
+      setSelectedRoom((p) => ({ ...p, live: same && (p.live != null || forFlight) ? same.index : null, gone }));
+      if (kept && rooms?.length && !same) {
+        showToast(forFlight ? t('flights.addedRoomGone', 'Your room cannot be booked together with a flight. Please choose a room.')
+          : t('rooms.chosenGone', 'The room you chose is not available for this selection. Choose another room.'), 'error');
+      }
+      setLiveRooms({ av, rooms, unpriced, cheapest, at: flightCacheRef.current.get(roomsKey)?.at ?? Date.now() });
       // The one and only door to the red card, the dead button and the grey bar, and it now
       // opens for a confirmed negative alone.
       if (av.state === AVAILABILITY.UNAVAILABLE) {
@@ -4711,6 +4864,39 @@ export default function HotelDetail() {
     checkAvailabilityForDay(pickedISO);
   };
 
+  // HD-04: after the first successful check, one check for what the traveller settled on. A short
+  // pause joins quick changes (three days clicked in a row) into one question; an answer to an
+  // older selection is dropped by the tickets above.
+  const recheckRef = useRef(null);
+  useEffect(() => { recheckRef.current = () => checkAvailabilityForDay(pickedISO); });
+  const recheckKey = [pickedISO, selectedDep, nights, transport, origin, poolRaw, ovr.originPicked, matrix.scope,
+    sAdults, sChildren, sChildAges, sRooms, pkgOffer?.from, pkgOffer?.depdate].join('|');
+  useEffect(() => {
+    if (!recheckReady) return undefined;
+    const wait = setTimeout(() => recheckRef.current(), RECHECK_PAUSE_MS);
+    return () => clearTimeout(wait);
+  }, [recheckReady, recheckKey]);
+  // A date from the calendar: its own package is picked as a click on the strip would.
+  useEffect(() => {
+    if (!typedDay || matrix.loading) return;
+    const day = matrix.days.find((d) => d.departure === typedDay);
+    if (day) pickDay(day.iso, day);
+    setTypedDay(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typedDay, matrix.loading]);
+  // The day the page opened on: selected on the strip, nothing asked from a supplier. A day of the
+  // traveller's own without a package is said, never swapped for another.
+  useEffect(() => {
+    if (!autoDay) return;
+    if (!pkgMode || selectedISO) { setAutoDay(null); return; }
+    if (matrix.loading || !matrix.scope) return;
+    const day = matrix.days.find((d) => d.departure === autoDay) || matrix.days.find((d) => d.iso === autoDay);
+    if (day?.pkg) pickDay(day.iso, day);
+    else if (autoMode === 'day' && matrix.days.length) setOwnDayMissing(true);
+    setAutoDay(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoDay, matrix.loading, matrix.scope, pkgMode]);
+
   // "Check again" on the amber card: the very same check as the button above the strip, plus
   // one line of toast once it settles. The card that carried the button is replaced by
   // whatever comes back, so without this a retry that failed again would look like nothing
@@ -4739,7 +4925,12 @@ export default function HotelDetail() {
     // Never hand off while flight/transfer availability is still loading — the
     // package contents (and the total) aren't final yet. The Book button is also
     // disabled in this state; this is the belt-and-braces guard.
-    if (flightsChecking) return;
+    if (priceBusy) return;
+    if (roomNeedsChoice) {
+      showToast(t('rooms.chosenGone', 'The room you chose is not available for this selection. Choose another room.'), 'info');
+      document.querySelector('.room-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
     // The flight they chose no longer fits (a filter excludes it, or a fresh answer no longer
     // has it), or their filters exclude every flight. Nothing is swapped in for them: the list
     // opens so they can choose again or change the filters, which is the only way on.
@@ -5038,7 +5229,7 @@ export default function HotelDetail() {
     return partyOn && ovTotal != null ? baseForParty(altTotal - ovPromoAmt, ovPax) - ovTotal : altTotal - liveTotal;
   };
 
-  const barOnDesktop = !dayUnavailable && !adultsOnlyBlocked && (quoteLive || (barSeen && liveBusy));
+  const barOnDesktop = !dayUnavailable && !adultsOnlyBlocked && (quoteLive || (barSeen && priceBusy));
   const barParty = [
     t('chips.adults', { count: Number(sAdults) || 2 }),
     Number(sChildren) > 0 ? t('overview.childrenCount', { count: Number(sChildren) }) : null,
@@ -5141,6 +5332,38 @@ export default function HotelDetail() {
       </div>
     );
   }
+
+  // "Hotel in het kort": label and value, under the hotel's introduction in the same card
+  // (Hotel Detail V1.1, HD-10.1). The board is absent until a stay has actually been priced:
+  // `info.boards` is empty on every hotel in the catalogue, so a default would be invented.
+  const checkInText = checkTimeText(checkTimeOf(info?.checkTimes, 'checkIn'), t);
+  const checkOutText = checkTimeText(checkTimeOf(info?.checkTimes, 'checkOut'), t);
+  const hotelFacts = [
+    stars > 0 && { label: t('info.glance.category', 'Category'), value: t('info.glance.starValue', { count: Math.min(stars, 5), defaultValue: `${Math.min(stars, 5)}-Star` }) },
+    glance.rooms && { label: t('info.glance.rooms', 'Rooms'), value: glance.rooms },
+    liveBoard && { label: t('info.glance.board', 'Board'), value: liveBoard },
+    glance.floors && { label: t('info.glance.floors', 'Floors'), value: glance.floors },
+    glance.renovated && { label: t('info.glance.renovated', 'Renovated'), value: glance.renovated },
+    !glance.renovated && glance.built && { label: t('info.glance.built', 'Built'), value: glance.built },
+    // Check-in / check-out as Hotelbeds states them (Remarks Filter V1.2 §9): only
+    // when the hotel record carries a reliable time, never a default (utils/checkTimes).
+    checkInText && { label: t('info.glance.checkIn', 'Check-in'), value: checkInText },
+    checkOutText && { label: t('info.glance.checkOut', 'Check-out'), value: checkOutText },
+  ].filter(Boolean);
+  const aboutText = !!(description || aboutHasRateInfo);
+  const factsBlock = hotelFacts.length >= 2 ? (
+    <div className="hi-factsblock">
+      <h3 className="hi-card-title">{t('info.glance.title', 'Hotel at a glance')}</h3>
+      <dl className="hi-facts">
+        {hotelFacts.map((fact) => (
+          <div className="hi-fact" key={fact.label}>
+            <dt>{fact.label}</dt>
+            <dd>{fact.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  ) : null;
 
   return (
     <div className="sd" ref={pageRef}>
@@ -5305,7 +5528,7 @@ export default function HotelDetail() {
                 availableCount={staySummary?.count ?? null}
                 touched={filtersTouched}
                 onChange={(patch) => applyFilter(withFlyingLength(patch))}
-                onBoardChange={(id) => setOvr((p) => ({ ...p, board: id }))}
+                onBoardChange={applyBoard}
                 onChildAges={(csv) => applyFilter({ childAges: csv })}
                 onChildDobs={(csv) => applyFilter({ childDobs: csv })}
                 onReset={resetFilters}
@@ -5343,6 +5566,17 @@ export default function HotelDetail() {
                       {t('chips.hotelOnly', 'Hotel only')}
                     </button>
                   </div>
+                </div>
+              )}
+              {/* Opened without a usable date: said, and the choice is the traveller's (HD-05). */}
+              {!pkgNoDates && mustPickDay && (autoLand === 'missed' || ownDayMissing) && (
+                <div className="fc-estimate" role="note">
+                  <span className="fc-estimate-ico" aria-hidden="true">{ICON.info}</span>
+                  <span className="fc-estimate-text">
+                    {ownDayMissing
+                      ? t('prices.ownDateNoPackage', { date: calDate(paramCheckIn), defaultValue: 'We have no holiday with flights for {{date}}. Choose another departure date.' })
+                      : t('prices.noCheapestDate', 'We could not find a lowest price in advance for this hotel. Choose a date yourself and check the price.')}
+                  </span>
                 </div>
               )}
               {/* No cached prices exist for this hotel on these dates, so say so plainly and put
@@ -5452,7 +5686,7 @@ export default function HotelDetail() {
                       // `sel` class and aria-pressed below; losing it throws a ReferenceError on
                       // every render and blanks the whole page, so it must stay above isLoading.
                       const sel = pickedIdx === i;
-                      const isLoading = sel && liveChecked && liveBusy;
+                      const isLoading = sel && checkShown && priceBusy;
                       // Live came back with rooms for THIS day — the only point in the flow where
                       // availability is a fact rather than a cached guess, so it gets its own
                       // colour. Every clause matters: still loading, an error, or zero rooms are
@@ -5715,12 +5949,14 @@ export default function HotelDetail() {
                           <p className="fc-unavail-sub">{t('prices.otherDatesMayBeAvailable', 'Other departure dates or travel periods may be available. Check the calendar and try another date or trip length.')}</p>
                             </>}
                         </div>
-                      ) : !liveChecked ? (
+                      ) : !checkShown ? (
                         <div className="fc-act">
                           <div className="fc-act-info">
                             <span className="fc-act-date">
-                              {mustPickDay
-                                ? t('prices.pickDateFirst', 'Choose a departure date in the calendar first.')
+                              {postLive
+                                ? t('prices.pickOtherDate', 'Choose an available departure date. The price is then checked automatically.')
+                                : mustPickDay
+                                ? (pkgMode ? t('prices.pickDateFirst', 'Choose a departure date in the calendar first.') : t('prices.pickStayDateFirst', 'Choose a check-in date in the calendar first.'))
                                 : pd.iso
                                 ? `${calDay(tripFrom)} ${calDate(tripFrom)} – ${calDay(tripTo)} ${calDate(tripTo)}`
                                 : `${pd.day} ${pd.date}`}
@@ -5733,9 +5969,11 @@ export default function HotelDetail() {
                               {tripDayLabel} · {hotelName}
                             </span>
                           </div>
+                          {!postLive && (
                           <button type="button" className="fc-cta" onClick={checkAvailability} disabled={mustPickDay}>
                             {t('actions.checkPriceAvailability', 'Check price & availability')}
                           </button>
+                          )}
                         </div>
                       ) : (roomsFailed && !liveBusy) ? (
                         /* The room check itself could not be made: a timeout, an outage, an
@@ -5768,17 +6006,18 @@ export default function HotelDetail() {
                                   holiday was available before anybody knew it was. In progress is a
                                   spinner, a failed check is amber, and the tick is earned only once
                                   rooms have actually come back. */}
-                              {liveBusy ? (
+                              {priceBusy ? (
                                 <span className="fc-res-mark fc-res-mark-busy" aria-hidden="true" />
-                              ) : (roomsUnsettled || packageNoFlight) ? (
+                              ) : (roomsUnsettled || packageNoFlight || roomNeedsChoice) ? (
                                 <svg className="fc-res-mark" width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#66768B" /><path d="M12 7.4v5.2" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" /><circle cx="12" cy="16.4" r="1.35" fill="#fff" /></svg>
                               ) : (
                                 <svg className="fc-res-mark" width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#147D4B" /><path d="M8 12l3 3 5-5" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
                               )}
                               <div className="av-head">
                                 <div className="avail-text">
-                                  {liveBusy ? t('prices.checkingLiveAvailability', 'Checking live availability…')
+                                  {priceBusy ? t('prices.checkingLiveAvailability', 'Checking live availability…')
                                     : packageNoFlight ? t('prices.noFlightThisDay', 'No flight on this day — pick another date or airport')
+                                    : roomNeedsChoice ? t('rooms.chooseAgain', 'Choose a room')
                                     : roomsPriceUnknown ? t('prices.priceStillToCheck', 'Price still to be checked')
                                     : roomsFailed ? (pdEstimate ? t('prices.showingEstimatedPrice', 'Showing estimated price') : t('prices.livePriceUnavailable', 'Live price unavailable'))
                                     : t('prices.holidayAvailable', 'Your holiday is available!')}
@@ -5787,18 +6026,22 @@ export default function HotelDetail() {
                                     a price that came back from the supplier is confirmed, an
                                     estimate off the cache is not, and neither is a check still
                                     running. */}
-                                <div className={`av-confirm${roomsUnsettled ? ' warn' : ''}${liveBusy ? ' busy' : ''}`}>
+                                <div className={`av-confirm${roomsUnsettled || roomNeedsChoice ? ' warn' : ''}${priceBusy ? ' busy' : ''}`}>
                                   <i className="av-dot" />
-                                  {liveBusy ? t('prices.askingHotelForRate', 'Asking the hotel for today’s rate')
+                                  {priceBusy ? t('prices.askingHotelForRate', 'Asking the hotel for today’s rate')
+                                    : roomNeedsChoice ? t('rooms.chosenGone', 'The room you chose is not available for this selection. Choose another room.')
                                     : roomsPriceUnknown ? t('prices.roomsWithoutPrice', 'Rooms are open, no price came back')
                                     : roomsFailed ? (pdEstimate ? t('prices.estimatedNotConfirmed', 'Estimated price — not confirmed') : t('prices.couldNotReachHotel', 'Could not reach the hotel'))
                                     : t('prices.liveAvailabilityConfirmed', 'Live availability and price confirmed')}
                                 </div>
+                                {quoteLive && (
+                                  <p className="av-auto">{t('prices.autoRecheck', 'If you change something, we check the price again automatically.')}</p>
+                                )}
 
                               </div>
                             </div>
 
-                            <div className={`av-price${boxMovedShown != null ? (boxMovedShown < 0 ? ' avail-moved-down' : ' avail-moved-up') : ''}`}>
+                            <div className={`av-price${boxMovedShown != null && !priceBusy ? (boxMovedShown < 0 ? ' avail-moved-down' : ' avail-moved-up') : ''}`}>
                               {/* A lavender day has no estimate — €0 is not a price and must
                                   never be printed as one. A quiet dash says "nothing to quote". */}
                               {/* While the live check runs, the figure under it is the last known (cached,
@@ -5808,7 +6051,7 @@ export default function HotelDetail() {
                               {/* No price at all while the check runs, not even the last known one
                                   (Levent, 6 Dec 2026): the figure appears once flight and hotel are
                                   both confirmed. The spinner below holds its place. */}
-                              {!liveBusy && !liveRoom && (
+                              {!priceBusy && !liveRoom && (
                                 <div className="av-price-label">{pdEstimate ? t('prices.estimatedPrice', 'Estimated price') : ''}</div>
                               )}
                               {/* PER PERSON is the headline, because that is the figure the fare
@@ -5817,7 +6060,7 @@ export default function HotelDetail() {
                                   actually pay is never left to be worked out. */}
                               <div className="av-price-row">
                                 <span className="avail-price-val">
-                                  {liveBusy
+                                  {priceBusy
                                     ? <span className="avail-spin" />
                                     : (boxNow != null || pdEstimate)
                                       ? <><small>{ccy}</small>{NBSP}{formatAmount(boxShown != null ? boxShownPP : ppOf(Number(pd.price)), 'compact')}<em>{stayOnly ? t('prices.stayTotal', 'total') : 'p.p.'}</em></>
@@ -5828,19 +6071,19 @@ export default function HotelDetail() {
                               {/* Amber, not red, when it rises. The holiday IS available — that is
                                   what the tick says — and the only thing that changed is the price.
                                   Stated per person, to match the figure above it. */}
-                              {boxPPMovedShown != null && (
+                              {boxPPMovedShown != null && !priceBusy && (
                                 <div className={`avail-move${boxPPMovedShown < 0 ? ' down' : ' up'}`}>
                                   {boxPPMovedShown < 0 ? ICON.arrowDown : ICON.arrowUp}
                                   <span><b>{pc(Math.abs(boxPPMovedShown))}{stayOnly ? '' : ' p.p.'}</b> {boxPPMovedShown < 0 ? t('prices.lowerAfterCheck', 'lower after live check') : t('prices.higherAfterCheck', 'higher after live check')}</span>
                                 </div>
                               )}
-                              {!liveBusy && checkedBagDropped && (
+                              {!priceBusy && checkedBagDropped && (
                                 <div className="avail-move up avail-bag-dropped" role="status">
                                   {ICON.checkedBag}
                                   <span>{t('prices.checkedBagNotSoldLive', 'Checked baggage is no longer included: no fare with checked baggage is sold live for this trip anymore. You can choose another flight below.')}</span>
                                 </div>
                               )}
-                              {!liveBusy && (liveRoom || pdEstimate) && (() => {
+                              {!priceBusy && (liveRoom || pdEstimate) && (() => {
                                 // Who the sum covers, in the words the rest of the page uses.
                                 const party = t('chips.adults', { count: availAdults, defaultValue: `${availAdults} adult${availAdults === 1 ? '' : 's'}` })
                                   + (availChildren > 0 ? t('rooms.childrenSuffixDot', { count: availChildren, defaultValue: ` · ${availChildren} child${availChildren === 1 ? '' : 'ren'}` }) : '');
@@ -5853,7 +6096,7 @@ export default function HotelDetail() {
                                 // bigger number. Anything not yet confirmed keeps the plain
                                 // "total for 2 adults", because "live" is a claim that only a
                                 // supplier answer may make.
-                                const confirmed = liveRoom && !liveBusy && boxNow != null;
+                                const confirmed = liveRoom && !priceBusy && boxNow != null;
                                 const caption = !confirmed
                                   ? t('prices.totalForAdults', { count: availAdults, defaultValue: `total for ${availAdults} adult${availAdults === 1 ? '' : 's'}` })
                                     + (availChildren > 0 ? t('rooms.childrenSuffixDot', { count: availChildren, defaultValue: ` · ${availChildren} child${availChildren === 1 ? '' : 'ren'}` }) : '')
@@ -5863,7 +6106,7 @@ export default function HotelDetail() {
                                       ? t('prices.totalLivePackagePriceFor', { party, defaultValue: `Total live package price for ${party}` })
                                       : t('prices.totalLiveRoomPriceFor', { party, defaultValue: `Total live room price for ${party}` });
                                 return (
-                                  <div className={`av-price-total${liveBusy ? ' av-price-known' : ''}${confirmed ? ' av-price-confirmed' : ''}`}>
+                                  <div className={`av-price-total${priceBusy ? ' av-price-known' : ''}${confirmed ? ' av-price-confirmed' : ''}`}>
                                     <span className="avail-forpax">{caption}</span>
                                     <span className="av-price-total-amt">
                                       {/* The estimate stays on screen struck through: the traveller
@@ -5878,13 +6121,13 @@ export default function HotelDetail() {
                               {/* Under the live price, not only in the Overview (UI-09): what the
                                   hotel collects on arrival for this rate, never part of the figure
                                   above. Not while a check runs: the rate it belongs to is not in. */}
-                              {liveRoom && !liveBusy && <LocalCosts cost={liveLocalCost} className="av-local-costs" />}
+                              {liveRoom && !priceBusy && <LocalCosts cost={liveLocalCost} className="av-local-costs" />}
                               {/* The state line, for every state but the confirmed one: there the
                                   caption above the total already says what the figure is, and the
                                   design ends the card on the amount. */}
-                              {(liveBusy || !liveRoom) && (
+                              {(priceBusy || !liveRoom) && (
                                 <div className="avail-you-low">
-                                  {liveBusy ? t('prices.checkingTodaysPrice', 'Checking today’s price…')
+                                  {priceBusy ? t('prices.checkingTodaysPrice', 'Checking today’s price…')
                                     : roomsPriceUnknown ? t('prices.priceUnknownRetry', 'No price came back for these dates, try the check again')
                                     : roomsFailed ? (pdEstimate ? t('prices.livePriceUnavailableEstimate', 'Live price unavailable — estimate shown') : t('prices.noEstimateTryAgain', 'No estimate for this day — try again'))
                                     : pdEstimate ? (pd?.lowest ? t('prices.lowestEstimatedPrice', 'Lowest estimated price') : t('prices.estimatedPrice', 'Estimated price'))
@@ -6012,7 +6255,7 @@ export default function HotelDetail() {
                   animation below is the ONE loader for the whole package, so no flight
                   skeleton competes with it. The section reappears — flights already loaded —
                   the moment both results are in. */}
-              {liveChecked && !dayUnavailable && !liveBusy && (
+              {checkShown && !dayUnavailable && !liveBusy && (
               <div className="flight-section reveal vis">
                 <div className="section-title"><span className="st-step">2</span> {t('flights.yourFlights', 'Your flights')}</div>
                 {transport === 'hotel_only' ? (
@@ -6258,12 +6501,12 @@ export default function HotelDetail() {
               {/* Rooms — live availability, revealed once the traveller checks a date.
                   An unavailable day has no rooms by definition — the red card already
                   says so, a "Choose your room: none found" section under it would nag. */}
-              {liveChecked && !dayUnavailable && (
+              {checkShown && !dayUnavailable && (
               <div className="room-section reveal vis">
                 {!liveBusy && <div className="section-title"><span className="st-step">3</span> {roomChosen
                   ? t('rooms.yourRoom', { count: roomsCount, defaultValue: roomsCount > 1 ? 'Your rooms' : 'Your room' })
                   : t('rooms.chooseYourRooms', { count: roomsCount, defaultValue: roomsCount > 1 ? 'Choose your rooms' : 'Choose your room' })}</div>}
-                {liveRooms ? (
+                {(liveRooms || recheckPending) ? (
                   liveBusy ? (
                     <RoomsLoading />
                   ) : (roomsFailed || (roomsUnsettled && !listGroups.length)) ? (
@@ -6276,7 +6519,7 @@ export default function HotelDetail() {
                   ) : boardFilterHidAll ? (
                     <div className="live-empty">
                       {ICON.board} {(() => { const bp = BOARD_PREFS.find((b) => b.id === boardPref); const label = bp ? boardPrefLabel(bp.id, bp.label) : ''; return t('rooms.noBoardRate', { board: label.toLowerCase(), defaultValue: `No ${label.toLowerCase()} rate at this hotel for these dates.` }); })()}
-                      <button type="button" className="filter-reset" style={{ marginLeft: 10 }} onClick={() => setOvr((p) => ({ ...p, board: '' }))}>{t('rooms.showAllMealPlans', 'Show all meal plans')}</button>
+                      <button type="button" className="filter-reset" style={{ marginLeft: 10 }} onClick={() => applyBoard('')}>{t('rooms.showAllMealPlans', 'Show all meal plans')}</button>
                     </div>
                   ) : listGroups.length ? (
                     <>
@@ -6416,7 +6659,7 @@ export default function HotelDetail() {
                                   // Keep the room the selection is leaving open, so the list
                                   // does not jump under the traveller's pointer.
                                   if (selGroupKey && selGroupKey !== g.key) setRoomOpen((p) => (p[selGroupKey] === undefined ? { ...p, [selGroupKey]: true } : p));
-                                  setSelectedRoom((p) => ({ ...p, live: b.index }));
+                                  pickRoom(b);
                                 }}
                               >
                                 <div className="room-radio" />
@@ -6606,6 +6849,8 @@ export default function HotelDetail() {
                           </div>
                         );
                       })()}
+                      {/* The room is known once checked; until then the row above says how many. */}
+                      {checkShown && (
                       <div className="overview-trip-row">
                         <span className="overview-trip-k">{ICON.bed}<span>{t('overview.rooms', 'Rooms')}</span></span>
                         <span className="overview-trip-v">
@@ -6633,6 +6878,7 @@ export default function HotelDetail() {
                         </span>
                         {liveRoom && !liveBusy && changeLink(t('overview.rooms', 'Rooms'), editRoom)}
                       </div>
+                      )}
                       {liveFlight?.baggage && (() => {
                         const checked = checkedAllowance(liveFlight.baggage);
                         const cabin = cabinAllowance(liveFlight.baggage);
@@ -6667,11 +6913,26 @@ export default function HotelDetail() {
                     {liveRoom && <NoCoolingOff className="overview-cooling" />}
                   </div>
 
+                  {/* Before the first check nothing is confirmed: the date's own "from" price, said to
+                      be indicative, and no price details, total or payment terms (HD-09.1). */}
+                  {!checkShown && (
+                    <div className="overview-from">
+                      <b>{fromPP != null && !mustPickDay
+                        ? (stayOnly
+                          ? t('overview.fromPriceStay', { price: pc(fromPP), defaultValue: 'From {{price}} for the whole stay' })
+                          : t('overview.fromPrice', { price: pc(fromPP), defaultValue: 'From {{price}} p.p.' }))
+                        : t('overview.notPricedYet', 'not priced yet')}</b>
+                      <span>{fromPP != null && !mustPickDay
+                        ? t('overview.indicative', 'Indicative. Check the current price and availability for the chosen date.')
+                        : t('overview.checkToKnow', 'Choose a date and check the current price and availability.')}</span>
+                    </div>
+                  )}
+                  {checkShown && (
                   <div className="overview-body">
                     <div className="overview-body-title">{t('overview.priceDetails', 'Price details')}</div>
                     {/* Was a hardcoded "4 × €361 p.p. — €1,444" for any hotel with no live
                         rate yet: a quote for a party size and a price nobody had asked for. */}
-                    {ovBase != null ? (
+                    {shownBase != null ? (
                       <>
                         <div className="overview-row overview-row-tight">
                           <span className="overview-row-label">{t('overview.travellersCount', 'Number of travellers')}</span>
@@ -6712,13 +6973,14 @@ export default function HotelDetail() {
                           above says it, per bag (Levent, batch 4). */}
                       {/* Only once there is a live price (Levent, 28 Oct 2026): before the
                           check there is no amount for "included" to belong to. */}
-                      {ovBase != null && (
+                      {shownBase != null && (
                         <div className="overview-extra">
                           {ICON.check}<span>{t('trust.noBookingFees', 'No booking fees')}</span><b>{t('baggage.included', 'Included')}</b>
                         </div>
                       )}
                     </div>
                   </div>
+                  )}
                   {/* The supplier's remarks for the checked rate, in full, between the price
                       details and the total (Levent, 20 Nov 2026). Only after a live check: before
                       it there is no rate for them to belong to. */}
@@ -6731,13 +6993,14 @@ export default function HotelDetail() {
                   {aboutRateInfo && adultsOnlyBlocked && (
                     <HotelInfoBox info={hotelInfo} localCharges={liveCharges} partyHasChildren={partyHasChildren} className="overview-hotel-info" />
                   )}
+                  {checkShown && (
                   <div className="overview-total">
                     <span className="overview-total-label">
                       <span className="overview-total-name">
                         {t('overview.totalToPay', 'Total trip price to pay to SUNSKY')}
                         <FilterHint text={t('overview.totalToPayHint', 'The full amount of this holiday for all travellers, including taxes. Costs you pay locally are not included.')} />
                       </span>
-                      {ovBase != null && (
+                      {shownBase != null && (
                         <em>{t('overview.forParty', {
                           party: t('chips.adults', { count: availAdults, defaultValue: `${availAdults} adult${availAdults === 1 ? '' : 's'}` })
                             + (availChildren > 0 ? t('rooms.childrenSuffixDot', { count: availChildren, defaultValue: ` · ${availChildren} child${availChildren === 1 ? '' : 'ren'}` }) : ''),
@@ -6746,14 +7009,15 @@ export default function HotelDetail() {
                       )}
                     </span>
                     <span className="overview-total-val">
-                      {ovTotal != null
-                        ? pf(ovTotal)
+                      {shownTotal != null
+                        ? pf(shownTotal)
                         : '—'}
                     </span>
                   </div>
+                  )}
                   {/* The average per person directly under the total, after any discount (Price
                       Display brief, 26 Nov 2026): the total ÷ the travellers, to the cent. */}
-                  {ovTotal != null && ovPax > 0 && (
+                  {shownTotal != null && ovPax > 0 && (
                     <div className="overview-pay overview-pay-avg">
                       <div className="overview-row overview-row-tight overview-row-avg" data-testid="average-per-person">
                         <span className="overview-row-label">
@@ -6761,28 +7025,28 @@ export default function HotelDetail() {
                           <FilterHint text={t('overview.averagePerPersonHint', 'The total above divided by the number of travellers, discounts included.')} />
                         </span>
                         <span className="overview-leader" />
-                        <span className="overview-row-val overview-row-val-plain">{pf(Math.round((ovTotal / ovPax) * 100) / 100)} p.p.</span>
+                        <span className="overview-row-val overview-row-val-plain">{pf(Math.round((shownTotal / ovPax) * 100) / 100)} p.p.</span>
                       </div>
                     </div>
                   )}
                   {/* How the total is paid, only when the deposit rule splits it: the deposit
                       the checkout will take now and the balance it leaves. Both computed by the
                       checkout's own arithmetic, so the two pages can never disagree. */}
-                  {ovDeposit && (
+                  {shownDeposit && (
                     <div className="overview-pay">
                       <div className="overview-row overview-row-pay">
                         <span className="overview-row-label overview-row-label-stack">
                           <b>
                             {t('overview.deposit', 'Deposit')}
-                            <FilterHint text={ovDeposit.type === 'fixed'
+                            <FilterHint text={shownDeposit.type === 'fixed'
                               ? t('overview.depositHintFixed', 'A fixed deposit for the whole booking, payable when you book. You can also pay everything at once.')
-                              : ovDeposit.type === 'perPerson'
+                              : shownDeposit.type === 'perPerson'
                                 ? t('overview.depositHintPerPerson', 'A deposit per traveller, payable when you book. You can also pay everything at once.')
-                                : t('overview.depositHint', { percent: ovDeposit.percent, defaultValue: `${ovDeposit.percent}% of the trip price, payable when you book.` })} />
+                                : t('overview.depositHint', { percent: shownDeposit.percent, defaultValue: `${shownDeposit.percent}% of the trip price, payable when you book.` })} />
                           </b>
                           <em>{t('overview.depositSub', 'When completing your booking')}</em>
                         </span>
-                        <span className="overview-row-val overview-row-val-plain">{pf(ovDeposit.amount)}</span>
+                        <span className="overview-row-val overview-row-val-plain">{pf(shownDeposit.amount)}</span>
                       </div>
                       <div className="overview-row overview-row-pay">
                         <span className="overview-row-label overview-row-label-stack">
@@ -6794,7 +7058,7 @@ export default function HotelDetail() {
                             ? t('overview.balanceDueBy', { date: ovDueDate, defaultValue: 'Payable by {{date}}' })
                             : t('overview.balanceSub', 'Payable under the payment terms')}</em>
                         </span>
-                        <span className="overview-row-val overview-row-val-plain">{pf(ovDeposit.balance)}</span>
+                        <span className="overview-row-val overview-row-val-plain">{pf(shownDeposit.balance)}</span>
                       </div>
                     </div>
                   )}
@@ -6802,7 +7066,7 @@ export default function HotelDetail() {
                       be paid at the hotel, to the cent, between the price and the button. A
                       rate without a known amount gets the general line instead (client design,
                       Nov 2026): the charge is named as possible, never as a figure. */}
-                  {ovBase != null && (liveLocalCost
+                  {shownBase != null && (liveLocalCost
                     ? (liveLocalCost.kind === 'known' ? (
                       // A known amount sits in a row like the others, label left and amount right
                       // (26 Nov 2026: printed right-aligned under the average, it read as a footnote
@@ -6835,8 +7099,9 @@ export default function HotelDetail() {
                       </div>
                     ))}
                   <div className="overview-book-wrap">
-                    <button className="overview-book-btn" onClick={goCheckout} disabled={flightsChecking}>
-                      {flightsChecking ? <>{t('overview.checkingFlightPrices', 'Checking flight prices…')}</>
+                    <button className="overview-book-btn" onClick={goCheckout} disabled={priceBusy}>
+                      {priceBusy ? <>{t('prices.priceBeingChecked', 'Price is being checked…')}</>
+                        : roomNeedsChoice ? <>{t('rooms.chooseAgain', 'Choose a room')} {ICON.arrow}</>
                         : flightNeedsChoice ? <>{t('flights.choice.chooseFlight', 'Choose a flight')} {ICON.arrow}</>
                         : ovBase == null ? <>{t('actions.checkAvailability', 'Check availability')} {ICON.arrow}</>
                         : <>{t('overview.continueToCheckout', 'Continue to checkout')} {ICON.arrow}</>}
@@ -6859,7 +7124,7 @@ export default function HotelDetail() {
                     on it. Nothing to say → the block does not render. */}
                 {(description || hasPhotos || aboutHasRateInfo) && (
                   <section className="hi-card hi-about">
-                    {(description || aboutHasRateInfo) && (
+                    {aboutText && (
                       <div className="hi-about-copy">
                         <div className="hi-card-head">
                           <div className="hi-card-icon">{ICON.info}</div>
@@ -6875,6 +7140,7 @@ export default function HotelDetail() {
                             <S size={14} sw={2.5}><path d="M9 6l6 6-6 6" /></S>
                           </button>
                         )}
+                        {factsBlock}
                       </div>
                     )}
 
@@ -6916,44 +7182,7 @@ export default function HotelDetail() {
                     Renders nothing at all when the CMS has no text for this hotel. */}
                 <HotelSeoBlock block={seoBlock} hotelName={hotelName} icon={ICON.info} />
 
-                {/* ── Hotel at a glance ───────────────────────────────────────
-                    Board is deliberately absent until a stay has actually been priced.
-                    `info.boards` is empty on every hotel in the catalogue, so the old
-                    `hotel?.board || 'All inclusive'` printed "All Inclusive" on hotels
-                    that sell nothing of the sort, on every cold visit to this page. */}
-                {(() => {
-                  const checkInText = checkTimeText(checkTimeOf(info?.checkTimes, 'checkIn'), t);
-                  const checkOutText = checkTimeText(checkTimeOf(info?.checkTimes, 'checkOut'), t);
-                  const tiles = [
-                    stars > 0 && { icon: 'star', label: t('info.glance.category', 'Category'), value: t('info.glance.starValue', { count: Math.min(stars, 5), defaultValue: `${Math.min(stars, 5)}-Star` }) },
-                    glance.rooms && { icon: 'bed', label: t('info.glance.rooms', 'Rooms'), value: glance.rooms },
-                    liveBoard && { icon: 'board', label: t('info.glance.board', 'Board'), value: liveBoard },
-                    glance.floors && { icon: 'floors', label: t('info.glance.floors', 'Floors'), value: glance.floors },
-                    glance.renovated && { icon: 'reno', label: t('info.glance.renovated', 'Renovated'), value: glance.renovated },
-                    !glance.renovated && glance.built && { icon: 'cal', label: t('info.glance.built', 'Built'), value: glance.built },
-                    // Check-in / check-out as Hotelbeds states them (Remarks Filter V1.2 §9): only
-                    // when the hotel record carries a reliable time, never a default (utils/checkTimes).
-                    checkInText && { icon: 'clock', label: t('info.glance.checkIn', 'Check-in'), value: checkInText },
-                    checkOutText && { icon: 'clock', label: t('info.glance.checkOut', 'Check-out'), value: checkOutText },
-                  ].filter(Boolean);
-                  return tiles.length >= 2 && (
-                    <section className="hi-card">
-                      <div className="hi-card-head">
-                        <div className="hi-card-icon">{FAC_SVG.info}</div>
-                        <h3 className="hi-card-title">{t('info.glance.title', 'Hotel at a glance')}</h3>
-                      </div>
-                      <div className="hi-glance">
-                        {tiles.map((tile) => (
-                          <div className="hi-glance-tile" key={tile.label}>
-                            <div className="hi-glance-icon">{GLANCE_SVG[tile.icon]}</div>
-                            <div className="hi-glance-value">{tile.value}</div>
-                            <div className="hi-glance-label">{tile.label}</div>
-                          </div>
-                        ))}
-                      </div>
-                    </section>
-                  );
-                })()}
+                {!aboutText && factsBlock && <section className="hi-card">{factsBlock}</section>}
 
                 {/* ── Location & surroundings ─────────────────────────────── */}
                 {(info?.address || info?.latitude) && (
@@ -7381,19 +7610,20 @@ export default function HotelDetail() {
 
                         <div className="hf-grid">
                           {shown.map((cat) => {
-                            const ITEMS_COLLAPSED = 5;
                             const open = openCats.has(cat.key);
-                            const items = open ? cat.items : cat.items.slice(0, ITEMS_COLLAPSED);
-                            const more = cat.items.length - ITEMS_COLLAPSED;
                             return (
-                              <div className={`hf-card hf-card--${cat.key}`} key={cat.key}>
-                                <div className="hf-card-head">
-                                  <div className="hf-card-icon">{FAC_SVG[cat.icon] || FAC_SVG.check}</div>
-                                  <h5 className="hf-card-title">{t(`facilities.category.${cat.key}`, cat.title)}</h5>
-                                  <span className="hf-card-count">{cat.items.length}</span>
-                                </div>
-                                <ul className="hf-list">
-                                  {items.map((item) => (
+                              /* One row per category; its head opens the whole list (HD-10.2). */
+                              <div className={`hf-card hf-card--${cat.key}${open ? ' open' : ''}`} key={cat.key}>
+                                <h5 className="hf-card-title">
+                                  <button type="button" className="hf-card-head" aria-expanded={open} aria-controls={`hf-${cat.key}`} onClick={() => toggleCat(cat.key)}>
+                                    <span className="hf-card-icon">{FAC_SVG[cat.icon] || FAC_SVG.check}</span>
+                                    <span className="hf-card-name">{t(`facilities.category.${cat.key}`, cat.title)}</span>
+                                    <span className="hf-card-count">{cat.items.length}</span>
+                                    <span className="hf-card-chev" aria-hidden="true"><S size={16} sw={2.5}><path d="M6 9l6 6 6-6" /></S></span>
+                                  </button>
+                                </h5>
+                                <ul className="hf-list" id={`hf-${cat.key}`} hidden={!open}>
+                                  {cat.items.map((item) => (
                                     <li className="hf-item" key={item.key || item.name}>
                                       <span className="hf-item-tick">{FAC_SVG.check}</span>
                                       <span className="hf-item-name">
@@ -7403,12 +7633,6 @@ export default function HotelDetail() {
                                     </li>
                                   ))}
                                 </ul>
-                                {more > 0 && (
-                                  <button className="hf-more" onClick={() => toggleCat(cat.key)}>
-                                    {open ? t('actions.showLess', 'Show less') : t('facilities.moreCount', { count: more, defaultValue: `+ ${more} more` })}
-                                    <S size={13} sw={2.5}><path d={open ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'} /></S>
-                                  </button>
-                                )}
                               </div>
                             );
                           })}
@@ -7512,14 +7736,14 @@ export default function HotelDetail() {
       {/* The one price bar: always on phones and tablets, on a wide screen once a live price is
           confirmed (HD-07.1). Same total and same button action as the overview above. */}
       <div className={`mbar${barOnDesktop ? ' mbar-live' : ''}`}>
-        <div className={`mbi${liveBusy && flightsChecking ? ' mbi-busy' : ''}`}>
+        <div className={`mbi${priceBusy ? ' mbi-busy' : ''}`}>
           <div className="mbt">
             <b>{hotelName}</b>
             <span>{[niceDate(tripFrom) && niceDate(tripTo) ? `${niceDate(tripFrom)} – ${niceDate(tripTo)}` : null, tripDayLabel, barParty].filter(Boolean).join(' · ')}</span>
           </div>
           {/* No price at all while the live check runs, not even the last known one (Levent,
               6 Dec 2026): the bar says what is happening, as the check panel does. */}
-          {liveBusy ? (
+          {priceBusy ? (
             <div className="mbp mbp-busy"><small>{t('prices.checkingTodaysPrice', 'Checking today’s price…')}</small></div>
           ) : (
           <div className="mbp"><small>{liveTotal != null ? t('sidebar.tripTotal', 'Total trip price') : fromPP != null ? (stayOnly ? t('sidebar.stayTotalFrom', 'total stay from') : t('sidebar.perPersonFrom', 'per person from')) : t('sidebar.noPriceYet', 'no price yet')}</small>{liveTotal != null
@@ -7531,8 +7755,8 @@ export default function HotelDetail() {
             )}
           </div>
           )}
-          <button className="mbc" onClick={goCheckout} disabled={liveBusy || dayUnavailable}>
-            {liveBusy ? t('sidebar.checkingShort', 'Checking…') : dayUnavailable ? t('sidebar.notAvailableShort', 'Not available') : `${flightNeedsChoice ? t('flights.choice.chooseFlight', 'Choose a flight') : liveTotal != null ? t('sidebar.continueBooking', 'Continue booking') : t('sidebar.checkPrice', 'Check price')} →`}
+          <button className="mbc" onClick={goCheckout} disabled={priceBusy || dayUnavailable}>
+            {priceBusy ? t('sidebar.checkingShort', 'Checking…') : dayUnavailable ? t('sidebar.notAvailableShort', 'Not available') : `${roomNeedsChoice ? t('rooms.chooseAgain', 'Choose a room') : flightNeedsChoice ? t('flights.choice.chooseFlight', 'Choose a flight') : liveTotal != null ? t('sidebar.continueBooking', 'Continue booking') : t('sidebar.checkPrice', 'Check price')}`}{!priceBusy && !dayUnavailable && <span className="mbc-arrow" aria-hidden="true"> →</span>}
           </button>
         </div>
       </div>

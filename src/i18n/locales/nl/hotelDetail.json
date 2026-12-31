@@ -307,7 +307,7 @@
       "floors": "Verdiepingen",
       "renovated": "Gerenoveerd",
       "rooms": "Kamers",
-      "starValue": "{{count}}-sterren",
+      "starValue": "{{count}} sterren",
       "timeFrom": "vanaf {{time}}",
       "title": "Hotel in het kort"
     },
@@ -451,7 +451,11 @@
     "handLuggageIncluded": "Handbagage inbegrepen",
     "lead": "Controleer je reisgegevens en totaalprijs",
     "notAvailableDate": "Niet beschikbaar voor deze datum",
-    "notPricedYet": "nog niet geprijsd",
+    "notPricedYet": "Prijs nog niet bekend",
+    "checkToKnow": "Kies een datum en controleer de actuele prijs en beschikbaarheid.",
+    "fromPrice": "Vanaf {{price}} p.p.",
+    "fromPriceStay": "Vanaf {{price}} voor het hele verblijf",
+    "indicative": "Indicatief. Controleer de actuele prijs en beschikbaarheid bij de gekozen datum.",
     "priceDetails": "Prijsdetails",
     "roomsCount_one": "{{count}} kamer",
     "roomsCount_other": "{{count}} kamers",
@@ -500,8 +504,11 @@
   },
   "prices": {
     "pickDateFirst": "Kies eerst een vertrekdatum in de kalender.",
+    "pickStayDateFirst": "Kies eerst een incheckdatum in de kalender.",
     "noPackageDatesHere": "Geen vakantie met vlucht rond deze data.",
     "noPackageAtAll": "We vonden geen pakketreis met vlucht voor dit hotel. Je kunt wel enkel het hotel boeken.",
+    "ownDateNoPackage": "We hebben geen vakantie met vlucht op {{date}}. Kies een andere vertrekdatum.",
+    "noCheapestDate": "We konden vooraf geen laagste prijs voor dit hotel vinden. Kies zelf een datum en controleer de prijs.",
     "tryCheapestPackage": "Ga naar de goedkoopste vakantie met vlucht in dit hotel, of kies andere data.",
     "showCheapestPackage": "Toon goedkoopste vakantie met vlucht",
     "noFlightThisDay": "Geen vlucht op deze dag — kies een andere datum of luchthaven",
@@ -623,7 +630,10 @@
     "checkedAgain": "Beschikbaarheid en prijs opnieuw gecontroleerd",
     "notAvailableForPeriod": "Deze vakantie is voor de gekozen reisperiode momenteel niet beschikbaar.",
     "otherDatesMayBeAvailable": "Andere vertrekdatums of reisperiodes kunnen wel beschikbaar zijn. Bekijk de kalender en probeer een andere datum of reisduur.",
-    "activeOffer": "Actief aanbod: {{airport}}"
+    "activeOffer": "Actief aanbod: {{airport}}",
+    "pickOtherDate": "Kies een beschikbare vertrekdatum. De prijs wordt dan automatisch gecontroleerd.",
+    "priceBeingChecked": "Prijs wordt gecontroleerd…",
+    "autoRecheck": "Wijzig je iets, dan controleren we de prijs automatisch opnieuw."
   },
   "rooms": {
     "allTaxesIncluded": "Alle prijzen zijn inclusief belastingen en kosten.",
@@ -672,7 +682,9 @@
     "knockingOnDoor": "We kloppen aan bij het hotel",
     "readingRates": "De live tarieven van vandaag worden opgehaald",
     "sortingBoards": "Verzorgingsopties worden gesorteerd, goedkoopste eerst",
-    "showNextRooms_one": "Toon nog 1 kamer"
+    "showNextRooms_one": "Toon nog 1 kamer",
+    "chosenGone": "De gekozen kamer is niet beschikbaar voor deze keuze. Kies een andere kamer.",
+    "chooseAgain": "Kies een kamer"
   },
   "sidebar": {
     "continueBooking": "Verder boeken",

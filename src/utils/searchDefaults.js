@@ -67,5 +67,8 @@ export function hotelDetailHref(hotel, ctx) {
   if (hotel.img)             qs.set('img', hotel.img);
   if (hotel.loc)             qs.set('loc', String(hotel.loc).trim());
   if (hotel.stars)           qs.set('stars', String(hotel.stars));
+  // auto=1: the dates above are a default, not a choice, so the hotel page opens on the hotel's
+  // cheapest dates instead (HD-05).
+  if (!own)                  qs.set('auto', '1');
   return `/hotel/${encodeURIComponent(String(code).trim())}?${qs.toString()}`;
 }

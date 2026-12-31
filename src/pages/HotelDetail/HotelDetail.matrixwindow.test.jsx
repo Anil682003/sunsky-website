@@ -320,4 +320,68 @@ describe('departure airports as a set (HD-01)', () => {
     expect([q.get('origins'), q.get('origin'), q.get('pickedFrom')]).toEqual(['FRA,DUS', 'DUS', null]);
     expect(liveChecks()).toHaveLength(0);
   });
+
+  // HD-04: after the first successful check.
+  const flightsFor = (b) => ({ data: { results: { airtuerk: { available: true, flights: [{
+    totalPrice: 400, currency: 'EUR', flightKeys: ['k'], baggage: { checkedKg: 20, checkedPieces: 0, handKg: 8 },
+    outbound: { legs: [{ from: b.from, to: b.to, airline: 'XQ', flightNumber: 'XQ1', departure: `${b.depdate}T08:00:00`, arrival: `${b.depdate}T12:00:00`, duration: 200 }] },
+    inbound: { legs: [{ from: b.to, to: b.from, airline: 'XQ', flightNumber: 'XQ2', departure: `${b.retdate}T12:00:00`, arrival: `${b.retdate}T16:00:00`, duration: 200 }] },
+  }] } } } });
+  const checked = async (user, c) => {
+    const base = post.getMockImplementation();
+    post.mockImplementation((u, b) => (String(u).includes('flight-availability/search') ? Promise.resolve(flightsFor(b)) : base(u, b)));
+    await user.click(await screen.findByRole('button', { name: /prijs & beschikbaarheid controleren/i }));
+    await done(c);
+  };
+  const done = (c) => waitFor(() => expect(c.querySelector('.overview-total-val').textContent).toMatch(/\d/));
+  const trips = () => flightSearches().map((f) => `${f.from} ${f.depdate}`);
+
+  it('after a check, other airports are checked once by themselves, for the winner of the same date', async () => {
+    const user = userEvent.setup();
+    const { container: c } = renderPage();
+    await waitFor(() => expect(stripDates()).toEqual(around(START)));
+    await checked(user, c);
+    expect(trips()).toEqual([`FRA ${START}`]);
+    await user.click(field());
+    await user.click(tick('FRA'));
+    await user.click(tick('AMS'));
+    await new Promise((r) => setTimeout(r, 600));
+    expect(trips()).toHaveLength(1);                       // ticking alone asks nothing
+    // Without Frankfurt every date is won by Düsseldorf.
+    get.mockImplementation((url, opts) => {
+      if (!String(url).includes('package-matrix')) return Promise.resolve({ data: {} });
+      const m = JSON.parse(JSON.stringify(matrixAround(opts.params.date)).replaceAll('"FRA"', '"DUS"'));
+      return Promise.resolve({ data: m });
+    });
+    await user.click(screen.getByRole('button', { name: 'Toepassen' }));
+    expect(screen.queryByRole('button', { name: /prijs & beschikbaarheid controleren/i })).toBeNull();
+    await waitFor(() => expect(trips()).toHaveLength(2));
+    expect(matrixCalls().at(-1)).toMatchObject({ origins: 'AMS,DUS', date: START });
+    await done(c);
+    await new Promise((r) => setTimeout(r, 600));
+    expect(trips()).toHaveLength(2);
+  });
+
+  it('after a check, another trip length is checked once by itself on the same departure', async () => {
+    const user = userEvent.setup();
+    const { container: c } = renderPage();
+    await waitFor(() => expect(stripDates()).toEqual(around(START)));
+    await checked(user, c);
+    const n = matrixCalls().length;
+    // The packages of the new length have six hotel nights (their flights decide that).
+    get.mockImplementation((url, opts) => {
+      if (!String(url).includes('package-matrix')) return Promise.resolve({ data: {} });
+      const m = matrixAround(opts.params.date);
+      m.cells.forEach((x) => { x.stay = { ...x.stay, checkout: addDays(x.date, 6), nights: 6 }; x.flight.inbound = { departureDate: addDays(x.date, 6), legs: legs('AYT', x.departureAirport, `${addDays(x.date, 6)}T12:00:00`) }; });
+      return Promise.resolve({ data: m });
+    });
+    await user.click(screen.getByRole('button', { name: /^9 dagen/ }));
+    await waitFor(() => expect(matrixCalls().length).toBeGreaterThan(n));
+    const stays = () => liveChecks().filter(([u]) => String(u).includes('/search')).map(([, b]) => `${b.checkin} ${b.checkout}`);
+    await waitFor(() => expect(stays()).toHaveLength(2));
+    await done(c);
+    await new Promise((r) => setTimeout(r, 600));
+    expect(stays()).toEqual([`${START} ${addDays(START, 7)}`, `${START} ${addDays(START, 6)}`]);
+    expect(c.querySelector('.fc-col.sel').getAttribute('aria-label')).toMatch(/live prijs/);
+  });
 });

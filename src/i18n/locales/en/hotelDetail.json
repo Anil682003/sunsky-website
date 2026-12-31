@@ -307,7 +307,7 @@
       "floors": "Floors",
       "renovated": "Renovated",
       "rooms": "Rooms",
-      "starValue": "{{count}}-Star",
+      "starValue": "{{count}} stars",
       "timeFrom": "from {{time}}",
       "title": "Hotel at a glance"
     },
@@ -451,7 +451,11 @@
     "handLuggageIncluded": "Hand luggage included",
     "lead": "Check your travel details and total price",
     "notAvailableDate": "Not available for this date",
-    "notPricedYet": "not priced yet",
+    "notPricedYet": "Price not known yet",
+    "checkToKnow": "Choose a date and check the current price and availability.",
+    "fromPrice": "From {{price}} p.p.",
+    "fromPriceStay": "From {{price}} for the whole stay",
+    "indicative": "Indicative. Check the current price and availability for the chosen date.",
     "priceDetails": "Price details",
     "roomsCount_one": "{{count}} room",
     "roomsCount_other": "{{count}} rooms",
@@ -500,8 +504,11 @@
   },
   "prices": {
     "pickDateFirst": "Choose a departure date in the calendar first.",
+    "pickStayDateFirst": "Choose a check-in date in the calendar first.",
     "noPackageDatesHere": "No holiday with flights around these dates.",
     "noPackageAtAll": "We found no package with flights for this hotel. You can still book the hotel only.",
+    "ownDateNoPackage": "We have no holiday with flights for {{date}}. Choose another departure date.",
+    "noCheapestDate": "We could not find a lowest price in advance for this hotel. Choose a date yourself and check the price.",
     "tryCheapestPackage": "Jump to this hotel’s cheapest holiday with flights, or choose other dates.",
     "showCheapestPackage": "Show cheapest holiday with flights",
     "noFlightThisDay": "No flight on this day — pick another date or airport",
@@ -623,7 +630,10 @@
     "checkedAgain": "Availability and price checked again",
     "notAvailableForPeriod": "This holiday is currently not available for the chosen travel period.",
     "otherDatesMayBeAvailable": "Other departure dates or travel periods may be available. Check the calendar and try another date or trip length.",
-    "activeOffer": "Active offer: {{airport}}"
+    "activeOffer": "Active offer: {{airport}}",
+    "pickOtherDate": "Choose an available departure date. The price is then checked automatically.",
+    "priceBeingChecked": "Price is being checked…",
+    "autoRecheck": "If you change something, we check the price again automatically."
   },
   "rooms": {
     "allTaxesIncluded": "All prices include taxes, fees and charges.",
@@ -672,7 +682,9 @@
     "knockingOnDoor": "Knocking on the hotel's door",
     "readingRates": "Reading back today's live rates",
     "sortingBoards": "Sorting the boards, cheapest first",
-    "showNextRooms_one": "Show 1 more room"
+    "showNextRooms_one": "Show 1 more room",
+    "chosenGone": "The room you chose is not available for this selection. Choose another room.",
+    "chooseAgain": "Choose a room"
   },
   "sidebar": {
     "continueBooking": "Continue booking",

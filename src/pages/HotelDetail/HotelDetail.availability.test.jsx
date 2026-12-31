@@ -373,9 +373,10 @@ describe('while a check is running', () => {
     const days = screen.getAllByRole('button', { name: /vanaf €\s[\d.]+/i });
     expect(days.length).toBeGreaterThan(1);
     await user.click(days[days.length - 1]);
-    await user.click(await screen.findByRole('button', { name: /prijs & beschikbaarheid controleren/i }));
 
+    // Checked by itself after the first check (HD-04).
     await screen.findByText(/live beschikbaarheid wordt gecontroleerd/i);
+    await waitFor(() => expect(attempt).toBe(2));
     // The confirmed price belonged to the day they moved off. Carrying it under the new
     // selection would quote a figure nobody has been given for these dates.
     expect(screen.queryAllByText(/1\.180/)).toHaveLength(0);

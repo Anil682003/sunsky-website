@@ -2925,9 +2925,12 @@ function ResultsSearch({ baseQuery = null, seo = null }) {
   const detailHref = (h, name, starsVal, dest, img, fareOrigin) => {
     // A package opens on ITS stay (the flights decide it), not the searched dates.
     const stay = h.pkg?.stay;
+    // A Hotel Only card of a search without dates was priced for the destination's season week
+    // (searchParams), so it opens on that week, not on the default one (HD-05).
+    const asked = h.onRequest ? fetchParams : searchParams;
     const qs = new URLSearchParams({
-      checkIn:  stay?.checkin  || fetchParams.checkIn,
-      checkOut: stay?.checkout || fetchParams.checkOut,
+      checkIn:  stay?.checkin  || asked.checkIn,
+      checkOut: stay?.checkout || asked.checkOut,
       adults:   fetchParams.adults,
       children: fetchParams.children,
       rooms:    fetchParams.rooms,
@@ -2985,6 +2988,8 @@ function ResultsSearch({ baseQuery = null, seo = null }) {
     // plural, because one ticked airport would then look exactly like none. `origin` above is
     // the airport that priced THIS card, which is the offer's starting point, not a filter.
     if (activeOrigins.length) qs.set('origins', activeOrigins.join(','));
+    // The dates are the traveller's own: another hotel opened by name from there keeps them.
+    if (!undatedSearch) qs.set('dated', '1');
     // The package this card priced: its flights, flight dates and arrival airport, so the hotel
     // page's live check confirms exactly that package (utils/packageHandoff).
     if (filters.transport === 'package' && h.pkg) {

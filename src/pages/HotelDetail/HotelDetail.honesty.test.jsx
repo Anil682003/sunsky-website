@@ -328,6 +328,8 @@ describe('checkout is only reachable with a real quote', () => {
     await screen.findAllByRole('button', { name: /vanaf €\s[\d.]+/i });
     // the old card printed a flat "4 × €361 p.p." / "€1,424" for every unpriced hotel
     expect(screen.queryByText(/1\.?444|1\.?424|€\s361/)).not.toBeInTheDocument();
-    expect(screen.getByText(/nog niet geprijsd/i)).toBeInTheDocument();
+    // Before the check: the date's "from" price, said to be indicative; no total and no price details.
+    expect(screen.getByText(/indicatief\. controleer de actuele prijs/i)).toBeInTheDocument();
+    expect(document.querySelector('.overview-total, .overview-body:not(.overview-trip)')).toBeNull();
   });
 });

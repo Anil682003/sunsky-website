@@ -101,8 +101,7 @@ it('the added flight keeps the hotel dates, the room and the board; landing home
   }));
   await user.click(await screen.findByRole('button', { name: /voeg vluchten toe vanaf/i }));
 
-  // No new date to pick: the stay is the one they had.
-  await user.click(await checkButton());
+  // No new date to pick: the stay is the one they had, and it is checked by itself (HD-04).
   const asked = await waitFor(() => {
     const c = post.mock.calls.find(([u]) => String(u).includes('flight-availability/search'));
     expect(c).toBeTruthy();

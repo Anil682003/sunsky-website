@@ -104,6 +104,16 @@ export async function fetchUndatedStay(destinationCodes) {
   return stay?.checkIn && stay?.checkOut ? { checkIn: stay.checkIn, checkOut: stay.checkOut } : null;
 }
 /**
+ * The cheapest stored stay of ONE hotel sold without a flight, over the coming 12 months: the dates a
+ * Hotel Only page opens on when the traveller chose none (HD-05). Never a supplier call.
+ * @returns {Promise<{ stay: { checkIn:string, checkOut:string, nights:number }|null, state: 'found'|'none'|'unknown' }>}
+ */
+export async function fetchHotelCheapestStay(params) {
+  const { data } = await axiosInstance.get('/flight-availability/hotel-cheapest-stay', { params, timeout: 45_000 });
+  return { stay: data?.stay ?? null, state: data?.state ?? 'unknown' };
+}
+
+/**
  * Zones inside the given destinations that have hotels. Cascade level 3.
  * @returns {Promise<{zoneCode,name,destinationCode,destinationName}[]>}
  */

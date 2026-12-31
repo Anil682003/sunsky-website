@@ -201,7 +201,8 @@ describe('Hotel Detail V1.1', () => {
     _resetMarginsCache();
   }, 30000);
 
-  it('drops the bar the moment another date is picked: the old total is never left standing', async () => {
+  // HD-04 (31 Dec 2026): the new date is checked by itself, so the bar stays and says so.
+  it('empties the bar the moment another date is picked: the old total is never left standing', async () => {
     const user = userEvent.setup();
     const { container: c } = renderPage();
     await runCheck(user);
@@ -211,7 +212,7 @@ describe('Hotel Detail V1.1', () => {
     const day = other.querySelector('.fc-date').textContent;
     await user.click(other);
     await waitFor(() => expect(c.querySelector('.fc-col.sel .fc-date')).toHaveTextContent(day));
-    expect(bar(c)).not.toHaveClass('mbar-live');
+    expect(c.querySelector('.mbc')).toBeDisabled();
     expect(c.querySelector('.mbp').textContent.replace(/[^\d,]/g, '')).not.toContain('2292');
   }, 30000);
 

@@ -135,3 +135,90 @@
 
 /* ── HD-01 · The airport of the offer, while several compete ── */
 .sd .fc-active { margin:0 0 14px; font-size:var(--fs-body); font-weight:700; color:var(--ss-turquoise-deep); }
+
+/* ── HD-04 · Under the confirmed price: changes are checked by themselves ── */
+.sd .av-auto { margin:6px 0 0; font-size:var(--fs-small); line-height:1.45; color:var(--ss-ink-2); }
+
+/* ── HD-09.1 · The overview before the first check: an indicative "from" price, no total ── */
+.sd .overview-from { display:flex; flex-direction:column; gap:4px; margin:4px 24px 0; padding:16px 18px; border-radius:12px; background:var(--ss-info); }
+.sd .overview-from b { font-family:'Sora',sans-serif; font-size:20px; line-height:1.3; color:var(--ss-ink); }
+.sd .overview-from span { font-size:var(--fs-small); line-height:1.5; color:var(--ss-ink-2); }
+@media (max-width:640px) { .sd .overview-from { margin:4px 14px 0; } }
+
+/* ── HD-10.1 · Hotel information: white blocks, one heading size, facts as label and value ── */
+.sd .hi-card { padding:24px; margin-bottom:20px; }
+.sd .hi-card:hover, .sd .hf-card:hover { transform:none; box-shadow:none; }
+.sd .hi-card-head { margin-bottom:14px; }
+.sd .hi-card-title, .sd .hf-title { font-size:20px; line-height:1.3; }
+.sd .hi-desc { line-height:1.65; }
+.sd .hi-factsblock .hi-card-title { margin-bottom:14px; }
+.sd .hi-about-copy .hi-factsblock { margin-top:18px; padding-top:18px; border-top:1px solid var(--ss-border); }
+.sd .hi-facts { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:14px 20px; margin:0; }
+.sd .hi-fact { min-width:0; }
+.sd .hi-fact dt { font-size:var(--fs-small); line-height:1.4; color:var(--ss-ink-2); }
+.sd .hi-fact dd { margin:2px 0 0; font-size:var(--fs-body); font-weight:700; line-height:1.4; color:var(--ss-ink); overflow-wrap:anywhere; }
+.sd .hi-row-label, .sd .hi-contact-type, .sd .hi-nearby-title { font-size:var(--fs-small); font-weight:500; letter-spacing:0; text-transform:none; color:var(--ss-ink-2); }
+.sd .hi-nearby-title { font-weight:700; color:var(--ss-ink); }
+
+/* ── HD-10.2 · Facilities: a short list of the popular ones, then the categories ── */
+.sd .hf-head { margin-bottom:18px; }
+.sd .hf-section { margin-bottom:24px; }
+.sd .hf-section-head { margin-bottom:12px; }
+.sd .hf-section-title { font-family:'Sora',sans-serif; font-size:18px; font-weight:var(--fw-card-title); line-height:1.3; letter-spacing:0; text-transform:none; color:var(--ss-ink); margin-bottom:10px; }
+.sd .hf-pop { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:4px 20px; padding:12px 20px; border:1px solid var(--ss-border); border-radius:16px; background:var(--ss-white); }
+.sd .hf-pop-tile, .sd .hf-pop-tile:hover { flex-direction:row; justify-content:flex-start; gap:10px; min-width:0; padding:8px 0; border:none; border-radius:0; background:none; box-shadow:none; transform:none; text-align:left; }
+.sd .hf-pop-icon { display:flex; flex-shrink:0; }
+.sd .hf-pop-icon svg { width:20px; height:20px; }
+.sd .hf-pop-label { min-width:0; font-size:var(--fs-body); font-weight:500; color:var(--ss-ink); }
+.sd .hf-card-title { font-size:var(--fs-body); }
+.sd .hf-grid { gap:10px 14px; }
+.sd .hf-card { padding:4px 16px; border-radius:12px; }
+.sd .hf-card-head { appearance:none; width:100%; min-height:52px; margin:0; padding:0; border:none; background:none; font:inherit; color:inherit; text-align:left; cursor:pointer; }
+.sd .hf-card-head:focus-visible, .sd .hi-link:focus-visible { outline:2px solid var(--ss-azure); outline-offset:2px; border-radius:8px; }
+.sd .hf-card-name { min-width:0; overflow-wrap:anywhere; }
+.sd .hf-card-chev { display:flex; color:var(--ss-turquoise-deep); }
+.sd .hf-card.open .hf-card-chev { transform:rotate(180deg); }
+.sd .hf-list { padding:4px 0 14px; }
+.sd .hf-list[hidden] { display:none; }
+.sd .hf-item { align-items:flex-start; }
+.sd .hf-item-tick { margin-top:4px; }
+.sd .hf-item-name { min-width:0; overflow-wrap:anywhere; }
+@media (max-width:640px) {
+  .sd .hi-card { padding:18px 16px; margin-bottom:16px; }
+  .sd .hi-card-title, .sd .hf-title { font-size:18px; }
+  .sd .hf-section-title { font-size:16px; }
+  .sd .hi-facts { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px 16px; }
+  .sd .hf-pop { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:2px 12px; padding:8px 14px; }
+  .sd .hf-pop-label { font-size:var(--fs-small); }
+  .sd .hf-grid { gap:8px; }
+  .sd .hf-card { padding:2px 14px; }
+  .sd .hf-card-head { min-height:48px; }
+}
+
+/* ── HD-11.2 · Readable small text everywhere; on a phone every control at least 44 px ── */
+.sd .fc-from, .sd .fc-wk { font-size:12px; letter-spacing:.02em; }
+@media (max-width:1024px) {
+  .sd .hhb, .sd .tb, .sd .hf-toggle, .sd .hi-link, .sd .hi-copy, .sd .hi-contact-number, .sd .hi-roomsall, .sd .overview-change, .sd .fc-change { min-height:44px; }
+  .sd .hi-link { margin-top:4px; }
+  .sd .hi-contact-number { display:inline-flex; align-items:center; }
+  .sd .hi-copy--icon { min-width:44px; justify-content:center; }
+  /* The strip leaves no room for wider arrows, and the trail none for taller words: the area
+     that answers a touch grows, not the drawing. */
+  .sd .fc-arrow, .sd .bc a { position:relative; }
+  .sd .fc-arrow::after { content:''; position:absolute; inset:-6px; }
+  .sd .bc a::after { content:''; position:absolute; inset:-9px -4px; }
+}
+@media (max-width:640px) {
+  .sd .fc-from, .sd .fc-wk { font-size:12px; letter-spacing:0; }
+  .sd .fc-movetag { font-size:11px; letter-spacing:0; }
+  /* All three tabs in view, without a sideways scroll. */
+  .sd .tabs { display:flex; gap:2px; padding:4px; }
+  .sd .tb { flex:1 1 auto; justify-content:center; padding:0 10px; font-size:15px; }
+  .sd .tb svg { display:none; }
+}
+@media (max-width:480px) { .sd .mbc { min-height:44px; } }
+@media (max-width:359px) {
+  .sd .tb { padding:0 5px; font-size:14px; }
+  .sd .mbc-arrow { display:none; }
+  .sd .fc-leg .bp-airname, .sd .bp-city { white-space:normal; overflow-wrap:anywhere; }
+}

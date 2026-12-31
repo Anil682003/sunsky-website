@@ -333,3 +333,9 @@
   .pop { animation: none; }
   .chev { transition: none; }
 }
+
+/* HD-11.2: 44 px to touch on phones and tablets. */
+@media (max-width: 1024px) {
+  .chip { min-width: 44px; min-height: 44px; }
+  .reset { min-height: 44px; }
+}
