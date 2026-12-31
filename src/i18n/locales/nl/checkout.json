@@ -1,4 +1,20 @@
 {
+  "cart": {
+    "adults_one": "{{count}} volwassene",
+    "adults_other": "{{count}} volwassenen",
+    "children_one": "{{count}} kind",
+    "children_other": "{{count}} kinderen",
+    "hotelStay": "Hotelverblijf",
+    "view": "Bekijk reisoverzicht",
+    "hide": "Verberg reisoverzicht",
+    "baggage": "Bagage",
+    "tripFor_one": "Reissom voor {{count}} reiziger",
+    "tripFor_other": "Reissom voor {{count}} reizigers",
+    "average": "Gemiddeld {{price}} p.p.",
+    "total": "Totale reissom",
+    "toSunsky": "Aan SUNSKY",
+    "dueNow": "Nu te betalen"
+  },
   "steps": {
     "info": {
       "name": "Jouw gegevens",
@@ -513,7 +529,7 @@
     "airportTransfer": "Luchthaventransfer (per voertuig)",
     "total": "Totaal",
     "inclVatTaxes": "incl. btw & belastingen",
-    "pricesLive": "Prijzen zijn live en pas definitief zodra je betaling is voltooid",
+    "checkedBeforePayment": "Prijs en beschikbaarheid worden vóór betaling gecontroleerd.",
     "trustStripe": "Veilige betaling via Stripe",
     "trustEmail": "Directe bevestiging per e-mail",
     "transferPerVehicle": "Transfer (per voertuig)",

@@ -1,4 +1,20 @@
 {
+  "cart": {
+    "adults_one": "{{count}} adult",
+    "adults_other": "{{count}} adults",
+    "children_one": "{{count}} child",
+    "children_other": "{{count}} children",
+    "hotelStay": "Hotel stay",
+    "view": "View trip summary",
+    "hide": "Hide trip summary",
+    "baggage": "Baggage",
+    "tripFor_one": "Trip price for {{count}} traveller",
+    "tripFor_other": "Trip price for {{count}} travellers",
+    "average": "Average {{price}} p.p.",
+    "total": "Total trip price",
+    "toSunsky": "To SUNSKY",
+    "dueNow": "Due now"
+  },
   "steps": {
     "info": {
       "name": "Your details",
@@ -513,7 +529,7 @@
     "airportTransfer": "Airport transfer (per vehicle)",
     "total": "Total",
     "inclVatTaxes": "incl. VAT & taxes",
-    "pricesLive": "Prices are live and are only final once your payment completes",
+    "checkedBeforePayment": "Price and availability are checked before payment.",
     "trustStripe": "Secure Stripe payment",
     "trustEmail": "Instant confirmation by email",
     "transferPerVehicle": "Transfer (per vehicle)",

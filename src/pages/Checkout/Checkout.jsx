@@ -1,6 +1,6 @@
 import { setErrorContext } from '../../utils/errorReporter';
 import { offerKey, checkrateBody } from '../../utils/hotelOffer';
-import { bookedRoomName, bookedRoomNames, bookedFullRoomName, bookedFullRoomNames, withFullName } from '../../utils/roomLabel';
+import { bookedRoomName, bookedRoomNames, bookedFullRoomName, bookedFullRoomNames, withFullName, readableRoomName } from '../../utils/roomLabel';
 import { useState, useEffect, useRef, useMemo, Fragment } from 'react';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
@@ -15,6 +15,7 @@ import { Elements, CardNumberElement, CardExpiryElement, CardCvcElement, useStri
 import axiosInstance from '../../services/axiosInstance';
 import { rememberBookingToken } from '../../services/bookingAccess';
 import { ENDPOINTS } from '../../api/endpoints';
+import { airportName } from '../../utils/flightNames';
 import { ageAtCheckIn } from '../../utils/childDob';
 import { cancellationState, parseRateKey, boardInfo } from '../../utils/rateDetails';
 import { splitBookedLegs, stayOfFlight } from '../../utils/packageHandoff';
@@ -762,6 +763,8 @@ function CheckoutContent({ stripe, elements }) {
   const isFlight = booking.kind === 'flight';
   const isTransfer = booking.kind === 'transfer';
   const { isAuthenticated, user } = useSelector((s) => s.auth);
+  // The trip summary on a phone: folded until asked for (SC-01).
+  const [sumOpen, setSumOpen] = useState(false);
   const dispatch = useDispatch();
   const { showToast } = useToast();
   const ticketTerms = useTicketTerms();
@@ -1861,7 +1864,12 @@ function CheckoutContent({ stripe, elements }) {
       if (!num) return code || null;
       return code && !num.startsWith(code) ? `${code}${num}` : num;
     };
-    return { out: no(legDirs.out[0], airlineCodes.out), ret: no(legDirs.ret[0], airlineCodes.ret) };
+    const all = (ls, code) => ls.map((l) => no(l, code)).filter(Boolean).join(' · ') || null;
+    return {
+      out: no(legDirs.out[0], airlineCodes.out), ret: no(legDirs.ret[0], airlineCodes.ret),
+      // Every flight of a direction with a connection (SC-01, 3.3), for the cart of a package.
+      allOut: all(legDirs.out, airlineCodes.out), allRet: all(legDirs.ret, airlineCodes.ret),
+    };
   }, [legDirs, airlineCodes]);
   /* ── what the final read needs that nothing else assembles ──────────────────
      The summary card shows a running total; the review page shows the BOOKING, and those
@@ -1891,9 +1899,13 @@ function CheckoutContent({ stripe, elements }) {
     ? `${dmy(trip.from) || trip.from} – ${dmy(trip.to) || trip.to}`
     : (hotelPeriod || dmy(srch.checkin || booking.api?.hotel?.checkin) || booking.dateLabel || '—');
   // "+1 day · 12 Apr" beside an arrival on a later day than the flight left (Levent, 26 Dec 2026).
-  const plusDaysLabel = (days, iso) => {
+  const dayMonth = (iso) => {
+    if (!/^\d{4}-\d{2}-\d{2}/.test(iso || '')) return null;
     const months = t('hotelDetail:dates.monthsShort', 'Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec').split(',');
-    return `${t('hotelDetail:flightCard.nextDay', { count: days, defaultValue_one: '+{{count}} day', defaultValue_other: '+{{count}} days' })} · ${Number(iso.slice(8, 10))} ${months[Number(iso.slice(5, 7)) - 1]}`;
+    return `${Number(iso.slice(8, 10))} ${months[Number(iso.slice(5, 7)) - 1]}`;
+  };
+  const plusDaysLabel = (days, iso) => {
+    return `${t('hotelDetail:flightCard.nextDay', { count: days, defaultValue_one: '+{{count}} day', defaultValue_other: '+{{count}} days' })} · ${dayMonth(iso)}`;
   };
   const reviewFlights = useMemo(() => {
     const f = booking.flight;
@@ -1926,6 +1938,8 @@ function CheckoutContent({ stripe, elements }) {
         flightNumber: ls.map((l) => l.flightNumber).filter(Boolean).join(' · ') || null,
         plusDays: dayGap(ls),
         landsOn: String(ls[ls.length - 1]?.arrival || '').slice(0, 10),
+        leavesOn: String(ls[0]?.departure || '').slice(0, 10),
+        stops,
         stopsLabel: stops === 0
           ? t('checkout:review.directFlight', 'Direct flight')
           : t('checkout:review.stops', { count: stops, defaultValue_one: '{{count}} stop', defaultValue_other: '{{count}} stops' }),
@@ -3052,6 +3066,61 @@ function CheckoutContent({ stripe, elements }) {
       </span>
     ))
     : <span className="ck-caps">{roomShown}{roomFull && <span className="ck-room-full">{roomFull}</span>}</span>;
+  /* ── the cart of a stay (Levent, SC-01): the same facts as the review, in the traveller's order ──
+     Display only. Flight Only and transfer bookings keep their own summary. */
+  const hotelCart = !isFlight && !isTransfer;
+  const stayFrom = dayMonth(srch.checkin || booking.api?.hotel?.checkin);
+  const stayTo = dayMonth(srch.checkout || booking.api?.hotel?.checkout);
+  const nightsText = Number(booking.nights) > 0
+    ? t('checkout:duration.nights', { count: booking.nights, defaultValue_one: '{{count}} night', defaultValue_other: '{{count}} nights' }) : null;
+  const cartRooms = Math.max(1, Number(booking.api?.hotel?.rooms) || Number(srch.rooms) || 1);
+  const cartBoard = booking.api?.hotel?.boardCode || booking.board || booking.meal
+    ? boardInfo(booking.api?.hotel?.boardCode, booking.board || booking.meal) : null;
+  // A stay without meals has nothing to call included.
+  const boardIncluded = !!cartBoard && !/^(RO|SC|OB)$/.test(cartBoard.code || '') && !/^(room only|logies|alleen logies)$/i.test(cartBoard.label);
+  // Who sleeps in which room, only as it was PRICED: the parts of the supplier's offer, or a party
+  // of adults that divides evenly. The arrangement picked in the search is not what was priced, so
+  // it is not shown as if it were; unsure means no line.
+  const cartOccupancy = (() => {
+    const parts = booking.api?.hotel?.parts;
+    const rows = Array.isArray(parts)
+      ? parts.flatMap((p) => Array.from({ length: Number(p.rooms) || 1 }, () => ({ adults: Number(p.adults) || 0, children: Number(p.children) || 0 })))
+      : (Number(srch.children) || 0) === 0 && Number(srch.adults) % cartRooms === 0
+        ? Array.from({ length: cartRooms }, () => ({ adults: Number(srch.adults) / cartRooms, children: 0 }))
+        : [];
+    const people = rows.reduce((n, o) => n + o.adults + o.children, 0);
+    return rows.length === cartRooms && people === pax ? rows : null;
+  })();
+  const cartRoomRows = Array.from({ length: cartRooms }, (_, i) => ({
+    name: readableRoomName(roomNamesShown?.length === cartRooms ? roomNamesShown[i] : roomShown),
+    full: readableRoomName((roomNamesShown?.length === cartRooms ? roomNamesFull?.[i] : roomFull) || ''),
+    who: cartRooms > 1 && cartOccupancy ? [
+      t('checkout:cart.adults', { count: cartOccupancy[i].adults, defaultValue_one: '{{count}} adult', defaultValue_other: '{{count}} adults' }),
+      cartOccupancy[i].children > 0 && t('checkout:cart.children', { count: cartOccupancy[i].children, defaultValue_one: '{{count}} child', defaultValue_other: '{{count}} children' }),
+    ].filter(Boolean).join(' · ') : null,
+  }));
+  // "Keulen (CGN)" where the airport is known, the bare code where it is not.
+  const cartPort = (code, label) => {
+    const c = String(code || label || '').trim().split(' ')[0].toUpperCase();
+    return airportName(c) === c ? (label || c) : `${airportName(c)} (${c})`;
+  };
+  const cartFlights = hotelCart ? reviewFlights.map((f) => {
+    const ls = f.key === 'ret' ? legDirs.ret : legDirs.out;
+    return {
+      ...f,
+      day: dayMonth(f.leavesOn) || f.date,
+      number: f.key === 'ret' ? cartFlightNo.allRet : cartFlightNo.allOut,
+      from: cartPort(ls[0]?.from, f.fromLabel),
+      to: cartPort(ls[ls.length - 1]?.to, f.toLabel),
+    };
+  }) : [];
+  // Only what the fare is known to carry. What was bought is in the price breakdown, once.
+  const cartBags = hotelCart && hasFlight && bagKnown ? [
+    cabinIncluded && (cabinIncludedKg ? t('checkout:baggage.cabinBaggageKg', { kg: cabinIncludedKg, defaultValue: 'Cabin baggage {{kg}} kg' }) : t('checkout:baggage.cabinBaggage', 'Cabin baggage')),
+    checkedIncluded && (checkedIncludedKg ? t('checkout:baggage.checkedBaggageKg', { kg: checkedIncludedKg, defaultValue: 'Checked baggage {{kg}} kg' }) : t('checkout:baggage.checkedBaggage', 'Checked baggage')),
+  ].filter(Boolean) : [];
+  const includedMark = <span className="ck-cart-inc">{ICON.check} {t('checkout:baggage.included', 'Included')}</span>;
+  const cartPeriod = trip ? [dayMonth(trip.from), dayMonth(trip.to)] : [stayFrom, stayTo];
   const selectedRoomLabel = [roomNamesShown?.length > 1 ? roomNamesShown.map((n, i) => withFullName(n, roomNamesFull?.[i])).join(' · ') : withFullName(roomShown, roomFull), booking.meal].filter(Boolean).join(' · ');
   // "Check your booking" numbers the sections it SHOWS, in order: an optional section that is
   // absent leaves no gap ("6 Travellers" after insurance when no bag was bought). The list
@@ -4803,7 +4872,7 @@ function CheckoutContent({ stripe, elements }) {
 
           {/* ═══ RIGHT — SUMMARY ═══ */}
           <aside className="ck-aside">
-            <div className="ck-sum">
+            <div className={`ck-sum${hotelCart ? ' ck-cart' : ''}`}>
               <div className="ck-sum-img">
                 {/* A hotel with no photo set arrives with no `img`, and a CDN error hides the
                     <img>; either way the illustrated stand-in sits behind it, so the band is
@@ -4821,17 +4890,46 @@ function CheckoutContent({ stripe, elements }) {
               </div>
 
               <div className="ck-sum-body">
+                {hotelCart ? (
+                  <>
+                    <div className="ck-cart-trip">
+                      <b>{[cartPeriod[0] && cartPeriod[1] ? `${cartPeriod[0]} – ${cartPeriod[1]}` : booking.dateLabel,
+                        trip ? t('checkout:duration.days', { count: travelDays, defaultValue_one: '{{count}} day', defaultValue_other: '{{count}} days' }) : nightsText].filter(Boolean).join(' · ')}</b>
+                      {trip && stayFrom && stayTo && (
+                        <span className={`ck-cart-stay${sumOpen ? ' open' : ''}`}>{[`${t('checkout:cart.hotelStay', 'Hotel stay')}: ${stayFrom} – ${stayTo}`, nightsText].filter(Boolean).join(' · ')}</span>
+                      )}
+                      <span>{t('checkout:duration.travellers', { count: pax, defaultValue_one: '{{count}} traveller', defaultValue_other: '{{count}} travellers' })} · {t('checkout:review.roomsCount', { count: cartRooms, defaultValue_one: '{{count}} room', defaultValue_other: '{{count}} rooms' })}</span>
+                    </div>
+                    {/* Phones only: the same summary, folded under the trip (SC-01, chapter 4). */}
+                    <button type="button" className="ck-cart-toggle" aria-expanded={sumOpen} aria-controls="ck-cart-more" onClick={() => setSumOpen((v) => !v)}>
+                      {sumOpen ? t('checkout:cart.hide', 'Hide trip summary') : t('checkout:cart.view', 'View trip summary')}
+                      <span className="ck-cart-chev" aria-hidden="true" />
+                    </button>
+                  </>
+                ) : (
                 <div className="ck-sum-chips">
                   <span className="ck-sum-chip">{ICON.cal} {booking.dateLabel}</span>
                   {isFlight && <span className="ck-sum-chip">{ICON.plane} {booking.loc}</span>}
                   {isTransfer && <span className="ck-sum-chip">{ICON.pin} {booking.transfer?.type === 'SHARED' ? t('checkout:transfer.shared', 'Shared') : t('checkout:transfer.private', 'Private')} {t('checkout:confirmation.transfer', 'transfer')}</span>}
-                  {/* A trip with flights is counted in days, as picked on the hotel page; a stay in nights. */}
-                  {!isFlight && !isTransfer && (trip
-                    ? <span className="ck-sum-chip">{ICON.moon} {t('checkout:duration.days', { count: travelDays, defaultValue_one: '{{count}} day', defaultValue_other: '{{count}} days' })}</span>
-                    : <span className="ck-sum-chip">{ICON.moon} {t('checkout:duration.nights', { count: booking.nights, defaultValue_one: '{{count}} night', defaultValue_other: '{{count}} nights' })}</span>)}
                   <span className="ck-sum-chip">{ICON.users} {t('checkout:duration.travellers', { count: pax, defaultValue_one: '{{count}} traveller', defaultValue_other: '{{count}} travellers' })}</span>
-                  {!isFlight && !isTransfer && <span className="ck-sum-chip">{ICON.board} <span className="ck-caps">{booking.board}</span></span>}
                 </div>
+                )}
+
+                <div id="ck-cart-more" className={hotelCart ? `ck-cart-more${sumOpen ? ' open' : ''}` : undefined}>
+                {hotelCart && (
+                  <div className="ck-cart-sec ck-sum-room">
+                    <h4>{t('checkout:summary.roomAndBoard', 'Room & board')}</h4>
+                    {cartRoomRows.map((room, i) => (
+                      <div className="ck-cart-room" key={i}>
+                        {cartRooms > 1 && (
+                          <div className="ck-cart-line"><b>{t('checkout:review.roomN', { n: i + 1, defaultValue: `Room ${i + 1}` })}</b>{room.who && <span>{room.who}</span>}</div>
+                        )}
+                        <div className="ck-cart-roomname">{room.name}{room.full && <span className="ck-room-full">{room.full}</span>}</div>
+                        {cartBoard && <div className="ck-cart-line"><span>{cartBoard.label}</span>{boardIncluded && includedMark}</div>}
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 {booking.transfer && (
                   <>
@@ -4853,7 +4951,34 @@ function CheckoutContent({ stripe, elements }) {
                   </>
                 )}
 
-                {booking.flight && (
+                {cartFlights.length > 0 && (
+                  <div className="ck-cart-sec">
+                    <h4>{t('checkout:summary.flights', 'Flights')}</h4>
+                    {cartFlights.map((f) => (
+                      <div className="ck-cart-flight" key={f.key}>
+                        <div className="ck-cart-line"><b>{f.label} · {f.day}</b>{f.number && <b>{f.number}</b>}</div>
+                        <div className="ck-cart-times">
+                          <span>{f.dep}</span>
+                          <i aria-hidden="true">{ICON.arrow}</i>
+                          <span>{f.arr}</span>
+                        </div>
+                        <div className="ck-cart-line"><span>{f.from}</span><span>{f.to}</span></div>
+                        {(f.plusDays > 0 || f.stops > 0) && (
+                          <div className="ck-cart-line"><span>{f.stops > 0 ? f.stopsLabel : ''}</span>{f.plusDays > 0 && <span>{plusDaysLabel(f.plusDays, f.landsOn)}</span>}</div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {cartBags.length > 0 && (
+                  <div className="ck-cart-sec">
+                    <h4>{t('checkout:cart.baggage', 'Baggage')}</h4>
+                    {cartBags.map((b) => <div className="ck-cart-line" key={b}><span>{b}</span>{includedMark}</div>)}
+                  </div>
+                )}
+
+                {!hotelCart && booking.flight && (
                   <>
                     <div className="ck-sum-sec">{ICON.plane} {t('checkout:summary.flights', 'Flights')}</div>
                     <div className="ck-sum-flight">
@@ -4875,23 +5000,26 @@ function CheckoutContent({ stripe, elements }) {
                   </>
                 )}
 
-                {!isFlight && !isTransfer && (
-                  <>
-                    <div className="ck-sum-sec">{ICON.bed} {t('checkout:summary.roomAndBoard', 'Room & board')}</div>
-                    <div className="ck-sum-room">
-                      {roomLines}
-                      <small><span className="ck-caps">{booking.meal}</span> · {t('checkout:confirmation.includedInPrice', 'included in price')}</small>
-                    </div>
-                  </>
-                )}
-
-                <div className="ck-sum-sec">{ICON.card} {t('checkout:summary.priceBreakdown', 'Price breakdown')}</div>
+                {hotelCart
+                  ? <div className="ck-cart-sec ck-cart-price"><h4>{t('checkout:summary.priceBreakdown', 'Price breakdown')}</h4></div>
+                  : <div className="ck-sum-sec">{ICON.card} {t('checkout:summary.priceBreakdown', 'Price breakdown')}</div>}
                 <div className="ck-sum-rows">
                   {isTransfer
                     ? <div className="ck-sum-row"><span>{t('checkout:summary.transferUpToPax', { count: booking.maxPax || pax, defaultValue: 'Transfer (per vehicle, up to {{count}} pax)' })}</span><b>{money(base)}</b></div>
                     // Hotel Only: the total of the stay, never a per-person sum (Levent, 23 Dec 2026).
                     : booking.api?.hotel && !booking.api?.flight
                     ? <div className="ck-sum-row"><span>{t('checkout:summary.hotelStayTotal', 'Hotel, total stay')}</span><b>{money(base + baseUplift)}</b></div>
+                    : hotelCart
+                    ? (
+                      <div className="ck-sum-row">
+                        <span className="ck-cart-base">
+                          {t('checkout:cart.tripFor', { count: pax, defaultValue_one: 'Trip price for {{count}} traveller', defaultValue_other: 'Trip price for {{count}} travellers' })}
+                          {/* An average, never a tariff per traveller; with a discount below, the total says it. */}
+                          {!promo && pax > 1 && <small>{t('checkout:cart.average', { price: moneyFull(cents((base + baseUplift) / pax)), defaultValue: 'Average {{price}} p.p.' })}</small>}
+                        </span>
+                        <b>{money(base + baseUplift)}</b>
+                      </div>
+                    )
                     : <div className="ck-sum-row"><span>{t('checkout:summary.paxTimesPrice', { count: pax, price: money(baseUplift ? cents((base + baseUplift) / Math.max(1, pax)) : booking.ppPrice), defaultValue: '{{count}} × {{price}} p.p.' })}</span><b>{money(base + baseUplift)}</b></div>}
                   {roomExtraTotal > 0 && <div className="ck-sum-row"><span>{t('checkout:summary.roomUpgrade', 'Room upgrade')}</span><b>{money(roomExtraTotal)}</b></div>}
                   {transferTotal > 0 && <div className="ck-sum-row"><span>{t('checkout:summary.airportTransfer', 'Airport transfer (per vehicle)')}</span><b>{money(transferTotal)}</b></div>}
@@ -4972,8 +5100,8 @@ function CheckoutContent({ stripe, elements }) {
 
                 <div className="ck-sum-total">
                   <div>
-                    <span className="ck-sum-total-label">{t('checkout:summary.total', 'Total')}</span>
-                    <span className="ck-sum-total-sub">{t('checkout:summary.inclVatTaxes', 'incl. VAT & taxes')}</span>
+                    <span className="ck-sum-total-label">{hotelCart ? t('checkout:cart.total', 'Total trip price') : t('checkout:summary.total', 'Total')}</span>
+                    <span className="ck-sum-total-sub">{hotelCart && <>{t('checkout:cart.toSunsky', 'To SUNSKY')} · </>}{t('checkout:summary.inclVatTaxes', 'incl. VAT & taxes')}</span>
                   </div>
                   <span className="ck-sum-total-val hd">{totalShown}</span>
                 </div>
@@ -5000,14 +5128,13 @@ function CheckoutContent({ stripe, elements }) {
                     payment, to the cent and never in the total, the deposit or the Stripe amount. */}
                 {!isFlight && !isTransfer && <LocalCosts cost={quote.localCost} className="ck-sum-local" />}
 
-                <div className="ck-countdown">
-                  {ICON.clock}
-                  <>{t('checkout:summary.pricesLive', 'Prices are live and are only final once your payment completes')}</>
-                </div>
+                {/* Neutral (SC-01, 5): a real change or failure has its own notice with the re-price. */}
+                <p className="ck-cart-note">{t('checkout:summary.checkedBeforePayment', 'Price and availability are checked before payment.')}</p>
 
                 <div className="ck-trust">
                   <span className="ck-trust-item">{ICON.check} {t('checkout:summary.trustStripe', 'Secure Stripe payment')}</span>
                   <span className="ck-trust-item">{ICON.check} {t('checkout:summary.trustEmail', 'Instant confirmation by email')}</span>
+                </div>
                 </div>
               </div>
             </div>
@@ -5016,11 +5143,11 @@ function CheckoutContent({ stripe, elements }) {
       </div>
 
       {/* ═══ MOBILE STICKY BAR ═══ */}
-      <div className="ck-mbar">
+      <div className={`ck-mbar${hotelCart ? ' ck-mbar-cart' : ''}`}>
         <div className="ck-mbar-price">
           {usingDeposit
-            ? <><small>{t('checkout:deposit.nowShort', 'deposit now')}</small>{totalPending ? calculating : money(depositOffer.amount)}</>
-            : <><small>{t('checkout:transfer.total', 'total')}</small>{totalShown}</>}
+            ? <><small>{hotelCart ? t('checkout:cart.dueNow', 'Due now') : t('checkout:deposit.nowShort', 'deposit now')}</small>{totalPending ? calculating : money(depositOffer.amount)}</>
+            : <><small>{hotelCart ? t('checkout:cart.total', 'Total trip price') : t('checkout:transfer.total', 'total')}</small>{totalShown}</>}
         </div>
         <button className="ck-mbar-btn" onClick={ctaAction} disabled={ctaBlocked}>
           {paying || (repriceBlocks && repriceStatus === 'checking')

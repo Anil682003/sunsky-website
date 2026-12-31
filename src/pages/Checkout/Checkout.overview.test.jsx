@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { Provider } from 'react-redux';
@@ -52,9 +52,9 @@ const BOOKING = {
 };
 
 const auth = createSlice({ name: 'auth', initialState: { isAuthenticated: false, user: null }, reducers: {} });
-const renderCheckout = () => render(
+const renderCheckout = (booking = BOOKING) => render(
   <Provider store={configureStore({ reducer: { auth: auth.reducer } })}>
-    <MemoryRouter initialEntries={[{ pathname: '/checkout', state: { booking: BOOKING } }]}>
+    <MemoryRouter initialEntries={[{ pathname: '/checkout', state: { booking } }]}>
       <Routes><Route path="/checkout" element={<Checkout />} /></Routes>
     </MemoryRouter>
   </Provider>,
@@ -204,4 +204,51 @@ describe('the booking overview before payment', () => {
     expect(page.textContent).not.toMatch(/€/);
     expect(page.querySelectorAll('button')).toHaveLength(0);
   }, 45000);
+});
+
+describe('the cart of a package (SC-01)', () => {
+  const cart = () => document.querySelector('.ck-cart');
+  it('trip, room, flights and price in that order, each fact once', async () => {
+    renderCheckout();
+    await waitFor(() => expect(cart()).toBeTruthy());
+    expect([...cart().querySelectorAll('h4')].map((h) => h.textContent)).toEqual(['Kamer & verzorging', 'Vluchten', 'Prijsopbouw']);
+    expect(cart().querySelector('.ck-cart-trip')).toHaveTextContent(/7 sep – 14 sep · 7 nachten2 reizigers · 1 kamer/);
+    expect(cart().textContent.match(/all inclusive/gi)).toHaveLength(1);
+    expect(cart().querySelector('.ck-caps, .ck-sum-chip')).toBeNull();
+    const [out, back] = [...cart().querySelectorAll('.ck-cart-flight')].map((e) => e.textContent);
+    expect(out).toMatch(/Heen.*7 sep.*TB4521.*09:00.*13:40.*\(BRU\).*\(AYT\)/);
+    expect(out).not.toMatch(/\+1|overstap/);
+    expect(back).toMatch(/Terug.*14 sep.*TB4522.*23:45.*01:40.*\(AYT\).*\(BRU\).*\+1 dag · 15 sep/);
+    // Nothing said about baggage by the airline: nothing claimed.
+    expect(cart()).not.toHaveTextContent(/bagage/i);
+    expect(cart()).toHaveTextContent('Reissom voor 2 reizigers');
+    expect(cart()).toHaveTextContent(/Gemiddeld €\s300,00 p\.p\./);
+    expect(cart()).toHaveTextContent('Prijs en beschikbaarheid worden vóór betaling gecontroleerd.');
+    expect(cart()).not.toHaveTextContent(/prijzen zijn live/i);
+  });
+
+  it('names every flight of a connection and says there is a stop', async () => {
+    const [direct, back] = BOOKING.api.flight.legs;
+    const legs = [{ ...direct, to: 'IST', arrival: '2026-09-07T11:00:00' }, { ...direct, from: 'IST', departure: '2026-09-07T12:30:00', flightNumber: '99' }, back];
+    renderCheckout({ ...BOOKING, api: { ...BOOKING.api, flight: { ...BOOKING.api.flight, legs, outCount: 2 } } });
+    await waitFor(() => expect(cart()).toBeTruthy());
+    const out = cart().querySelector('.ck-cart-flight');
+    expect(out).toHaveTextContent('TB4521 · TB99');
+    expect(out).toHaveTextContent(/1 (tussen|over)stop|1 stop|1 overstap/);
+  });
+
+  it('a hotel without a flight has no flight or baggage; the summary folds without a request', async () => {
+    renderCheckout({ ...BOOKING, flight: null, search: { ...BOOKING.search, transport: 'hotel_only' }, api: { hotel: BOOKING.api.hotel } });
+    await waitFor(() => expect(cart()).toBeTruthy());
+    expect([...cart().querySelectorAll('h4')].map((h) => h.textContent)).toEqual(['Kamer & verzorging', 'Prijsopbouw']);
+    const toggle = document.querySelector('.ck-cart-toggle');
+    expect(toggle).toHaveTextContent('Bekijk reisoverzicht');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    const calls = post.mock.calls.length;
+    fireEvent.click(toggle);
+    expect(toggle).toHaveTextContent('Verberg reisoverzicht');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById(toggle.getAttribute('aria-controls'))).toHaveClass('open');
+    expect(post.mock.calls).toHaveLength(calls);
+  });
 });

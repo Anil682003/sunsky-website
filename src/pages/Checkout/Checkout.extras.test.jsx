@@ -469,7 +469,7 @@ describe('whole-euro rules at checkout (switched on)', () => {
     renderCheckout({ ...bookingWith({ checkedKg: 20, checkedPieces: 0, handKg: 8, infantKg: 0 }), ppPrice: 204.805 });
     await toExtras(user);
     await waitFor(() => expect(totalVal()).toBe('€ 410,00'));
-    expect(sumRow('2 ×').textContent.replace(/ /g, ' ')).toMatch(/2 × € 205,00 p\.p\..*€ 410,00/);
+    expect(sumRow('Reissom voor 2 reizigers').textContent.replace(/\s/g, ' ')).toMatch(/Gemiddeld € 205,00 p\.p\..*€ 410,00/);
   });
 
   it('switched off: the same booking is € 409,61, as before', async () => {

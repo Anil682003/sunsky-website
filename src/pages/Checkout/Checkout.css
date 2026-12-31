@@ -628,13 +628,6 @@ img.ck-sum-leg-air { background:#fff; border:1px solid var(--border-light); padd
 .ck-sum-total-val { font-size:var(--fs-price); font-weight:var(--fw-price); letter-spacing:-.8px; line-height:1; color:#fff; }
 /* Mandatory local costs (UI-09), right under the total they are not part of. */
 .ck-sum-local { margin-top:8px; padding:0 4px; text-align:right; }
-.ck-countdown { display:flex; align-items:center; gap:8px; margin-top:12px; padding:10px 13px; border-radius:var(--r-sm);
-  background:var(--sun-warm); border:1px solid rgba(255,159,28,.3); font-size:var(--fs-small); font-weight:600; color:#9a5b00; }
-.ck-countdown svg { width:14px; height:14px; flex-shrink:0; animation:ckPulse 2s ease-in-out infinite; }
-.ck-countdown b { font-family:'Sora',sans-serif; font-variant-numeric:tabular-nums; }
-.ck-countdown.low { background:#fff1f1; border-color:rgba(255,107,107,.4); color:#c22; }
-.ck-countdown.over { background:var(--border-light); border-color:var(--border); color:var(--text-sec); }
-.ck-countdown.over svg { animation:none; opacity:.6; }
 .ck-trust { display:flex; flex-direction:column; gap:8px; margin-top:14px; padding-top:13px; border-top:1px dashed var(--border); }
 .ck-trust-item { display:flex; align-items:center; gap:8px; font-size:var(--fs-small); font-weight:var(--fw-small); color:var(--text-sec); }
 .ck-trust-item svg { width:13px; height:13px; color:var(--green); flex-shrink:0; }
@@ -1411,3 +1404,56 @@ img.ck-air-mark { background:#fff; border:1px solid var(--border-light); padding
 .ck-calc { font-size:var(--fs-control); font-weight:600; letter-spacing:0; animation:ckPulse 1.4s ease-in-out infinite; }
 .ck-rv-terms { margin:12px 0 0; font-size:var(--fs-small); line-height:1.55; color:var(--text-sec); }
 .ck-rv-terms b { color:var(--text); font-weight:600; }
+
+/* ════ SC-01 (Levent, 31 Dec 2026): the cart of a stay ════
+   Trip, room and board, flights, baggage, price, total. Only .ck-cart: Flight Only and transfer
+   bookings keep their own summary. */
+.ck-cart-note { margin:12px 0 0; font-size:var(--fs-small); line-height:1.5; color:var(--text-sec); }
+.ck-cart-trip { display:flex; flex-direction:column; gap:3px; font-size:var(--fs-small); line-height:1.5; color:var(--text-sec); }
+.ck-cart-trip b { font-size:var(--fs-body); font-weight:700; color:var(--text); }
+.ck-cart-sec { display:flex; flex-direction:column; gap:10px; margin-top:14px; padding-top:14px; border-top:1px solid var(--border); }
+.ck-cart-sec h4 { margin:0; font-family:inherit; font-size:var(--fs-body); font-weight:700; line-height:1.35; color:var(--text); }
+.ck-cart-price { padding-bottom:4px; }
+.ck-cart .ck-sum-room { font-size:var(--fs-small); font-weight:400; gap:10px; }
+.ck-cart-room + .ck-cart-room, .ck-cart-flight + .ck-cart-flight { padding-top:10px; border-top:1px solid var(--border); }
+.ck-cart-roomname { font-size:var(--fs-body); font-weight:600; line-height:1.4; color:var(--text); overflow-wrap:anywhere; }
+.ck-cart-line { display:flex; align-items:baseline; justify-content:space-between; gap:12px; font-size:var(--fs-small); line-height:1.5; color:var(--text-sec); }
+.ck-cart-line > * { min-width:0; overflow-wrap:anywhere; }
+.ck-cart-line > :nth-child(2) { text-align:right; }
+.ck-cart-line b { font-weight:600; }
+.ck-cart-inc { display:inline-flex; align-items:center; gap:5px; flex-shrink:0; font-weight:600; color:#147D4B; }
+.ck-cart-inc svg { width:13px; height:13px; }
+.ck-cart-times { display:flex; align-items:center; gap:12px; font-size:18px; font-weight:700; line-height:1.5; color:var(--text); font-variant-numeric:tabular-nums; }
+.ck-cart-times i { flex:1; display:flex; align-items:center; gap:6px; color:#007C73; }
+.ck-cart-times i::before, .ck-cart-times i::after { content:''; flex:1; height:1px; background:var(--border); }
+.ck-cart-times i svg { width:14px; height:14px; }
+.ck-cart .ck-sum-row { align-items:flex-start; border-bottom:none; padding:5px 0; }
+.ck-cart .ck-sum-row .ck-cart-base { flex-direction:column; align-items:flex-start; gap:0; color:var(--text); }
+.ck-cart-base small { font-size:var(--fs-small); color:var(--text-sec); }
+.ck-cart .ck-sum-row-promo span, .ck-cart .ck-sum-row-promo b { color:#147D4B; }
+.ck-cart .ck-promo-toggle { width:100%; min-height:44px; text-align:left; color:#007C73; text-decoration:none; }
+.ck-cart .ck-promo-toggle:hover { text-decoration:underline; }
+.ck-cart .ck-promo-form input { height:44px; font-size:16px; }
+.ck-cart .ck-promo-form button, .ck-cart .ck-promo-remove { min-height:44px; }
+.ck-cart .ck-sum-total { align-items:center; flex-wrap:wrap; }
+.ck-cart .ck-sum-total-val { font-size:24px; }
+.ck-cart .ck-sum-total-sub { color:#fff; }
+.ck-cart-toggle { display:none; }
+.ck-mbar-cart .ck-mbar-price small { font-size:13px; font-weight:500; text-transform:none; letter-spacing:0; color:var(--text-sec); }
+.ck-mbar-cart .ck-mbar-btn { min-height:44px; }
+
+@media (max-width: 760px) {
+  .ck-cart-toggle { display:flex; align-items:center; justify-content:space-between; width:100%; min-height:48px; margin:12px 0 -8px;
+    padding:0; border:0; border-top:1px solid var(--border); background:none; font:inherit; font-size:var(--fs-body); font-weight:700; color:#007C73; cursor:pointer; }
+  .ck-cart-toggle:focus-visible { outline:2px solid var(--blue); outline-offset:2px; border-radius:6px; }
+  .ck-cart-chev { width:9px; height:9px; margin-right:4px; border-right:2px solid currentColor; border-bottom:2px solid currentColor; transform:translateY(-3px) rotate(45deg); }
+  .ck-cart-toggle[aria-expanded="true"] .ck-cart-chev { transform:translateY(2px) rotate(225deg); }
+  .ck-cart-stay:not(.open) { display:none; }
+  /* Folded: everything but what must be paid at the hotel, which is never hidden. */
+  .ck-cart-more:not(.open) > *:not(.ck-sum-local) { display:none; }
+  .ck-cart-more:not(.open) > .ck-sum-local { margin-top:12px; text-align:left; }
+}
+@media (max-width: 359px) {
+  .ck-mbar-cart { gap:10px; padding-left:12px; padding-right:12px; }
+  .ck-mbar-cart .ck-mbar-btn { padding:10px 12px; font-size:15px; }
+}

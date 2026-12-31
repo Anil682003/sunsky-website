@@ -15,6 +15,8 @@ const BOOKING = {
   api: { hotel: { hotelCode: '300984', price: 384, currency: '€', room: 'DOUBLE LAND VIEW' } },
 };
 
+const TWO = { hotel: { ...BOOKING.api.hotel, rooms: 2 } };
+
 // The default export is CALLED as a function by useApi (an axios instance is callable) as
 // well as used as an object, so the mock has to be both — otherwise the checkout's config
 // fetch throws an unhandled rejection that has nothing to do with the test.
@@ -36,7 +38,8 @@ const renderCheckout = (booking) => render(
     </MemoryRouter>
   </Provider>
 );
-const room = () => document.querySelector('.ck-sum-room')?.textContent || '';
+// The cart's rooms, without the section's own heading. Names are shown as a sentence (SC-01).
+const room = () => [...document.querySelectorAll('.ck-sum-room .ck-cart-roomname')].map((e) => e.textContent).join(' ');
 
 afterEach(async () => { await act(async () => { await i18n.changeLanguage('nl'); }); });
 
@@ -45,26 +48,40 @@ describe('the room name at the checkout', () => {
     renderCheckout(BOOKING);
     await waitFor(() => expect(room()).toMatch(/^Tweepersoonskamer met landzicht/));
     await act(async () => { await i18n.changeLanguage('en'); });
-    await waitFor(() => expect(room()).toMatch(/^DOUBLE LAND VIEW/));
+    await waitFor(() => expect(room()).toMatch(/^Double land view/));
   });
 
   it('a short name stands with its complete name, per room when there are several', async () => {
     const { unmount } = renderCheckout({ ...BOOKING, roomNl: 'Kamer met landzicht', roomFullNl: 'Tweepersoonskamer met landzicht' });
     await waitFor(() => expect(room()).toMatch(/^Kamer met landzichtTweepersoonskamer met landzicht/));
     await act(async () => { await i18n.changeLanguage('en'); });
-    await waitFor(() => expect(room()).toMatch(/^DOUBLE LAND VIEW/));
+    await waitFor(() => expect(room()).toMatch(/^Double land view/));
     expect(document.querySelector('.ck-room-full')).toBeNull();
     await act(async () => { await i18n.changeLanguage('nl'); });
     unmount();
-    renderCheckout({ ...BOOKING, roomNames: ['A ROOM', 'B ROOM'], roomNamesNl: ['Kort A', 'Kamer B'], roomFullNamesNl: ['Lang A', 'Kamer B'] });
+    renderCheckout({ ...BOOKING, api: TWO, roomNames: ['A ROOM', 'B ROOM'], roomNamesNl: ['Kort A', 'Kamer B'], roomFullNamesNl: ['Lang A', 'Kamer B'] });
     await waitFor(() => expect([...document.querySelectorAll('.ck-sum-room .ck-room-full')].map((e) => e.textContent)).toEqual(['Lang A']));
   });
 
   it('several rooms are listed under their Dutch names; a booking without them keeps its own', async () => {
-    const { unmount } = renderCheckout({ ...BOOKING, roomNames: ['A ROOM', 'B ROOM'], roomNamesNl: ['Kamer A', 'Kamer B'] });
+    const { unmount } = renderCheckout({ ...BOOKING, api: TWO, roomNames: ['A ROOM', 'B ROOM'], roomNamesNl: ['Kamer A', 'Kamer B'] });
     await waitFor(() => expect(room()).toMatch(/Kamer A.*Kamer B/));
     unmount();
     renderCheckout({ ...BOOKING, roomNl: undefined });
-    await waitFor(() => expect(room()).toMatch(/^DOUBLE LAND VIEW/));
+    await waitFor(() => expect(room()).toMatch(/^Double land view/));
+  });
+
+  it('each room says who sleeps in it as it was priced, and nothing when that is not known', async () => {
+    const parts = [{ rooms: 1, adults: 2, children: 1 }, { rooms: 1, adults: 2, children: 0 }];
+    const search = { adults: 4, children: 1, childAges: '8', rooms: 2 };
+    const lines = () => [...document.querySelectorAll('.ck-cart-room')].map((e) => e.textContent);
+    const { unmount } = renderCheckout({ ...BOOKING, search, api: { hotel: { ...TWO.hotel, parts } }, roomNames: ['A ROOM', 'B ROOM'], roomNamesNl: ['Kamer A', 'Kamer B'] });
+    await waitFor(() => expect(lines()).toHaveLength(2));
+    expect(lines()[0]).toMatch(/^Kamer 12 volwassenen · 1 kindKamer A/);
+    expect(lines()[1]).toMatch(/^Kamer 22 volwassenenKamer B/);
+    unmount();
+    renderCheckout({ ...BOOKING, search, api: TWO, roomNames: ['A ROOM', 'B ROOM'], roomNamesNl: ['Kamer A', 'Kamer B'] });
+    await waitFor(() => expect(lines()).toHaveLength(2));
+    expect(lines().join(' ')).not.toMatch(/volwassen|kind/);
   });
 });
