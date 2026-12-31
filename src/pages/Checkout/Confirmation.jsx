@@ -10,6 +10,7 @@ import './Confirmation.css';
 import { formatDiscount } from '../../utils/promotions';
 import { moneyFull } from '../../utils/money';
 import { bookedRoomName, bookedFullRoomName } from '../../utils/roomLabel';
+import NoCoolingOff from '../../components/NoCoolingOff/NoCoolingOff';
 import HotelInfoBox from '../../components/HotelInfoBox/HotelInfoBox';
 import SupplierRemarks from '../../components/SupplierRemarks/SupplierRemarks';
 
@@ -527,6 +528,8 @@ export default function Confirmation({
               <div className="ckc-card-foot">{t('checkout:confirmation.acceptedThisCondition', 'You accepted this condition when you paid.')}</div>
             </section>
           )}
+
+          {!isFlight && !isTransfer && <NoCoolingOff className="ckc-reveal" />}
 
           {/* "Belangrijke informatie van het hotel" exactly as saved with this booking: the same
               data the travel confirmation and the accommodation voucher print. */}

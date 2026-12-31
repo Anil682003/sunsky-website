@@ -144,7 +144,7 @@ describe('a room row never quotes what cancelling would cost', () => {
     expect(container.textContent).not.toMatch(/1,354/);
   });
 
-  it('still says outright when a rate cannot be cancelled at all', async () => {
+  it('puts no refund label on a rate that cannot be cancelled (Levent, 31 Dec 2026: the checkout states it)', async () => {
     post.mockImplementation((url) => (String(url).includes('hotel-availability')
       ? Promise.resolve({
         data: { results: { hotelbeds: { rooms: [{ ...PENALTY_RATE, rateKey: 'nr', cancellationPolicies: [{ amount: '8651', from: `${iso(-3)}T00:00:00+02:00` }] }] } } },
@@ -156,6 +156,6 @@ describe('a room row never quotes what cancelling would cost', () => {
     await checkFirstDay(user);
 
     await waitFor(() => expect(container.querySelector('.room-option')).toBeTruthy());
-    expect(container.querySelector('.room-option').textContent).toMatch(/niet-terugbetaalbaar/i);
+    expect(container.textContent).not.toMatch(/niet-terugbetaalbaar|gratis annuleren|annuleringskosten/i);
   });
 });

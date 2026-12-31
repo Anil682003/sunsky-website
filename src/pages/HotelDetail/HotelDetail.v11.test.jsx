@@ -242,4 +242,45 @@ describe('Hotel Detail V1.1', () => {
     expect(readableRoomName('DBL')).toBe('DBL');
     expect(readableRoomName(null)).toBe('');
   });
+
+  const change = (c, what) => c.querySelector(`.overview-change[aria-label="Wijzigen: ${what}"]`);
+
+  it('the overview links open the field they name and ask no supplier', async () => {
+    const user = userEvent.setup();
+    const { container: c } = renderPage();
+    await screen.findAllByRole('button', { name: /vanaf €\s[\d.]+/i });
+    for (const [what, field] of [['reisperiode', 'date'], ['Vervoer', 'origin'], ['Reizigers', 'pax']]) {
+      await user.click(change(c, what));
+      const trigger = c.querySelector(`[data-stay-field="${field}"]`);
+      expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    }
+    expect(post.mock.calls.filter(([u]) => /availability/.test(String(u)))).toHaveLength(0);
+  }, 30000);
+
+  it('the room link opens the chosen room and puts the focus on the chosen board', async () => {
+    const user = userEvent.setup();
+    hotelReply = () => Promise.resolve(hotelAnswer(ROOMS));
+    const { container: c } = renderPage();
+    await runCheck(user);
+    await waitFor(() => expect(change(c, 'Kamers')).toBeTruthy());
+    const head = c.querySelector('.room-group.has-sel .room-group-head');
+    if (head.getAttribute('aria-expanded') === 'true') await user.click(head);
+    const asked = post.mock.calls.length;
+    await user.click(change(c, 'Kamers'));
+    expect(c.querySelector('.room-group.has-sel .room-group-body')).not.toHaveAttribute('hidden');
+    expect(document.activeElement).toHaveClass('room-option', 'selected');
+    await user.click(change(c, 'Vluchten'));
+    expect(document.activeElement.closest('.flight-section')).toBeTruthy();
+    expect(post.mock.calls).toHaveLength(asked);
+  }, 30000);
+
+  it.each(['package', 'hotel_only'])('says there is no cooling-off period, after the trip and before the prices (%s)', async (transport) => {
+    const user = userEvent.setup();
+    const { container: c } = renderPage({ transport });
+    await runCheck(user);
+    const note = await screen.findByText('Geen wettelijke bedenktijd van toepassing');
+    expect(screen.getAllByText('Goed om te weten')).toHaveLength(1);
+    expect(before(c.querySelector('.overview-trip-table'), note)).toBe(true);
+    expect(before(note, c.querySelector('.overview-body:not(.overview-trip)'))).toBe(true);
+  }, 30000);
 });

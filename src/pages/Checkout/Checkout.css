@@ -921,6 +921,7 @@ img.ck-air-mark { background:#fff; border:1px solid var(--border-light); padding
 .ck-terms-alert { font-size:var(--fs-small); line-height:1.5; color:#9b1c2a; background:#fff7f8; border:1px solid #f5b5bb; border-radius:var(--r-sm, 8px); padding:9px 12px; margin:0 0 10px; }
 .ck-terms-accept { margin-top:2px; }
 .ck-terms-accept.ck-err .ck-cond-box { border-color:#e5484d; }
+.ck-cooling { margin-top:16px; }
 .ck-terms-precontract { font-size:var(--fs-small); line-height:1.55; color:var(--text-sec); margin:12px 0 0; }
 
 /* "Definitieve boeking", directly above the payment button (§10.2). */

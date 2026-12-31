@@ -493,7 +493,10 @@
     "selectionNotAvailableHint": "Other travel periods may be available. Use the calendar or the date matrix on this page to look at another period.",
     "depositHintFixed": "A fixed deposit for the whole booking, payable when you book. You can also pay everything at once.",
     "depositHintPerPerson": "A deposit per traveller, payable when you book. You can also pay everything at once.",
-    "balanceDueBy": "Payable by {{date}}"
+    "balanceDueBy": "Payable by {{date}}",
+    "change": "Change",
+    "changePeriod": "travel period",
+    "travellers": "Travellers"
   },
   "prices": {
     "pickDateFirst": "Choose a departure date in the calendar first.",
@@ -648,7 +651,6 @@
     "livePrices": "live prices",
     "noBoardRate": "No {{board}} rate at this hotel for these dates.",
     "noLiveRooms": "No live rooms found for these dates.",
-    "nonRefundable": "Non-refundable",
     "cancellationFee": "Cancellation fee applies",
     "packageRate": "Package rate",
     "pickDatePrompt": "Pick a departure date above and check availability to see this hotel’s real rooms and board options.",

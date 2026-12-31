@@ -95,7 +95,7 @@ describe('the Flight + Hotel calendar offers the same days however the hotel was
   it('switched from Hotel Only', async () => {
     const user = userEvent.setup();
     open(search(FLY[0], 'hotel_only'));
-    await user.click(await screen.findByRole('button', { name: /vervoer/i }));
+    await user.click(await screen.findByRole('button', { name: /^vervoer/i }));
     await user.click(screen.getByRole('radio', { name: /incl\. vlucht/i }));
     await user.keyboard('{Escape}');
     expect(await daysOfTargetMonth(user)).toEqual(expected);

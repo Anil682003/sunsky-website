@@ -101,4 +101,12 @@ describe('the hotel remarks in the checkout', () => {
     await waitFor(() => expect(document.querySelector('.ck-terms')).toBeTruthy());
     expect(document.querySelector('[data-testid="supplier-remarks"]')).toBeNull();
   });
+
+  it('the overview says once that there is no cooling-off period, before anything is accepted', async () => {
+    const user = userEvent.setup();
+    renderCheckout();
+    await toReview(user);
+    expect(screen.getAllByText('Geen wettelijke bedenktijd van toepassing')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /doorgaan naar betaling/i })).toBeTruthy();
+  });
 });

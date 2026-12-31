@@ -448,5 +448,9 @@
     "offersSub": "Starting prices per person, based on 2 people in 1 room.",
     "readyToBook": "Ready to book?",
     "relatedReading": "Read more"
+  },
+  "coolingOff": {
+    "title": "Good to know",
+    "text": "No statutory cooling-off period applies"
   }
 }

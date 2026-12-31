@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo, Fragment } from 'react';
 import { fetchPackages } from '../../api/filters';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { useParams, useLocation, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useTranslation, Trans } from 'react-i18next';
 import SectionTabs from './SectionTabs';
@@ -58,6 +58,7 @@ import { pickPriorityIndex } from '../../utils/flightPriority';
 import AirlineMark from '../../components/AirlineMark/AirlineMark';
 import RatingMarks from '../../components/RatingMarks/RatingMarks';
 import ShareSheet from '../../components/ShareSheet/ShareSheet';
+import NoCoolingOff from '../../components/NoCoolingOff/NoCoolingOff';
 import StayBar from '../../components/StayBar/StayBar';
 import { ratingLabel } from '../../utils/rating';
 import { dobsMatchAges, cleanChildAges } from '../../utils/childDob';
@@ -4672,6 +4673,7 @@ export default function HotelDetail() {
   // whatever comes back, so without this a retry that failed again would look like nothing
   // happened, and one that worked would never be acknowledged as a retry at all.
   const retryPendingRef = useRef(false);
+  const stayBarRef = useRef(null);
   const retryCheck = () => { retryPendingRef.current = true; checkAvailability(); };
   useEffect(() => {
     if (!retryPendingRef.current || !liveChecked || liveBusy || !roomsAv) return;
@@ -5005,6 +5007,27 @@ export default function HotelDetail() {
     .sort((a, b) => (a.diff == null || b.diff == null ? 0 : a.diff - b.diff))
     .map((x) => x.alt);
 
+  // The overview's "Change" links (HD-09.3) lead to the control that already does it: a field of the
+  // bar, the flights or the chosen room. They change nothing themselves and ask no supplier.
+  const changeLink = (what, onClick) => (
+    <button type="button" className="overview-change" onClick={onClick}
+      aria-label={`${t('overview.change', 'Change')}: ${what}`}>{t('overview.change', 'Change')}</button>
+  );
+  const editStay = (field) => stayBarRef.current?.open(field);
+  const goToChoice = (section, target) => {
+    const el = document.querySelector(section);
+    if (!el) return;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView?.({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+    const goal = document.querySelector(target) || el;
+    if (goal.tabIndex < 0) goal.tabIndex = -1;   // a plain element can then take the focus
+    goal.focus({ preventScroll: true });
+  };
+  const editRoom = () => {
+    if (selGroupKey) flushSync(() => setRoomOpen((p) => ({ ...p, [selGroupKey]: true })));
+    goToChoice(selGroupKey ? '.room-group.has-sel' : '.room-section', '.room-group.has-sel .room-option.selected');
+  };
+
   // What taking another flight changes on the FINAL price (Levent, 23 Dec 2026): the holiday's total
   // with that flight minus the total with the flight it is compared to, package margin and rounding
   // included, so the difference shown is the difference charged. A bare fare difference left out the
@@ -5211,6 +5234,7 @@ export default function HotelDetail() {
               </div>
 
               <StayBar
+                ref={stayBarRef}
                 checkIn={pkgMode ? tripFrom : pickedIso} formatDate={niceDate}
                 adults={Number(sAdults) || 1} children={Number(sChildren) || 0} childAges={sChildAges}
                 childDobs={sChildDobs}
@@ -6291,6 +6315,8 @@ export default function HotelDetail() {
                             const d = rateInfo.get(b.index);
                             // Non-refundable: the supplier says so (W2M NonRefundable, Hotelbeds NRF),
                             // or the full charge already applies today. rateDetails decides it.
+                            // Never a label here (Levent, 31 Dec 2026, BE-018 Rev 1.2): the condition
+                            // itself is shown and accepted in the checkout.
                             const nonRefundable = d?.cancel.kind === 'none' || d?.nonRefundable === true;
                             // Not non-refundable, but cancelling already costs part of the price today.
                             const feeNow = !nonRefundable && d?.cancel.kind === 'partial';
@@ -6308,9 +6334,6 @@ export default function HotelDetail() {
                                     {d?.board.gloss && <div className="room-cap">{d.board.gloss}</div>}
                                   </div>
                                   <div className="room-terms">
-                                    {nonRefundable && (
-                                      <span className="rchip rchip-nr">{ICON.lock} {t('rooms.nonRefundable', 'Non-refundable')}</span>
-                                    )}
                                     {feeNow && (
                                       <span className="rchip rchip-nr">{ICON.lock} {t('rooms.cancellationFee', 'Cancellation fee applies')}</span>
                                     )}
@@ -6359,9 +6382,6 @@ export default function HotelDetail() {
                                     the amount moves with the date and the party, and printing
                                     it on a row that hasn't been booked reads as a charge. */}
                                 <div className="room-terms">
-                                  {nonRefundable && (
-                                    <span className="rchip rchip-nr">{ICON.lock} {t('rooms.nonRefundable', 'Non-refundable')}</span>
-                                  )}
                                   {feeNow && (
                                     <span className="rchip rchip-nr">{ICON.lock} {t('rooms.cancellationFee', 'Cancellation fee applies')}</span>
                                   )}
@@ -6471,7 +6491,7 @@ export default function HotelDetail() {
                         return (niceDate(ci) && niceDate(co)) ? `${niceDate(ci)} – ${niceDate(co)}` : t('overview.datesNotSelected', 'Dates not selected yet');
                       })()}
                       {tripDayLabel && <em>· {tripDayLabel}</em>}
-                    </span></div>
+                    </span>{changeLink(t('overview.changePeriod', 'travel period'), () => editStay('date'))}</div>
                     </div>
                   </div>
 
@@ -6500,6 +6520,23 @@ export default function HotelDetail() {
                   <div className="overview-body overview-trip">
                     <div className="overview-body-title">{t('overview.tripSummary', 'Trip summary')}</div>
                     <div className="overview-trip-table">
+                      <div className="overview-trip-row">
+                        <span className="overview-trip-k">{pkgMode ? ICON.plane : ICON.bed}<span>{t('chips.transport', 'Transport')}</span></span>
+                        <span className="overview-trip-v">
+                          <b>{pkgMode ? t('home:hero.transport.inclFlight', 'Incl. flight') : t('chips.hotelOnly', 'Hotel only')}</b>
+                          {/* No airport while the bar says "no preference" and no flight is chosen yet. */}
+                          {pkgMode && origin && (!originAny || originGone || liveChecked) && <em>{airportName(origin) === origin ? origin : `${airportName(origin)} (${origin})`}</em>}
+                        </span>
+                        {changeLink(t('chips.transport', 'Transport'), () => editStay('origin'))}
+                      </div>
+                      <div className="overview-trip-row">
+                        <span className="overview-trip-k">{ICON.users}<span>{t('overview.travellers', 'Travellers')}</span></span>
+                        <span className="overview-trip-v">
+                          <b>{barParty}</b>
+                          <em>{t('overview.roomsCount', { count: availRooms, defaultValue: `${availRooms} ${availRooms === 1 ? 'room' : 'rooms'}` })}</em>
+                        </span>
+                        {changeLink(t('overview.travellers', 'Travellers'), () => editStay('pax'))}
+                      </div>
                       {liveFlight && (() => {
                         const out = liveFlight.outLegs || [];
                         const ret = liveFlight.retLegs || [];
@@ -6515,6 +6552,7 @@ export default function HotelDetail() {
                               <b>{port(a.from)} – {port(z.to)}</b>
                               <em>{ret.length ? t('overview.roundTrip', 'Outbound and return flight') : t('overview.oneWay', 'One-way flight')}</em>
                             </span>
+                            {changeLink(t('overview.flights', 'Flights'), () => goToChoice('.flight-section', '.flight-section button'))}
                           </div>
                         );
                       })()}
@@ -6543,6 +6581,7 @@ export default function HotelDetail() {
                             </span>
                           )}
                         </span>
+                        {liveRoom && !liveBusy && changeLink(t('overview.rooms', 'Rooms'), editRoom)}
                       </div>
                       {liveFlight?.baggage && (() => {
                         const checked = checkedAllowance(liveFlight.baggage);
@@ -6574,6 +6613,8 @@ export default function HotelDetail() {
                         );
                       })()}
                     </div>
+                    {/* Below the baggage, or the last detail of a hotel stay, before the prices. */}
+                    {liveRoom && <NoCoolingOff className="overview-cooling" />}
                   </div>
 
                   <div className="overview-body">

@@ -40,6 +40,7 @@ import { moneyFull } from '../../utils/money';
 import { transferAirport } from './transferAirport';
 import { localCostOfRate } from '../../utils/localCosts';
 import LocalCosts from '../../components/LocalCosts/LocalCosts';
+import NoCoolingOff from '../../components/NoCoolingOff/NoCoolingOff';
 import HotelInfoBox from '../../components/HotelInfoBox/HotelInfoBox';
 import { useHotelInfo } from '../../hooks/useHotelInfo';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
@@ -4439,6 +4440,8 @@ function CheckoutContent({ stripe, elements }) {
                   </div>
 
                   {tripDescription}
+                  {/* Before anything is accepted (BE-018 Rev 1.2); a loose flight or transfer has its own terms. */}
+                  {booking.room && <NoCoolingOff className="ck-cooling" />}
 
                   {/* §3.5: the official form is in reach before the payment page, not only on it. */}
                   {terms?.travelDocuments?.some((d) => d.documentType === 'STANDARD_INFO_FORM') && (

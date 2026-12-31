@@ -11,12 +11,22 @@
   margin-bottom: 24px;
 }
 
-.fields { display: flex; align-items: stretch; }
-/* Each field as wide as what it says (Levent, 5 Dec 2026): equal shares squeezed "Verzorging
-   (maaltijden)" and "Düsseldorf (DUS) → VCE" onto two lines while the date field had room. */
-.field { position: relative; flex: 1 1 auto; min-width: 0; }
-.fieldWide { flex: 1.35 1 auto; }
-.field + .field { border-left: 1px solid var(--ss-hairline, #EAF1F7); }
+/* HD-02 (Levent, 30 Dec 2026): date, party, board and transport on one row; the duration directly
+   under the date, equally wide, and the exact length beside it. */
+.fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, auto));
+  grid-template-areas: 'date pax board origin' 'nights length length length';
+}
+.field { position: relative; min-width: 0; }
+.aDate { grid-area: date; }
+.aPax { grid-area: pax; }
+.aBoard { grid-area: board; }
+.aOrigin { grid-area: origin; }
+.aNights { grid-area: nights; }
+.aLength { grid-area: length; }
+.aPax, .aBoard, .aOrigin, .aLength { border-left: 1px solid var(--ss-hairline, #EAF1F7); }
+.aNights, .aLength { border-top: 1px solid var(--ss-hairline, #EAF1F7); }
 
 .trigger {
   appearance: none; width: 100%; height: 100%; background: none; border: none; font-family: inherit;
@@ -24,8 +34,10 @@
   border-radius: 20px; transition: background-color .2s var(--ease, ease);
 }
 .trigger:hover { background: var(--ss-soft-white, #FAFCFF); }
-.field:first-child .trigger { border-radius: 20px 0 0 20px; }
-.field:last-child .trigger { border-radius: 0 20px 20px 0; }
+.trigger { border-radius: 0; }
+.aDate .trigger { border-top-left-radius: 20px; }
+.aOrigin .trigger { border-top-right-radius: 20px; }
+.aNights .trigger { border-bottom-left-radius: 20px; }
 .fieldOpen .trigger { background: var(--ss-info, #E8F3FE); }
 .trigger:focus-visible { outline: 2px solid var(--ss-azure, #0A97F3); outline-offset: -3px; }
 
@@ -55,7 +67,7 @@
   box-shadow: 0 18px 44px rgba(24, 52, 79, .14); padding: 14px; z-index: 30;
   animation: sbPop .18s var(--ease, ease);
 }
-.field:last-child .pop, .field:nth-last-child(2) .pop { left: auto; right: 0; }
+.popRight .pop { left: auto; right: 0; }
 @keyframes sbPop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 
 .popTitle {
@@ -214,15 +226,17 @@
 }
 .doneBtn:hover { background: var(--ss-azure-hover, #0A7CC8); }
 
-/* footer: exact-duration chips + reset */
-.foot {
-  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
-  padding: 12px 16px; border-top: 1px solid var(--ss-hairline, #EAF1F7);
+/* the exact length beside the duration: its label above the chips, like every field */
+.length {
+  display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 5px 12px;
+  min-width: 0; padding: 10px 14px;
 }
 .footLabel {
+  flex: 1 0 100%;
   font-size: var(--fs-micro); font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
   color: var(--ss-ink-2, #526987);
 }
+.chipUnit { white-space: pre; }
 .chips { display: flex; gap: 7px; flex-wrap: wrap; }
 .chip {
   font-family: inherit; font-size: var(--fs-control); font-weight: var(--fw-button); color: var(--ss-ink-2, #526987);
@@ -254,24 +268,50 @@
 .reset:hover { color: var(--ss-ink, #18344F); }
 
 @media (max-width: 1024px) {
-  .fields { flex-wrap: wrap; }
-  .field { flex: 1 1 46%; }
-  .field + .field { border-left: none; }
-  .field { border-top: 1px solid var(--ss-hairline, #EAF1F7); }
-  .field:nth-child(-n+2) { border-top: none; }
-  .field:nth-child(odd) { border-right: 1px solid var(--ss-hairline, #EAF1F7); }
-  .trigger, .field:first-child .trigger, .field:last-child .trigger { border-radius: 14px; }
-  .pop { left: 0; right: auto; max-width: min(330px, calc(100vw - 48px)); }
+  .fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas: 'date date' 'nights length' 'pax board' 'origin origin';
+  }
+  .aPax, .aOrigin { border-left: none; }
+  .aPax, .aBoard, .aOrigin { border-top: 1px solid var(--ss-hairline, #EAF1F7); }
+  .aNights .trigger { border-radius: 0; }
+  .aDate .trigger { border-radius: 20px 20px 0 0; }
+  .aOrigin .trigger { border-radius: 0 0 20px 20px; }
+  .pop { max-width: min(330px, calc(100vw - 48px)); }
+  .aOrigin .pop { left: 0; right: auto; }
 }
 
 @media (max-width: 560px) {
-  .field, .fieldWide { flex: 1 1 100%; border-right: none !important; }
-  .field:nth-child(2) { border-top: 1px solid var(--ss-hairline, #EAF1F7); }
+  .fields {
+    grid-template-columns: minmax(0, 132px) minmax(0, 1fr);
+    grid-template-areas: 'date date' 'nights length' 'pax pax' 'board board' 'origin origin';
+  }
+  .aBoard { border-left: none; }
+  .aBoard .pop { left: 0; right: auto; }
+  /* Duration and the lengths share the row: no icon, and the number without "days". */
+  .aNights .ico, .chipUnit { display: none; }
+  .length { padding: 10px; }
   .reset { margin-left: 0; min-height: 40px; }
   /* 32px is under what a thumb reliably hits — give the chips a real target. */
-  .chip { min-height: 40px; padding: 9px 16px; }
-  .chips { gap: 8px; }
+  .chip { min-height: 40px; min-width: 34px; padding: 6px 7px; }
+  .chips { gap: 5px; }
   .pop { max-width: calc(100vw - 32px); }
+}
+
+/* 360 px: the five lengths still fit on one row beside the duration. */
+@media (min-width: 351px) and (max-width: 374px) {
+  .length { padding: 10px 7px; }
+  .chip { min-width: 33px; padding: 6px 5px; }
+  .chips { gap: 3px; }
+}
+
+/* 320 px: the duration, then the exact length under it. */
+@media (max-width: 350px) {
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'date' 'nights' 'length' 'pax' 'board' 'origin';
+  }
+  .aLength { border-left: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

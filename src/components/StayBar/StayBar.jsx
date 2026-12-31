@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useImperativeHandle } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from './StayBar.module.css';
 import DateCalendar from '../DateCalendar/DateCalendar';
@@ -41,12 +41,12 @@ const Tick = () => (
 );
 
 // one field: the closed control plus, when open, its popover
-function Field({ id, icon, label, value, open, onToggle, children, wide, popClass = '' }) {
+function Field({ id, icon, label, value, open, onToggle, children, area = '', popRight = false, popClass = '' }) {
   const popRef = useRef(null);
   useDialogFocus(popRef, open, { modal: false, enter: false, onClose: () => onToggle(id) });
   return (
-    <div className={`${styles.field}${open ? ` ${styles.fieldOpen}` : ''}${wide ? ` ${styles.fieldWide}` : ''}`}>
-      <button type="button" className={styles.trigger} onClick={() => onToggle(id)}
+    <div className={`${styles.field} ${area}${popRight ? ` ${styles.popRight}` : ''}${open ? ` ${styles.fieldOpen}` : ''}`}>
+      <button type="button" className={styles.trigger} data-stay-field={id} onClick={() => onToggle(id)}
         aria-expanded={open} aria-haspopup="dialog">
         <span className={styles.ico}>{icon}</span>
         <span className={styles.body}>
@@ -148,6 +148,8 @@ export default function StayBar({
   touched = false, onChange, onBoardChange, onChildAges, onChildDobs, onReset,
   // The calendar is being opened: the page then finds out which days fly over the whole horizon.
   onDateOpen,
+  // { open(field) }: the overview's "Change" links land on one of these fields (HD-09.3).
+  ref,
 }) {
   const { t } = useTranslation('hotelDetail');
   const [openField, setOpenField] = useState(null);
@@ -157,6 +159,19 @@ export default function StayBar({
     setOpenField((p) => (p === f ? null : f));
   };
   const close = () => setOpenField(null);
+  useImperativeHandle(ref, () => ({
+    // Scrolls to the field, puts the focus on it and opens it. Nothing is changed until the
+    // traveller picks something, so closing it again keeps every choice.
+    open(field) {
+      const el = barRef.current?.querySelector(`[data-stay-field="${field}"]`);
+      if (!el) return;
+      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView?.({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+      el.focus({ preventScroll: true });
+      if (field === 'date') onDateOpen?.();
+      setOpenField(field);
+    },
+  }), [onDateOpen]);
   const airportOption = (o) => ({
     // A note on an airport (one that no longer makes a package) wins.
     id: o, label: `${originLabel(o)} (${o})`, note: originNotes[o] || (destination ? `→ ${destination}` : null),
@@ -265,7 +280,7 @@ export default function StayBar({
         <Field id="date" icon={ICONS.cal}
           label={t('stayBar.departureDate', 'Departure date')}
           value={checkIn ? formatDate(checkIn) : t('home:hero.pickDate', 'Pick a date')}
-          open={openField === 'date'} onToggle={toggle} wide popClass={styles.popCal}>
+          open={openField === 'date'} onToggle={toggle} area={styles.aDate} popClass={styles.popCal}>
           <DateCalendar
             value={checkIn || ''}
             onChange={(iso) => { onChange({ checkIn: iso }); close(); }}
@@ -279,8 +294,54 @@ export default function StayBar({
           />
         </Field>
 
+        {/* HD-02: the duration stands directly under the departure date with the exact length beside
+            it, one group. In this order in the page too, so a phone reads it the same way. */}
+        {/* Day-bands, worded exactly as the home page words them — a traveller who searched
+            "6-10 days" sees "6-10 days" here, not a nights figure they have to re-derive.
+            Picking a band jumps to that band's representative length. */}
+        <Field id="nights" icon={ICONS.sun} label={t('home:hero.duration', 'Duration')} value={t(`home:hero.durations.${band.key}`, band.label)}
+          open={openField === 'nights'} onToggle={toggle} area={styles.aNights}>
+          <OptionList current={band.label}
+            options={DURATION_BANDS.map((b) => ({ id: b.label, label: t(`home:hero.durations.${b.key}`, b.label) }))}
+            onPick={(label) => { onChange({ nights: stayDaysToNights(bandByLabel(label).days) }); close(); }} />
+        </Field>
+
+        <div className={`${styles.length} ${styles.aLength}`} role="group" aria-label={t('stayBar.exactLength', 'Exact length')}>
+          <span className={styles.footLabel}>{t('stayBar.exactLength', 'Exact length')}</span>
+          <div className={styles.chips}>
+            {exactDays.map((d) => {
+              const n = stayDaysToNights(d);   // "7 days" chip → 6 nights
+              const picked = tripDays ? d === tripDays : nights === n;
+              // UI-07: a length with no complete package is refused. An unknown answer refuses
+              // nothing — `durationUnavailable` is null until we can actually say.
+              const gone = typeof durationUnavailable === 'function' && durationUnavailable(d);
+              // A length the traveller already picked that the new dates cannot do STAYS, marked.
+              // Dropping it, or snapping to the nearest length that works, is how someone books a
+              // week they never chose.
+              const pickedButGone = picked && gone;
+              return (
+                <button type="button" key={d}
+                  className={[
+                    styles.chip,
+                    picked ? styles.chipOn : '',
+                    pickedButGone ? styles.chipOnGone : '',
+                    gone && !picked ? styles.chipGone : '',
+                  ].filter(Boolean).join(' ')}
+                  disabled={gone}
+                  onClick={() => onChange({ nights: n })}
+                  aria-pressed={picked}
+                  aria-label={`${t('stayBar.daysChip', { count: d, defaultValue: `${d} days` })}${gone ? `, ${t('common:availability.notAvailable', 'not available')}` : ''}`}>
+                  {/* A phone shows the number alone beside the duration; the name above stays whole. */}
+                  {d}<span className={styles.chipUnit}>{t('stayBar.daysChip', { count: d, defaultValue: `${d} days` }).replace(String(d), '')}</span>
+                </button>
+              );
+            })}
+          </div>
+          {touched && <button type="button" className={styles.reset} onClick={onReset}>{t('stayBar.resetToSearch', 'Reset to my search')}</button>}
+        </div>
+
         <Field id="pax" icon={ICONS.users} label={t('stayBar.travellingCompany', 'Travelling company')} value={paxLabel}
-          open={openField === 'pax'} onToggle={toggle} wide>
+          open={openField === 'pax'} onToggle={toggle} area={styles.aPax}>
           <div className={styles.roomScroll}>
             {draft.map((room, ri) => {
               return (
@@ -341,7 +402,7 @@ export default function StayBar({
         </Field>
 
         <Field id="board" icon={ICONS.board} label={t('stayBar.careMeals', 'Care (meals)')} value={boardLabel}
-          open={openField === 'board'} onToggle={toggle}>
+          open={openField === 'board'} onToggle={toggle} area={styles.aBoard} popRight>
           <OptionList current={board} options={boardOptions}
             onPick={(id) => { onBoardChange?.(id); close(); }} />
           {boardHint && <p className={styles.listHint}>{boardHint}</p>}
@@ -349,12 +410,12 @@ export default function StayBar({
 
         {/* The field states the MODE, not just an airport — a hotel-only stay used to
             read "Brussels (BRU) → AYT" here, advertising a flight that was never searched. */}
-        <Field id="origin" icon={ICONS.plane} label={t('chips.transport', 'Transport')} open={openField === 'origin'} onToggle={toggle}
+        <Field id="origin" icon={ICONS.plane} label={t('chips.transport', 'Transport')} open={openField === 'origin'} onToggle={toggle} area={styles.aOrigin} popRight
           value={transport === 'hotel_only'
             ? t('home:hero.hotelOnly', 'Hotel only')
             : originAny
               ? `${t('home:hero.transport.noPreference', 'No preference')}${destination ? ` → ${destination}` : ''}`
-              : `${originLabel(origin)} (${origin})${destination ? ` → ${destination}` : ''}${originNotes[origin] ? ` · ${originNotes[origin]}` : ''}`} wide>
+              : `${originLabel(origin)} (${origin})${destination ? ` → ${destination}` : ''}${originNotes[origin] ? ` · ${originNotes[origin]}` : ''}`}>
           <div className={styles.modeRow} role="radiogroup" aria-label={t('home:hero.transport.mode', 'Transport mode')}>
             <button type="button"
               className={`${styles.modeBtn}${transport !== 'hotel_only' ? ` ${styles.modeBtnOn}` : ''}`}
@@ -390,49 +451,6 @@ export default function StayBar({
             </>
           )}
         </Field>
-
-        {/* Day-bands, worded exactly as the home page words them — a traveller who searched
-            "6-10 days" sees "6-10 days" here, not a nights figure they have to re-derive.
-            Picking a band jumps to that band's representative length. */}
-        <Field id="nights" icon={ICONS.sun} label={t('home:hero.duration', 'Duration')} value={t(`home:hero.durations.${band.key}`, band.label)}
-          open={openField === 'nights'} onToggle={toggle}>
-          <OptionList current={band.label}
-            options={DURATION_BANDS.map((b) => ({ id: b.label, label: t(`home:hero.durations.${b.key}`, b.label) }))}
-            onPick={(label) => { onChange({ nights: stayDaysToNights(bandByLabel(label).days) }); close(); }} />
-        </Field>
-      </div>
-
-      <div className={styles.foot}>
-        <span className={styles.footLabel}>{t('stayBar.exactLength', 'Exact length')}</span>
-        <div className={styles.chips}>
-          {exactDays.map((d) => {
-            const n = stayDaysToNights(d);   // "7 days" chip → 6 nights
-            const picked = tripDays ? d === tripDays : nights === n;
-            // UI-07: a length with no complete package is refused. An unknown answer refuses
-            // nothing — `durationUnavailable` is null until we can actually say.
-            const gone = typeof durationUnavailable === 'function' && durationUnavailable(d);
-            // A length the traveller already picked that the new dates cannot do STAYS, marked.
-            // Dropping it, or snapping to the nearest length that works, is how someone books a
-            // week they never chose.
-            const pickedButGone = picked && gone;
-            return (
-              <button type="button" key={d}
-                className={[
-                  styles.chip,
-                  picked ? styles.chipOn : '',
-                  pickedButGone ? styles.chipOnGone : '',
-                  gone && !picked ? styles.chipGone : '',
-                ].filter(Boolean).join(' ')}
-                disabled={gone}
-                onClick={() => onChange({ nights: n })}
-                aria-pressed={picked}
-                aria-label={`${t('stayBar.daysChip', { count: d, defaultValue: `${d} days` })}${gone ? `, ${t('common:availability.notAvailable', 'not available')}` : ''}`}>
-                {t('stayBar.daysChip', { count: d, defaultValue: `${d} days` })}
-              </button>
-            );
-          })}
-        </div>
-        {touched && <button type="button" className={styles.reset} onClick={onReset}>{t('stayBar.resetToSearch', 'Reset to my search')}</button>}
       </div>
     </div>
   );

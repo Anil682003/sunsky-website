@@ -1,0 +1,6 @@
+.box {
+  display: flex; flex-direction: column; gap: 3px; box-sizing: border-box;
+  padding: 13px 18px; border: 1px solid var(--ss-border, #DCE7F0); border-radius: 14px;
+  background: var(--ss-white, #FFFFFF); font-size: var(--fs-body); color: var(--ss-ink-2, #526987);
+}
+.box b { font-weight: 700; color: var(--ss-ink, #18344F); }

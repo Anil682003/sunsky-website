@@ -112,3 +112,23 @@
   /* The end of the page, footer included, scrolls clear of the bar. */
   body:has(.sd .mbar-live) { padding-bottom:84px; }
 }
+
+/* ── HD-09.3 · "Wijzigen" in the overview: a small link to the control that already does it ── */
+.sd .overview-trip-row:has(> .overview-change) { grid-template-columns:180px minmax(0,1fr) auto; }
+.sd .overview-change {
+  appearance:none; border:none; background:none; cursor:pointer; padding:6px 4px; margin-left:10px;
+  font-family:inherit; font-size:var(--fs-small); font-weight:700; color:var(--ss-turquoise-deep);
+  text-decoration:underline; text-underline-offset:3px; white-space:nowrap;
+}
+.sd .overview-change:hover { color:var(--ss-ink); }
+.sd .overview-change:focus-visible { outline:2px solid var(--ss-azure); outline-offset:2px; border-radius:6px; }
+.sd .overview-cooling { margin:14px 0 8px; }
+/* Where the links land: clear of the fixed header and the tabs. */
+.sd .flight-section, .sd .room-section, .sd .room-group { scroll-margin-top:calc(var(--nav-h, 72px) + 76px); }
+.sd .room-option:focus-visible { outline:2px solid var(--ss-azure); outline-offset:-2px; }
+@media (max-width:640px) {
+  .sd .overview-trip-row:has(> .overview-change) { grid-template-columns:minmax(0,1fr) auto; }
+  .sd .overview-trip-row > .overview-change { grid-column:2; grid-row:1; }
+  .sd .overview-trip-row:has(> .overview-change) > .overview-trip-v { grid-column:1 / -1; }
+  .sd .overview-change { min-height:40px; }
+}

@@ -493,7 +493,10 @@
     "selectionNotAvailableHint": "Andere reisperiodes kunnen wel beschikbaar zijn. Gebruik de kalender of datummatrix op deze pagina om een andere periode te bekijken.",
     "depositHintFixed": "Een vast voorschot voor de hele boeking, te betalen bij het boeken. Je kunt ook alles in één keer betalen.",
     "depositHintPerPerson": "Een voorschot per reiziger, te betalen bij het boeken. Je kunt ook alles in één keer betalen.",
-    "balanceDueBy": "Te betalen uiterlijk {{date}}"
+    "balanceDueBy": "Te betalen uiterlijk {{date}}",
+    "change": "Wijzigen",
+    "changePeriod": "reisperiode",
+    "travellers": "Reizigers"
   },
   "prices": {
     "pickDateFirst": "Kies eerst een vertrekdatum in de kalender.",
@@ -648,7 +651,6 @@
     "livePrices": "live prijzen",
     "noBoardRate": "Geen tarief met {{board}} in dit hotel voor deze data.",
     "noLiveRooms": "Geen live kamers gevonden voor deze data.",
-    "nonRefundable": "Niet-terugbetaalbaar",
     "cancellationFee": "Annuleringskosten van toepassing",
     "packageRate": "Pakkettarief",
     "pickDatePrompt": "Kies hierboven een vertrekdatum en controleer de beschikbaarheid om de echte kamers en verzorgingsopties van dit hotel te zien.",
