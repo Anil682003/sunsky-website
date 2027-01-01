@@ -33,8 +33,9 @@ const retryable = (err) => !err?.response || err.response.status >= 500;
 // NOT for CMS content (/cms/...) or the holiday types: a copy from an earlier visit can hold texts,
 // images or an announcement SUNSKY has since taken down, and only what is published NOW may show
 // (launch blocker, 23 Dec 2026). Those answer live or not at all, and the page stays neutral.
+// Nor for the checkout's rates and deposit rule: last week's prices are worse than none.
 const COPY_PREFIX = 'sunsky.shared.v1:';
-const LIVE_ONLY = /^\/(cms\/|website\/holiday-types)/;
+const LIVE_ONLY = /^\/(cms\/|website\/(holiday-types|checkout-config))/;
 function saveCopy(key, data) {
   if (LIVE_ONLY.test(key)) return;
   try {

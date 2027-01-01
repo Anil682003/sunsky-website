@@ -10,6 +10,7 @@ import { localizedDescription } from '../../utils/hotelContentLanguage';
 import { offerKey, checkrateBody } from '../../utils/hotelOffer';
 import { useSelector } from 'react-redux';
 import axiosInstance, { SUPPLIER_TIMEOUT } from '../../services/axiosInstance';
+import { sharedGet } from '../../api/sharedGet';
 import { fetchFavouriteCodes, addFavourite, removeFavourite } from '../../api';
 import { ENDPOINTS } from '../../api/endpoints';
 import { DEFAULT_PRICING, computeDeposit } from '../../utils/checkoutPricing';
@@ -2365,8 +2366,9 @@ export default function HotelDetail() {
   const [checkoutCfg, setCheckoutCfg] = useState(null);
   useEffect(() => {
     let on = true;
-    axiosInstance.get(ENDPOINTS.checkoutConfig)
-      .then((res) => { if (on && res?.data?.success && res.data.data) setCheckoutCfg(res.data.data); })
+    // sharedGet: a dropped connection gets one more try. Never a kept answer (ttlMs 0).
+    sharedGet(ENDPOINTS.checkoutConfig, { ttlMs: 0 })
+      .then((body) => { if (on && body?.success && body.data) setCheckoutCfg(body.data); })
       .catch(() => {});
     return () => { on = false; };
   }, []);

@@ -202,10 +202,14 @@ export const useHomepageConfig = () =>
 // Insurance rates, baggage prices, the booking fee and the deposit rule, as set in the
 // dashboard. The checkout falls back to DEFAULT_PRICING (utils/checkoutPricing.js) when this
 // cannot be read — the same defaults the server prices with, so a failed config call quotes
-// the right numbers rather than none.
+// the right numbers rather than none. The defaults offer no deposit, though: one dropped
+// connection hid "pay a deposit" on the payment step for the whole visit (1 Jan 2027), so a
+// failed call is asked again until it answers.
+const CHECKOUT_RETRY_MS = 1_000;
 export const useCheckoutConfig = () =>
   useApi(ENDPOINTS.checkoutConfig, {
     immediate: true,
+    retryMs: CHECKOUT_RETRY_MS,
     transformResponse: (res) => (res?.success ? res.data : null),
   });
 

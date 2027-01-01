@@ -78,7 +78,7 @@ describe('sharedGet', () => {
   });
 
   // Only what is published NOW may show (23 Dec 2026): an old copy can hold content since taken down.
-  it.each(['/cms/layout/homepage-config', '/website/holiday-types'])('never answers %s from an earlier visit, and removes a copy that is there', async (url) => {
+  it.each(['/cms/layout/homepage-config', '/website/holiday-types', '/website/checkout-config'])('never answers %s from an earlier visit, and removes a copy that is there', async (url) => {
     localStorage.setItem(`sunsky.shared.v1:${url}`, JSON.stringify({ old: true }));
     get.mockRejectedValue(new Error('timeout'));
     await expect(sharedGet(url)).rejects.toThrow('timeout');
