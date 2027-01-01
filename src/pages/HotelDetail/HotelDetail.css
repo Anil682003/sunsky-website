@@ -1884,6 +1884,14 @@
   margin:0 14px 10px; border-left:none; align-items:center;
 }
 
+/* The other offers of a board, under its leading one (BE-018). */
+.sd .room-others {
+  display:flex; align-items:center; gap:6px; margin:-2px 14px 10px auto; padding:8px 10px;
+  border:0; background:none; color:var(--blue); font:inherit; font-size:13px; font-weight:600; cursor:pointer;
+}
+.sd .room-others svg { width:14px; height:14px; transition:transform .2s; }
+.sd .room-others.open svg { transform:rotate(180deg); }
+
 /* Middle column: rate terms (Non-refundable, etc). Fixed on the right side of the row, so
    the pill lands in the same place on every option instead of trailing the board name. */
 .sd .room-terms {

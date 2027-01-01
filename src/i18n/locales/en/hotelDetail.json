@@ -673,6 +673,7 @@
     "showFewerRooms": "Show fewer rooms",
     "optionCount_one": "{{count}} option",
     "optionCount_other": "{{count}} options",
+    "otherOffers": "Other offers",
     "showNextRooms": "Show {{count}} more rooms – {{left}} left",
     "showMoreRooms_one": "Show more rooms · {{count}} more",
     "showMoreRooms_other": "Show more rooms · {{count}} more",

@@ -16,6 +16,7 @@
 // hand-off to booking (which needs that exact rateKey) stay tied to a real rate.
 
 import { shownRoomName, fullRoomName } from './roomLabel.js';
+import { groupRoomOffers, optionsOf } from './roomOffers.js';
 
 /** Board shown when a rate carries no board information at all — never invent a meal plan. */
 export const NO_BOARD_LABEL = 'Standard rate';
@@ -60,6 +61,27 @@ function bookablePrice(v) {
 export function groupRoomsByBoard(rooms, lang) {
   if (!Array.isArray(rooms) || rooms.length === 0) return [];
 
+  const option = (r, index, price) => ({
+    ...r,
+    price,
+    index,
+    cancelClass: classOf(r),
+    boardLabel: String(r.board || r.boardCode || '').trim() || NO_BOARD_LABEL,
+  });
+
+  // The server grouped the offers by physical room (BE-018): one leading offer per board, the
+  // others under it. readRoomsAnswer gives every priced offer its facts, or none of them.
+  if (rooms.some((r) => r?.offer)) {
+    const rated = rooms.flatMap((r, index) => {
+      const price = bookablePrice(r?.price);
+      return price == null || !r.offer ? [] : [option(r, index, price)];
+    });
+    return groupRoomOffers(rated, {
+      keyOf: (r) => roomKeyOf(r, lang),
+      headingOf: (r) => ({ name: tidy(shownRoomName(r, lang)), fullName: fullRoomName(r, lang) }),
+    });
+  }
+
   const byRoom = new Map();
   rooms.forEach((r, index) => {
     // A rate with no usable price cannot be offered or booked.
@@ -75,13 +97,7 @@ export function groupRoomsByBoard(rooms, lang) {
     const prev = group.boards.get(bk);
     // Strictly cheaper wins, so an equal-priced later duplicate never reshuffles the list.
     if (!prev || price < prev.price) {
-      group.boards.set(bk, {
-        ...r,
-        price,
-        index,
-        cancelClass: classOf(r),
-        boardLabel: String(r.board || r.boardCode || '').trim() || NO_BOARD_LABEL,
-      });
+      group.boards.set(bk, option(r, index, price));
     }
   });
   // Which classes stay per board (ROOM-P1 §5): a refundable rate STRICTLY cheaper than the
@@ -129,6 +145,17 @@ export function groupRoomsByBoard(rooms, lang) {
  * `lang` is the language the groups were made in.
  */
 export function findRateAgain(groups, rate, lang) {
+  const offers = (groups ?? []).some((g) => g.boards.some((b) => b.offer));
+  if (offers) {
+    // A card can hold the same room of several suppliers, each under its own name: the traveller's
+    // own offer first, then the same terms in that card, then that board's leading offer.
+    const own = (b) => roomKeyOf(b, lang) === roomKeyOf(rate, lang);
+    const card = groups.find((g) => optionsOf(g).some((b) => own(b) && b.supplier === rate.supplier))
+      || groups.find((g) => g.key === roomKeyOf(rate, lang) || optionsOf(g).some(own));
+    const same = optionsOf(card).filter((b) => boardKeyOf(b) === boardKeyOf(rate));
+    const cls = (b) => b.cancelClass === classOf(rate);
+    return same.find((b) => own(b) && b.supplier === rate.supplier && cls(b)) || same.find(cls) || same[0] || null;
+  }
   const boards = ((groups ?? []).find((g) => g.key === roomKeyOf(rate, lang))?.boards || [])
     .filter((b) => boardKeyOf(b) === boardKeyOf(rate));
   return boards.find((b) => b.cancelClass === classOf(rate)) || boards[0] || null;

@@ -34,6 +34,7 @@ import { remarksOfRate } from '../../utils/supplierRemarks';
 import HotelImg from '../../components/HotelImg/HotelImg';
 import HotelPhotoFallback from '../../components/HotelPhotoFallback/HotelPhotoFallback';
 import { groupRoomsByBoard, boardCount, findRateAgain, NO_BOARD_LABEL } from '../../utils/roomBoards';
+import { offerFacts, optionsOf } from '../../utils/roomOffers';
 import { nightsToDays, stayDays, packageTravelDays, bandForNights, bandByLabel, daysInBand } from '../../utils/durations';
 import { trackViewItem } from '../../analytics';
 import { countryName } from '../../utils/countryName';
@@ -283,10 +284,12 @@ function readRoomsAnswer(data, checkin, checkout) {
   const hb = data?.results?.hotelbeds, dn = data?.results?.diana, wm = data?.results?.w2m;
   const dianaHotelId = dn?.dianaHotelId ?? dn?.hotelId ?? null;
   const w2mHotelCode = wm?.w2mHotelCode ?? null;
+  const facts = offerFacts(data?.results);
+  const factsOf = (supplier, i) => (facts ? { offer: facts.get(`${supplier}|${i}`) ?? null } : null);
   const allRates = [
-    ...((hb?.rooms) || []).map((r) => ({ ...r, supplier: 'hotelbeds' })),
-    ...((dn?.rooms) || []).map((r) => ({ ...r, supplier: 'diana', dianaHotelId })),
-    ...((wm?.rooms) || []).map((r) => ({ ...r, supplier: 'w2m', w2mHotelCode })),
+    ...((hb?.rooms) || []).map((r, i) => ({ ...r, supplier: 'hotelbeds', ...factsOf('hotelbeds', i) })),
+    ...((dn?.rooms) || []).map((r, i) => ({ ...r, supplier: 'diana', dianaHotelId, ...factsOf('diana', i) })),
+    ...((wm?.rooms) || []).map((r, i) => ({ ...r, supplier: 'w2m', w2mHotelCode, ...factsOf('w2m', i) })),
   ].map((r) => ({
     // Supplier text is HTML-encoded at source, so "DOUBLE ROOM &amp; TERRACE" arrives with
     // the entity intact and React — correctly — prints it literally. Decode on the way in,
@@ -303,7 +306,11 @@ function readRoomsAnswer(data, checkin, checkout) {
     // the checkout (Levent, 5 Dec 2026). The room card keeps the offer's own name.
     roomNames: roomNamesOf((r.roomNames || []).map(decodeEntities)),
     board: decodeEntities(r.boardName) || r.boardCode || '',
-    price: r.sellingRate ?? r.net ?? r.price ?? null, currency: r.currency || 'EUR', supplier: r.supplier,
+    // Only the selling price. An offer without one is a "Check price" row: the supplier's net price
+    // is never a price for a customer (BE-018 Rev 1.2 §4.1).
+    price: r.sellingRate ?? null, currency: r.currency || 'EUR', supplier: r.supplier,
+    // The server's facts about this offer, while it groups the rooms (utils/roomOffers).
+    ...(r.offer ? { offer: r.offer } : {}),
     // Prefer the supplier's explicit refundable flag (W2M sets it); else derive from policies.
     // Hotelbeds states it in its rate class (NRF = non-refundable). Its cancellation
     // policies cannot decide it: a refundable HB rate carries them too (charges from a
@@ -3514,7 +3521,7 @@ export default function HotelDetail() {
   // Derived rather than corrected in an effect: the fallback re-evaluates the moment the
   // filter changes, so there is no render where the two disagree and no state to keep in step.
   const visibleRateIndices = useMemo(
-    () => new Set(roomGroups.flatMap((g) => g.boards.map((b) => b.index))),
+    () => new Set(roomGroups.flatMap(optionsOf).map((b) => b.index)),
     [roomGroups]
   );
   // An explicit pick wins for as long as it is still on screen; otherwise the cheapest rate
@@ -3545,7 +3552,7 @@ export default function HotelDetail() {
   const liveRatePrice = useMemo(() => {
     if (liveIndex == null) return null;
     for (const g of roomGroups) {
-      for (const b of g.boards || []) if (b.index === liveIndex) return b.price;
+      for (const b of optionsOf(g)) if (b.index === liveIndex) return b.price;
     }
     return null;
   }, [roomGroups, liveIndex]);
@@ -3679,7 +3686,7 @@ export default function HotelDetail() {
           .map((b) => ({ id: b.id, label: boardPrefLabel(b.id, b.label), note: t('stayBar.notOnThisDate', 'not on this date') })),
       ];
     }
-    const rates = allRoomGroups.flatMap((g) => g.boards);
+    const rates = allRoomGroups.flatMap(optionsOf);
     const cheapestOn = (pref) => rates
       .filter((b) => pref.match.test(`${b.boardLabel} ${b.boardCode || ''}`))
       .reduce((lo, b) => (lo == null || b.price < lo ? b.price : lo), null);
@@ -3705,7 +3712,7 @@ export default function HotelDetail() {
   const rateInfo = useMemo(() => {
     const out = new Map();
     for (const g of listGroups) {
-      for (const b of g.boards) {
+      for (const b of optionsOf(g)) {
         out.set(b.index, rateDetails(b, { nights, adults: Number(sAdults) || 2, children: Number(sChildren) || 0 }));
       }
     }
@@ -3713,8 +3720,12 @@ export default function HotelDetail() {
   }, [listGroups, nights, sAdults, sChildren]);
 
   // The single cheapest bookable rate in the hotel — earns the "Lowest price" flag. Groups are
-  // already cheapest-first, so this is the first board of the first group.
-  const cheapestIndex = roomGroups[0]?.cheapest?.index ?? null;
+  // already cheapest-first, so this is the first board of the first group, unless a refundable
+  // offer leads there at a little more: the flag stays with the offer that really costs least.
+  const cheapestIndex = useMemo(
+    () => roomGroups.flatMap(optionsOf).reduce((lo, b) => (lo == null || b.price < lo.price ? b : lo), null)?.index ?? null,
+    [roomGroups]
+  );
 
   // Big resorts return 15+ room types (57 for a 2-room party at Royal Holiday Palace); show
   // three and let the traveller open three more at a time, never the whole list in one go
@@ -3727,7 +3738,9 @@ export default function HotelDetail() {
   // their name. What the traveller opens or closes by hand stays that way; the selection itself
   // lives in selectedRoom and never changes by folding.
   const [roomOpen, setRoomOpen] = useState({});
-  const selGroupKey = listGroups.find((g) => g.boards.some((b) => b.index === liveIndex))?.key ?? null;
+  const selGroupKey = listGroups.find((g) => optionsOf(g).some((b) => b.index === liveIndex))?.key ?? null;
+  // "Other offers" under a board: folded until opened, or while the chosen offer is one of them.
+  const [othersOpen, setOthersOpen] = useState({});
   const isRoomOpen = (key) => roomOpen[key] ?? (key === selGroupKey);
 
   // ── Flight modal: real filtering and sorting over the LIVE result set ──────────────
@@ -4147,7 +4160,7 @@ export default function HotelDetail() {
     const fits = (b) => !pref?.match || pref.match.test(`${b.boardLabel} ${b.boardCode || ''}`);
     let room = liveRoom;
     if (postLive && liveRoom && selectedRoom.live != null) {
-      const boards = allRoomGroups.find((g) => g.boards.some((b) => b.index === selectedRoom.live))?.boards || [];
+      const boards = optionsOf(allRoomGroups.find((g) => optionsOf(g).some((b) => b.index === selectedRoom.live)));
       const same = boards.find((b) => b.index === selectedRoom.live && fits(b)) || boards.find(fits);
       room = same || null;
       setSelectedRoom((p) => ({ ...p, live: same ? same.index : null, gone: !same }));
@@ -6551,7 +6564,7 @@ export default function HotelDetail() {
                           with no priced board at all follows every room that has one. */}
                       {visibleGroups.map((g) => {
                         const open = isRoomOpen(g.key);
-                        const hasSel = g.boards.some((b) => b.index === liveIndex && !b.unpriced);
+                        const hasSel = optionsOf(g).some((b) => b.index === liveIndex && !b.unpriced);
                         // A folded room still says what opening it costs: its cheapest priced
                         // board against the rate the page quotes, the same figure its first row
                         // would show.
@@ -6614,123 +6627,144 @@ export default function HotelDetail() {
                             </div>
                           )}
 
-                          {g.boards.map((b) => {
-                            const d = rateInfo.get(b.index);
-                            // Non-refundable: the supplier says so (W2M NonRefundable, Hotelbeds NRF),
-                            // or the full charge already applies today. rateDetails decides it.
-                            // Never a label here (Levent, 31 Dec 2026, BE-018 Rev 1.2): the condition
-                            // itself is shown and accepted in the checkout.
-                            const nonRefundable = d?.cancel.kind === 'none' || d?.nonRefundable === true;
-                            // Not non-refundable, but cancelling already costs part of the price today.
-                            const feeNow = !nonRefundable && d?.cancel.kind === 'partial';
-                            // A rate the supplier returned WITHOUT a price (PRICE_UNKNOWN). It is
-                            // there, so it is listed, but it is not an offer: no radio to tick, no
-                            // click, no figure of any kind, just "Check price" where the price
-                            // would be. It can never be the selected, the cheapest or the booked
-                            // rate, because it has no index into the priced list at all.
-                            if (b.unpriced) {
+                          {g.boards.map((lead) => {
+                            const row = (b) => {
+                              const d = rateInfo.get(b.index);
+                              // Non-refundable: the supplier says so (W2M NonRefundable, Hotelbeds NRF),
+                              // or the full charge already applies today. rateDetails decides it.
+                              // Never a label here (Levent, 31 Dec 2026, BE-018 Rev 1.2): the condition
+                              // itself is shown and accepted in the checkout.
+                              const nonRefundable = d?.cancel.kind === 'none' || d?.nonRefundable === true;
+                              // Not non-refundable, but cancelling already costs part of the price today.
+                              const feeNow = !b.offer && !nonRefundable && d?.cancel.kind === 'partial';
+                              // A rate the supplier returned WITHOUT a price (PRICE_UNKNOWN). It is
+                              // there, so it is listed, but it is not an offer: no radio to tick, no
+                              // click, no figure of any kind, just "Check price" where the price
+                              // would be. It can never be the selected, the cheapest or the booked
+                              // rate, because it has no index into the priced list at all.
+                              if (b.unpriced) {
+                                return (
+                                  <div key={b.index} className="room-option" aria-disabled="true" style={{ cursor: 'default' }}>
+                                    <div className="room-radio" aria-hidden="true" style={{ visibility: 'hidden' }} />
+                                    <div className="room-info">
+                                      <div className="room-name">{d?.board.label || b.boardLabel}</div>
+                                      {d?.board.gloss && <div className="room-cap">{d.board.gloss}</div>}
+                                    </div>
+                                    <div className="room-terms">
+                                      {feeNow && (
+                                        <span className="rchip rchip-nr">{ICON.lock} {t('rooms.cancellationFee', 'Cancellation fee applies')}</span>
+                                      )}
+                                      {d?.packageRate && <span className="rchip rchip-mute">{t('rooms.packageRate', 'Package rate')}</span>}
+                                    </div>
+                                    <div className="room-cta">
+                                      <div className="room-delta-vs">{t('rooms.checkPrice', 'Check price')}</div>
+                                    </div>
+                                  </div>
+                                );
+                              }
+                              // Compared against the index the CARD is quoting, not against the
+                              // raw pick, so the row ticked here is always the rate priced above.
+                              const isSel = liveIndex === b.index;
+                              const isCheapest = b.index === cheapestIndex;
+                              // Signed against the rate the page is quoting right now, so the row
+                              // answers "what does moving here cost me, from where I am?" — which
+                              // means it can be a saving, and says so. See roomDelta.js.
+                              const { diff, perPerson, rowTotal } = roomDelta({
+                                rowPrice: b.price,
+                                basePrice: liveRatePrice,
+                                rooms: roomsCount,
+                                pax: ppPax,
+                              });
                               return (
-                                <div key={b.index} className="room-option" aria-disabled="true" style={{ cursor: 'default' }}>
-                                  <div className="room-radio" aria-hidden="true" style={{ visibility: 'hidden' }} />
+                                <div
+                                  key={b.index}
+                                  className={`room-option${isSel ? ' selected' : ''}${isCheapest ? ' cheapest' : ''}`}
+                                  onClick={() => {
+                                    // Keep the room the selection is leaving open, so the list
+                                    // does not jump under the traveller's pointer.
+                                    if (selGroupKey && selGroupKey !== g.key) setRoomOpen((p) => (p[selGroupKey] === undefined ? { ...p, [selGroupKey]: true } : p));
+                                    pickRoom(b);
+                                  }}
+                                >
+                                  <div className="room-radio" />
                                   <div className="room-info">
                                     <div className="room-name">{d?.board.label || b.boardLabel}</div>
                                     {d?.board.gloss && <div className="room-cap">{d.board.gloss}</div>}
                                   </div>
+
+                                  {/* Rate terms as their own column so the pill lines up in the
+                                      same place on every row rather than trailing the board name
+                                      at whatever width it happens to end. Cancellation FIGURES are
+                                      still deliberately absent — see the earlier commit — because
+                                      the amount moves with the date and the party, and printing
+                                      it on a row that hasn't been booked reads as a charge. */}
                                   <div className="room-terms">
                                     {feeNow && (
                                       <span className="rchip rchip-nr">{ICON.lock} {t('rooms.cancellationFee', 'Cancellation fee applies')}</span>
                                     )}
                                     {d?.packageRate && <span className="rchip rchip-mute">{t('rooms.packageRate', 'Package rate')}</span>}
                                   </div>
+
+                                  {/* Right-hand action column — what the row's state makes true:
+                                        quoted rate → the green button, reading "Included" until the
+                                          traveller has chosen anything and "Selected" once they have,
+                                          because before a choice nothing has been selected BY them;
+                                          either way no figure, since this is the price already shown
+                                        dearer / cheaper → the signed per-person difference from it
+                                        same price → said in words; "+€0 p.p." is not an answer
+                                        no baseline → its own total, the only honest thing left */}
                                   <div className="room-cta">
-                                    <div className="room-delta-vs">{t('rooms.checkPrice', 'Check price')}</div>
+                                    {isSel ? (
+                                      <button type="button" className="room-select-btn" aria-pressed="true">
+                                        {ICON.check}
+                                        <span>
+                                          {/* `common:` because this page's `t` is bound to the
+                                              hotelDetail namespace and these strings live in
+                                              common.json, where the contract puts offer.*. Without
+                                              the prefix they silently fall back to the English
+                                              default and a Dutch traveller reads "Included". */}
+                                          {selectedRoom.live == null
+                                            ? t('common:offer.included', 'Included')
+                                            : t('common:offer.selected', 'Selected')}
+                                        </span>
+                                      </button>
+                                    ) : perPerson == null ? (
+                                      <div className="room-price-pill">
+                                        {pc(rowTotal)}
+                                      </div>
+                                    ) : perPerson === 0 ? (
+                                      <div className="room-delta-vs">{t('common:offer.samePrice', 'Same price')}</div>
+                                    ) : (
+                                      /* The currency comes from `ccy`, not from the € baked into
+                                         offer.diffUp / offer.diffDown: those strings assume euros and
+                                         a hotel priced in another currency would be mislabelled. */
+                                      <div className={`room-delta-pill${diff < 0 ? ' cheaper' : ''}`}>
+                                        {pc(diff < 0 ? -Math.abs(perPerson) : Math.abs(perPerson), { sign: true })}
+                                        <em>{stayOnly ? t('prices.stayTotal', 'total') : 'p.p.'}</em>
+                                      </div>
+                                    )}
                                   </div>
                                 </div>
                               );
-                            }
-                            // Compared against the index the CARD is quoting, not against the
-                            // raw pick, so the row ticked here is always the rate priced above.
-                            const isSel = liveIndex === b.index;
-                            const isCheapest = b.index === cheapestIndex;
-                            // Signed against the rate the page is quoting right now, so the row
-                            // answers "what does moving here cost me, from where I am?" — which
-                            // means it can be a saving, and says so. See roomDelta.js.
-                            const { diff, perPerson, rowTotal } = roomDelta({
-                              rowPrice: b.price,
-                              basePrice: liveRatePrice,
-                              rooms: roomsCount,
-                              pax: ppPax,
-                            });
+                            };
+                            const others = lead.others || [];
+                            if (!others.length) return row(lead);
+                            const othersKey = `${g.key}|${lead.offer?.board}`;
+                            const showOthers = othersOpen[othersKey] ?? others.some((b) => b.index === liveIndex);
                             return (
-                              <div
-                                key={b.index}
-                                className={`room-option${isSel ? ' selected' : ''}${isCheapest ? ' cheapest' : ''}`}
-                                onClick={() => {
-                                  // Keep the room the selection is leaving open, so the list
-                                  // does not jump under the traveller's pointer.
-                                  if (selGroupKey && selGroupKey !== g.key) setRoomOpen((p) => (p[selGroupKey] === undefined ? { ...p, [selGroupKey]: true } : p));
-                                  pickRoom(b);
-                                }}
-                              >
-                                <div className="room-radio" />
-                                <div className="room-info">
-                                  <div className="room-name">{d?.board.label || b.boardLabel}</div>
-                                  {d?.board.gloss && <div className="room-cap">{d.board.gloss}</div>}
-                                </div>
-
-                                {/* Rate terms as their own column so the pill lines up in the
-                                    same place on every row rather than trailing the board name
-                                    at whatever width it happens to end. Cancellation FIGURES are
-                                    still deliberately absent — see the earlier commit — because
-                                    the amount moves with the date and the party, and printing
-                                    it on a row that hasn't been booked reads as a charge. */}
-                                <div className="room-terms">
-                                  {feeNow && (
-                                    <span className="rchip rchip-nr">{ICON.lock} {t('rooms.cancellationFee', 'Cancellation fee applies')}</span>
-                                  )}
-                                  {d?.packageRate && <span className="rchip rchip-mute">{t('rooms.packageRate', 'Package rate')}</span>}
-                                </div>
-
-                                {/* Right-hand action column — what the row's state makes true:
-                                      quoted rate → the green button, reading "Included" until the
-                                        traveller has chosen anything and "Selected" once they have,
-                                        because before a choice nothing has been selected BY them;
-                                        either way no figure, since this is the price already shown
-                                      dearer / cheaper → the signed per-person difference from it
-                                      same price → said in words; "+€0 p.p." is not an answer
-                                      no baseline → its own total, the only honest thing left */}
-                                <div className="room-cta">
-                                  {isSel ? (
-                                    <button type="button" className="room-select-btn" aria-pressed="true">
-                                      {ICON.check}
-                                      <span>
-                                        {/* `common:` because this page's `t` is bound to the
-                                            hotelDetail namespace and these strings live in
-                                            common.json, where the contract puts offer.*. Without
-                                            the prefix they silently fall back to the English
-                                            default and a Dutch traveller reads "Included". */}
-                                        {selectedRoom.live == null
-                                          ? t('common:offer.included', 'Included')
-                                          : t('common:offer.selected', 'Selected')}
-                                      </span>
-                                    </button>
-                                  ) : perPerson == null ? (
-                                    <div className="room-price-pill">
-                                      {pc(rowTotal)}
-                                    </div>
-                                  ) : perPerson === 0 ? (
-                                    <div className="room-delta-vs">{t('common:offer.samePrice', 'Same price')}</div>
-                                  ) : (
-                                    /* The currency comes from `ccy`, not from the € baked into
-                                       offer.diffUp / offer.diffDown: those strings assume euros and
-                                       a hotel priced in another currency would be mislabelled. */
-                                    <div className={`room-delta-pill${diff < 0 ? ' cheaper' : ''}`}>
-                                      {pc(diff < 0 ? -Math.abs(perPerson) : Math.abs(perPerson), { sign: true })}
-                                      <em>{stayOnly ? t('prices.stayTotal', 'total') : 'p.p.'}</em>
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
+                              <Fragment key={othersKey}>
+                                {row(lead)}
+                                <button
+                                  type="button"
+                                  className={`room-others${showOthers ? ' open' : ''}`}
+                                  aria-expanded={showOthers}
+                                  onClick={() => setOthersOpen((p) => ({ ...p, [othersKey]: !showOthers }))}
+                                >
+                                  {t('rooms.otherOffers', 'Other offers')} ({others.length})
+                                  <S sw={2.5}><path d="M6 9l6 6 6-6" /></S>
+                                </button>
+                                {showOthers && others.map(row)}
+                              </Fragment>
                             );
                           })}
                           </div>

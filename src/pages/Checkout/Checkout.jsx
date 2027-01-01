@@ -1187,7 +1187,7 @@ function CheckoutContent({ stripe, elements }) {
         ...(raw?.diana?.rooms || []).map((r) => ({ ...r, supplier: 'diana' })),
       ]
         .map((r) => ({
-          price: r.sellingRate ?? r.net ?? r.price ?? null,
+          price: r.sellingRate ?? null,   // never the supplier's net price (BE-018)
           roomCode: r.roomCode || null, boardCode: r.boardCode || null,
           rateKey: r.rateKey || null, name: r.roomName || 'Room',
           rateKeys: Array.isArray(r.rateKeys) ? r.rateKeys : null, parts: Array.isArray(r.parts) ? r.parts : null,
