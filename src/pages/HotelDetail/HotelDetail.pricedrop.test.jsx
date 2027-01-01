@@ -107,10 +107,10 @@ describe('the matrix is priced per person', () => {
   it('states the basis under the cards', async () => {
     renderPage();
     await screen.findAllByRole('button', { name: /vanaf €\s[\d.]+/i });
-    // The client's wording (Nov 2026): indicative prices, checked live on the chosen date.
+    // The client's wording (HD-03.1, Jan 2027): stored prices, checked live with the button.
     const note = screen.getByText(/vanafprijzen per persoon/i).closest('.fc-estimate');
-    expect(note).toHaveTextContent(/de getoonde prijzen zijn indicatief en kunnen wijzigen/i);
-    expect(note).toHaveTextContent(/na de livecontrole zie je de bevestigde prijs van jouw vakantie/i);
+    expect(note).toHaveTextContent(/de getoonde prijzen zijn gebaseerd op eerder opgeslagen tarieven en kunnen wijzigen/i);
+    expect(note).toHaveTextContent(/om de actuele beschikbaarheid en definitieve totaalprijs van je vakantie te zien/i);
   });
 
   it('names the states of the cards, and nothing else (Hotel Detail V1.1, HD-02.1)', async () => {

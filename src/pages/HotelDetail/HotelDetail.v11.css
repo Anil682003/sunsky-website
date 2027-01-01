@@ -34,11 +34,25 @@
 }
 .sd .fc-col.sel .fc-dot { width:18px; height:18px; border-radius:5px; }
 
-/* Reading order: cards, legend, note, check. */
+/* Reading order (HD-03.1): cards, trip and check button, legend, note. */
 .sd .fc-week, .sd .fc-week:has(+ .fc-pop) { margin-bottom:14px; }
-.sd .fc-legend { margin:0 0 10px; padding:10px 14px; }
+.sd .fc-pop:has(+ .fc-legend) { margin-bottom:16px; }
+/* Before the check it is a line and a button under the cards, not a card of its own. */
+.sd .fc-pop.fc-pop-act { padding:4px 0; border:none; background:none; box-shadow:none; }
+.sd .fc-pop-act .fc-act { flex-direction:column; align-items:center; gap:12px; text-align:center; }
+.sd .fc-pop-act .fc-cta { display:inline-flex; align-items:center; justify-content:center; gap:12px; margin:0; min-height:50px; padding:14px 40px; }
+.sd .fc-cta-arrow { display:inline-flex; }
+.sd .fc-cta-arrow svg { width:18px; height:18px; }
+@media (max-width:640px) {
+  .sd .fc-pop-act .fc-act { align-items:stretch; }
+  .sd .fc-pop-act .fc-cta { width:100%; gap:8px; padding:14px 10px; font-size:0.9375rem; }
+}
+.sd .fc-legend { width:fit-content; max-width:100%; margin:0 auto 12px; padding:10px 16px; }
+.sd .fc-legend, .sd .fc-legend-items { justify-content:center; }
 .sd .fc-legend-from { background:var(--ss-azure); }
-.sd .fc-estimate { margin:0 0 14px; }
+.sd .fc-estimate { margin:0 0 34px; }
+.sd .fc-estimate:has(+ .fc-estimate) { margin-bottom:14px; }
+.sd .fc-estimate-text b { display:block; }
 
 /* ── HD-06 · Other departure airports: white cards, a saving in green, extra cost in ink ───── */
 .sd .alt-airports-title { font-family:'Sora',sans-serif; font-size:var(--fs-card-title); font-weight:var(--fw-card-title); color:var(--ss-ink); }

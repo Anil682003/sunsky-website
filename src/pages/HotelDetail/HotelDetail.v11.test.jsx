@@ -130,13 +130,24 @@ const roomHeading = (c) => c.querySelector('.room-section .section-title')?.text
 const before = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 describe('Hotel Detail V1.1', () => {
-  it('reads cards, legend, note, check; nothing about prices stands above the cards', async () => {
+  it('reads cards, check, legend, note (HD-03.1); nothing about prices stands above the cards', async () => {
     const { container: c } = renderPage({ transport: 'hotel_only' });
     await screen.findAllByRole('button', { name: /vanaf €\s[\d.]+/i });
-    const order = ['.fc-week', '.fc-legend', '.fc-estimate', '.fc-pop'].map((q) => c.querySelector(q));
+    const order = ['.fc-week', '.fc-act-date', '.fc-cta', '.fc-legend', '.fc-estimate'].map((q) => c.querySelector(q));
     order.forEach((el) => expect(el).toBeTruthy());
     for (let i = 1; i < order.length; i += 1) expect(before(order[i - 1], order[i])).toBe(true);
     expect(c.querySelectorAll('.fc-legend, .fc-estimate')).toHaveLength(2);
+    expect(c.querySelectorAll('.fc-cta')).toHaveLength(1);
+    expect(c.querySelector('.fc-week .fc-cta')).toBeNull();
+    expect(c.querySelector('.fc-act-date').textContent).toMatch(/ – .+ · \d+ dagen$/);
+    // Hotel Only cards show the stay for everyone together, so its heading says that.
+    expect(c.querySelector('.fc-estimate')).toHaveTextContent(/^Vanafprijzen voor het hele verblijf/);
+  });
+
+  it('uses the approved price text on a package', async () => {
+    const { container: c } = renderPage();
+    await screen.findAllByRole('button', { name: /vanaf €\s[\d.]+/i });
+    expect([...c.querySelectorAll('.fc-estimate')].pop()).toHaveTextContent('Vanafprijzen per persoon De getoonde prijzen zijn gebaseerd op eerder opgeslagen tarieven en kunnen wijzigen. Klik op ‘Prijs & beschikbaarheid controleren’ om de actuele beschikbaarheid en definitieve totaalprijs van je vakantie te zien.');
   });
 
   it('shows the wide-screen bar only once a price is confirmed, with the total of the overview', async () => {

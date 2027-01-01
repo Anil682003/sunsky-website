@@ -99,13 +99,13 @@ describe('trip length is stated in days, never in nights', () => {
     expect(bars[0]).not.toHaveAccessibleName(new RegExp(`${NIGHTS} (dag|nacht)`, 'i'));
   });
 
-  it('carries the day count onto the line beside the check button', async () => {
+  it('carries the day count onto the line above the check button', async () => {
     const { container } = renderPage();
     const days = await stripDays();
     const user = userEvent.setup();
     await user.click(days[0]);
 
-    await waitFor(() => expect(container.querySelector('.fc-act-meta')?.textContent).toContain(DAYS_LABEL));
+    await waitFor(() => expect(container.querySelector('.fc-act-date')?.textContent).toContain(DAYS_LABEL));
   });
 
   it('keeps it in days on the availability card', async () => {

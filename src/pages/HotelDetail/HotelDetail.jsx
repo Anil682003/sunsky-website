@@ -5883,66 +5883,9 @@ export default function HotelDetail() {
               </div>
               )}
 
-              {/* What the cards MEAN, directly under them, then the note on the prices, then the
-                  check (Hotel Detail V1.1, HD-02 / HD-02.1). A price state and the selection are
-                  separate things: the picked date is a teal outline with a check, on whatever
-                  colour its price gives it. Only beside real cards, never over a skeleton. */}
-              {usingLive && (
-                <div className="fc-legend">
-                  <span className="fc-legend-items">
-                    <span className="fc-legend-item">
-                      <span className="fc-legend-swatch fc-legend-from" aria-hidden="true" />
-                      {t('prices.legend.from', 'From price')}
-                    </span>
-                    <span className="fc-legend-item">
-                      <span className="fc-legend-swatch fc-legend-nopr" aria-hidden="true" />
-                      {t('prices.legend.priceCheck', 'Check price')}
-                    </span>
-                    {/* Only when a card carries the marker: a week at one price has no lowest. */}
-                    {priceVaries && lowIdx >= 0 && (
-                      <span className="fc-legend-item">
-                        <span className="fc-legend-swatch fc-legend-low" aria-hidden="true" />
-                        {t('prices.legend.lowestPrice', 'Lowest price')}
-                      </span>
-                    )}
-                    <span className="fc-legend-item">
-                      <span className="fc-legend-swatch fc-legend-sel" aria-hidden="true" />
-                      {t('prices.legend.selected', 'Selected')}
-                    </span>
-                    <span className="fc-legend-item">
-                      <span className="fc-legend-swatch fc-legend-out" aria-hidden="true" />
-                      {t('prices.legend.notAvailable', 'Not available')}
-                    </span>
-                  </span>
-                </div>
-              )}
-
-              {/* Says the quiet part out loud: these bars are cached estimates, and the live
-                  price is the one that gets booked. Worded as a fact about the prices rather
-                  than an apology about our cache — a traveller does not care that we are
-                  warming an index, they care whether the number they are looking at is the
-                  number they will pay, and what to do about it. */}
-              {usingLive && pkgMode && !useMatrix && (
-                <div className="fc-estimate fc-estimate-hotel" role="note">
-                  <span className="fc-estimate-ico" aria-hidden="true">{ICON.info}</span>
-                  <span className="fc-estimate-text">{t('prices.hotelOnlyStripNote', 'These are hotel prices. Flights are added when you check a date.')}</span>
-                </div>
-              )}
-              {usingLive && (
-                <div className="fc-estimate" role="note">
-                  <span className="fc-estimate-ico" aria-hidden="true">{ICON.info}</span>
-                  <span className="fc-estimate-text">
-                    <Trans i18nKey={stayOnly ? 'hotelDetail:prices.estimateNoteStay' : 'hotelDetail:prices.estimateNote'} t={t}>
-                      <b>Prices from, per person.</b> The prices shown are indicative and may
-                      change. Choose a travel date to check the current price and availability.
-                      After the live check you will see the confirmed price of your holiday.
-                    </Trans>
-                  </span>
-                </div>
-              )}
-
+              {/* The check, directly under the cards (HD-03.1). */}
               {(usingLive || liveOnly) && (pd ? (
-                    <div className={`fc-pop${(dayUnavailable || packageNoFlight) ? ' fc-pop-unavail' : ''}`}>
+                    <div className={`fc-pop${(dayUnavailable || packageNoFlight) ? ' fc-pop-unavail' : !checkShown ? ' fc-pop-act' : ''}`}>
                       {(dayUnavailable || packageNoFlight) ? (
                         /* The honest counterpart of the green card: the supplier was asked and
                            said no. Grey, not red (client design, Nov 2026): nothing went
@@ -5970,20 +5913,14 @@ export default function HotelDetail() {
                                 : mustPickDay
                                 ? (pkgMode ? t('prices.pickDateFirst', 'Choose a departure date in the calendar first.') : t('prices.pickStayDateFirst', 'Choose a check-in date in the calendar first.'))
                                 : pd.iso
-                                ? `${calDay(tripFrom)} ${calDate(tripFrom)} – ${calDay(tripTo)} ${calDate(tripTo)}`
-                                : `${pd.day} ${pd.date}`}
-                            </span>
-                            {/* The hotel's name, not an "estimated from" price: the selected
-                                strip cell above already quotes that figure, so repeating it
-                                here said nothing new — while the name anchors WHAT is being
-                                checked right next to the button that checks it. */}
-                            <span className="fc-act-meta">
-                              {tripDayLabel} · {hotelName}
+                                ? `${calDay(tripFrom)} ${calDate(tripFrom)} – ${calDay(tripTo)} ${calDate(tripTo)} · ${tripDayLabel}`
+                                : `${pd.day} ${pd.date} · ${tripDayLabel}`}
                             </span>
                           </div>
                           {!postLive && (
                           <button type="button" className="fc-cta" onClick={checkAvailability} disabled={mustPickDay}>
                             {t('actions.checkPriceAvailability', 'Check price & availability')}
+                            <span className="fc-cta-arrow" aria-hidden="true">{ICON.arrow}</span>
                           </button>
                           )}
                         </div>
@@ -6254,6 +6191,63 @@ export default function HotelDetail() {
                   ) : (
                     <div className="fc-hint">{t('prices.pickDepartureDayHint', 'Pick a departure day to check live prices')}</div>
                   ))}
+
+              {/* What the cards mean, under the check, then the note on the prices (HD-03.1). A price state and the selection are
+                  separate things: the picked date is a teal outline with a check, on whatever
+                  colour its price gives it. Only beside real cards, never over a skeleton. */}
+              {usingLive && (
+                <div className="fc-legend">
+                  <span className="fc-legend-items">
+                    <span className="fc-legend-item">
+                      <span className="fc-legend-swatch fc-legend-from" aria-hidden="true" />
+                      {t('prices.legend.from', 'From price')}
+                    </span>
+                    <span className="fc-legend-item">
+                      <span className="fc-legend-swatch fc-legend-nopr" aria-hidden="true" />
+                      {t('prices.legend.priceCheck', 'Check price')}
+                    </span>
+                    {/* Only when a card carries the marker: a week at one price has no lowest. */}
+                    {priceVaries && lowIdx >= 0 && (
+                      <span className="fc-legend-item">
+                        <span className="fc-legend-swatch fc-legend-low" aria-hidden="true" />
+                        {t('prices.legend.lowestPrice', 'Lowest price')}
+                      </span>
+                    )}
+                    <span className="fc-legend-item">
+                      <span className="fc-legend-swatch fc-legend-sel" aria-hidden="true" />
+                      {t('prices.legend.selected', 'Selected')}
+                    </span>
+                    <span className="fc-legend-item">
+                      <span className="fc-legend-swatch fc-legend-out" aria-hidden="true" />
+                      {t('prices.legend.notAvailable', 'Not available')}
+                    </span>
+                  </span>
+                </div>
+              )}
+
+              {/* Says the quiet part out loud: these bars are cached estimates, and the live
+                  price is the one that gets booked. Worded as a fact about the prices rather
+                  than an apology about our cache — a traveller does not care that we are
+                  warming an index, they care whether the number they are looking at is the
+                  number they will pay, and what to do about it. */}
+              {usingLive && pkgMode && !useMatrix && (
+                <div className="fc-estimate fc-estimate-hotel" role="note">
+                  <span className="fc-estimate-ico" aria-hidden="true">{ICON.info}</span>
+                  <span className="fc-estimate-text">{t('prices.hotelOnlyStripNote', 'These are hotel prices. Flights are added when you check a date.')}</span>
+                </div>
+              )}
+              {usingLive && (
+                <div className="fc-estimate" role="note">
+                  <span className="fc-estimate-ico" aria-hidden="true">{ICON.info}</span>
+                  <span className="fc-estimate-text">
+                    <Trans i18nKey={stayOnly ? 'hotelDetail:prices.estimateNoteStay' : 'hotelDetail:prices.estimateNote'} t={t}>
+                      <b>Prices from per person</b> The displayed prices are based on previously
+                      stored rates and may change. Click “Check price &amp; availability” to see the
+                      current availability and the final total price of your holiday.
+                    </Trans>
+                  </span>
+                </div>
+              )}
 
               {/* Flights. Own transport renders a statement, not a search — the traveller
                   said on the results page they don't want to fly, so no supplier is asked.

@@ -980,9 +980,6 @@
 .sd .fc-act { display:flex; align-items:center; gap:18px; }
 .sd .fc-act-info { display:flex; flex-direction:column; gap:3px; min-width:0; }
 .sd .fc-act-date { font-family:'Sora',sans-serif; font-size:var(--fs-key); font-weight:var(--fw-key); color:var(--dark); }
-/* Carries the hotel name — "Iberostar Selection Lagos Algarve Resort & Spa" must
-   truncate rather than shove the CTA off the card. */
-.sd .fc-act-meta { font-size:var(--fs-small); font-weight:var(--fw-small); color:var(--text-sec); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
 /* Same sun→gold gradient as the sidebar "Check availability" CTA — these two buttons
    start the SAME action, and dressing one blue and one orange read as two different
    things. White text on the orange, never black. */
