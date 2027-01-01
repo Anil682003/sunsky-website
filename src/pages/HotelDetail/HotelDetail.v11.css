@@ -178,6 +178,12 @@
 
 /* ── HD-04 · Under the confirmed price: changes are checked by themselves ── */
 .sd .av-auto { margin:6px 0 0; font-size:var(--fs-small); line-height:1.45; color:var(--ss-ink-2); }
+/* On a phone: mark and title centred as a pair, then the badge, then this sentence on its own row. */
+@media (max-width:640px) {
+  .sd .av-main { display:flex; flex-flow:row wrap; }
+  .sd .av-card .avail-text { max-width:calc(100% - 36px); }
+  .sd .av-auto { flex:0 0 100%; margin:0; text-align:center; }
+}
 
 /* ── HD-09.1 · The overview before the first check: an indicative "from" price, no total ── */
 .sd .overview-from { display:flex; flex-direction:column; gap:4px; margin:4px 24px 0; padding:16px 18px; border-radius:12px; background:var(--ss-info); }
