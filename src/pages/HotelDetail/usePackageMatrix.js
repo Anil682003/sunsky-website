@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import axiosInstance from '../../services/axiosInstance';
 import { fromFailure } from '../../utils/availability';
 import { matrixDays } from '../../utils/packageHandoff';
+import { isoAddDays } from '../../utils/dates';
 
 /**
  * The departure airports the matrix competes across, as the API's `origins` wants them.
@@ -32,8 +33,6 @@ export function originsParam(origins) {
 
 export const MATRIX_TIMEOUT_MS = 30_000;
 const retryable = (e) => !e?.response || e.response.status >= 500;
-
-const addDaysISO = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 /**
  * PURE. The seven strip columns (Levent, 4 Nov 2026): the package dates as the matrix sends them
@@ -62,15 +61,15 @@ export function sevenColumns(days, selected, floor, edges = {}) {
   // Before: up to three package dates, then calendar days down to the floor.
   const realBefore = sorted.slice(Math.max(0, at - 3), at);
   const fillBefore = [];
-  let d = addDaysISO((realBefore[0] || sorted[at]).departure, -1);
-  while (realBefore.length + fillBefore.length < 3 && d >= floor) { fillBefore.unshift(filler(d)); d = addDaysISO(d, -1); }
+  let d = isoAddDays((realBefore[0] || sorted[at]).departure, -1);
+  while (realBefore.length + fillBefore.length < 3 && d >= floor) { fillBefore.unshift(filler(d)); d = isoAddDays(d, -1); }
   const short = 3 - realBefore.length - fillBefore.length;   // the floor stopped us: the other side takes these
 
   // After: package dates first, then calendar days after the last one shown.
   const realAfter = sorted.slice(at + 1, at + 1 + 3 + short);
   const fillAfter = [];
-  d = addDaysISO((realAfter[realAfter.length - 1] || sorted[at]).departure, 1);
-  while (realAfter.length + fillAfter.length < 3 + short) { fillAfter.push(filler(d)); d = addDaysISO(d, 1); }
+  d = isoAddDays((realAfter[realAfter.length - 1] || sorted[at]).departure, 1);
+  while (realAfter.length + fillAfter.length < 3 + short) { fillAfter.push(filler(d)); d = isoAddDays(d, 1); }
 
   const firstShown = at - realBefore.length;
   const lastShown = at + realAfter.length;

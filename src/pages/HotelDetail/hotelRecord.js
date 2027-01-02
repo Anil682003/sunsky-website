@@ -8,7 +8,7 @@
  * (<meta name="sunsky-hotel-code">), so the request can start as soon as the app boots
  * (prefetchHotelRecordFromHead) and the hotel page picks the same request up (takeHotelRecord).
  */
-export const CONTRACTS_API = import.meta.env.VITE_CACHE_API_URL || 'https://cache.holidaybooking.be';
+import { CONTRACTS_API } from '../../config/env';
 
 const pending = new Map();
 

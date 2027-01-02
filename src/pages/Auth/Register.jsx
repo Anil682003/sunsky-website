@@ -17,6 +17,7 @@ import RegisterVerify from './RegisterVerify';
 import SelectMenu from '../../components/SelectMenu/SelectMenu';
 import CalendarPopover from '../../components/DateInput/CalendarPopover';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
+import { COUNTRY_ISO } from '../../data/countries';
 
 // One mark per promise, in the CMS order: price, experience, safe payment.
 const TRUST_ICONS = [Tag, Users, Shield];
@@ -120,14 +121,6 @@ const languageLabel = (l) => i18n.t(`auth:languages.${l.toLowerCase()}`, l);
 
 // Country names reuse the same countryName()/Intl.DisplayNames helper as Checkout — one ISO
 // code decides the word, so nobody retypes thirty country names by hand in a second language.
-const COUNTRY_ISO = {
-  Austria: 'AT', Belgium: 'BE', Brazil: 'BR', Canada: 'CA', China: 'CN', 'Czech Republic': 'CZ',
-  Denmark: 'DK', Finland: 'FI', France: 'FR', Germany: 'DE', Greece: 'GR', Hungary: 'HU',
-  India: 'IN', Ireland: 'IE', Italy: 'IT', Japan: 'JP', Mexico: 'MX', Netherlands: 'NL',
-  Norway: 'NO', Poland: 'PL', Portugal: 'PT', Romania: 'RO', Russia: 'RU', 'South Korea': 'KR',
-  Spain: 'ES', Sweden: 'SE', Switzerland: 'CH', Turkey: 'TR', Ukraine: 'UA',
-  'United Kingdom': 'GB', 'United States': 'US',
-};
 const countryLabel = (c) => countryName(COUNTRY_ISO[c], i18n.language, c);
 
 // One ISO code per dial code: it names the country in the reader's language and picks the

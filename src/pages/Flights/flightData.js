@@ -9,6 +9,7 @@ import { airportName, airlineName, flightNumber } from '../../utils/flightNames'
 import i18n from '../../i18n';
 import { journeyMinutes, layoverMinutes } from '../../utils/flightTime';
 import { baseForParty } from '../../utils/partyRounding';
+import { addDaysISO } from '../../utils/dates';
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -78,12 +79,6 @@ export const fmtDateShort = (iso) => {
 // default departure, both landed a day early for a traveller east of Greenwich.
 const localISO = (d) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const addDaysISO = (iso, n) => {
-  const d = new Date(iso + 'T00:00:00');
-  if (isNaN(d.getTime())) return iso;
-  d.setDate(d.getDate() + n);
-  return localISO(d);
-};
 const todayPlus = (n) => {
   const d = new Date();
   d.setDate(d.getDate() + n);

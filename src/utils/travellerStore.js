@@ -25,6 +25,7 @@
  */
 
 import { preferenceStorage } from './deviceStorage';
+import { MAX_STORED_TRAVELLERS } from '../config/travellers';
 
 // A preference: kept between visits only with the Functionele cookies consent, else for this tab
 // only (utils/deviceStorage), like the party it belongs to.
@@ -33,7 +34,6 @@ const KEY = 'sunsky.travellers';
 /** How long the names survive without being saved again: 8 days, like the party (paxStore). */
 export const TRAVELLERS_TTL_MS = 8 * 24 * 60 * 60 * 1000;
 
-const MAX_TRAVELLERS = 40;
 const MAX_TEXT = 100;
 
 const isIsoDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v ?? ''));
@@ -54,7 +54,7 @@ const cleanOne = (t) => {
 };
 
 const cleanList = (list) => (Array.isArray(list) ? list : [])
-  .map(cleanOne).filter(Boolean).slice(0, MAX_TRAVELLERS);
+  .map(cleanOne).filter(Boolean).slice(0, MAX_STORED_TRAVELLERS);
 
 const readRaw = () => {
   try {

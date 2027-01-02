@@ -38,6 +38,8 @@
  * form, which is exactly where they stood before this existed.
  */
 
+import { MAX_STORED_TRAVELLERS } from '../config/travellers';
+
 export const DRAFT_KEY = 'sunsky.checkoutDraft.v1';
 
 /** How long a draft survives without being saved again. Sliding: each save restarts it. */
@@ -50,7 +52,6 @@ const VERSION = 1;
 const LAST_STEP = 4;
 
 // Generous ceilings. They only stop nonsense from being written, never a real party.
-const MAX_TRAVELLERS = 40;
 const MAX_TEXT = 200;
 const MAX_WISH = 500;
 const MAX_NOTE = 1000;
@@ -112,10 +113,10 @@ const normaliseBags = (src) => {
   if (!isObj(src)) return out;
   let n = 0;
   for (const [key, sel] of Object.entries(src)) {
-    if (n >= MAX_TRAVELLERS * 4) break;
+    if (n >= MAX_STORED_TRAVELLERS * 4) break;
     if (!BAG_KEY.test(key) || !isObj(sel)) continue;
     const [rawIdx, dir] = key.split(':');
-    const idx = intIn(rawIdx, 0, MAX_TRAVELLERS - 1);
+    const idx = intIn(rawIdx, 0, MAX_STORED_TRAVELLERS - 1);
     if (idx === null || dir.length > MAX_BAG_DIR) continue;
     const cabin = sel.cabin === true || sel.cabin === false ? sel.cabin : kg(sel.cabin);
     const checked = kg(sel.checked);
@@ -142,7 +143,7 @@ const normalise = (raw) => {
   const furthest = Math.max(step, intIn(d.furthest, 0, LAST_STEP) ?? 0);
 
   const travellers = Array.isArray(d.travellers)
-    ? d.travellers.slice(0, MAX_TRAVELLERS).map((t) => ({
+    ? d.travellers.slice(0, MAX_STORED_TRAVELLERS).map((t) => ({
       ...pick(t, TRAVELLER_KEYS),
       dobLocked: bool(isObj(t) && t.dobLocked),
     }))
@@ -151,13 +152,13 @@ const normalise = (raw) => {
   const travelIns = {};
   if (isObj(d.travelIns)) {
     for (const [k, v] of Object.entries(d.travelIns)) {
-      const i = intIn(k, 0, MAX_TRAVELLERS - 1);
+      const i = intIn(k, 0, MAX_STORED_TRAVELLERS - 1);
       if (i !== null && typeof v === 'boolean') travelIns[i] = v;
     }
   }
 
   const noteFor = Array.isArray(d.noteFor)
-    ? [...new Set(d.noteFor.map((i) => intIn(i, 0, MAX_TRAVELLERS - 1)).filter((i) => i !== null))]
+    ? [...new Set(d.noteFor.map((i) => intIn(i, 0, MAX_STORED_TRAVELLERS - 1)).filter((i) => i !== null))]
     : [];
 
   return {

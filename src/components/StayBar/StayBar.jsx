@@ -7,6 +7,7 @@ import { DURATION_BANDS, bandByLabel, bandForNights, bandForTravelDays, daysInBa
 import ChildDobInput from '../DobPicker/ChildDobInput';
 import { ageAtCheckIn, hasChildDobProblem } from '../../utils/childDob';
 import { useDialogFocus } from '../../hooks/useDialogFocus';
+import { DEFAULT_CHILD_AGE } from '../../config/travellers';
 
 // Where an empty child birth-date calendar opens: a few years back, not on this month.
 
@@ -24,7 +25,6 @@ import { useDialogFocus } from '../../hooks/useDialogFocus';
 const MIN_ADULTS = 1, MAX_ADULTS = 6;      // per room
 const MIN_CHILDREN = 0, MAX_CHILDREN = 4;  // per room
 const MAX_ROOMS = 5;
-const DEFAULT_CHILD_AGE = 8;   // HotelBeds rejects a child with no age; matches the page's default
 
 const Chevron = () => (
   <svg className={styles.chev} width="14" height="14" viewBox="0 0 24 24" fill="none"

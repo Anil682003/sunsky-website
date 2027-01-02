@@ -31,7 +31,7 @@ import { searchGate } from '../../../utils/searchGate';
 const MAX_FEASIBILITY_ORIGINS = 6;
 
 // One definition of ISO date arithmetic, shared with the results page and the feasibility hooks.
-import { isoAddDays } from '../../Results/packageResults';
+import { isoAddDays } from '../../../utils/dates';
 import { earliestCheckInISO, lastDepartureISO, lastDateFor } from '../../../utils/leadTime';
 import { loadPax, savePax, occupancyOf, roomsFromOccupancy } from '../../../utils/paxStore';
 import { loadSearch, saveSearch } from '../../../utils/searchStore';
@@ -852,7 +852,7 @@ export default function Hero({ flightsOnly = false, heading = null, intro = null
   // Remember the party as it stands in the panel (utils/paxStore): who travels, which room each
   // is in, and the children's dates. Positional, blanks kept: the store pairs dates and ages by
   // index, so a first child with no birthday must not take the second child's age.
-  // 8 is the pages' CHILD_AGE_DEFAULT, used for the same reason: a price needs an age.
+  // 8 is the pages' DEFAULT_CHILD_AGE, used for the same reason: a price needs an age.
   const commitPax = (list = roomsList) => {
     const dobs = list.flatMap((r) => (cleanChildDobs(r.dobs.join(','), date) || r.dobs.map(() => '').join(',')).split(',').slice(0, r.dobs.length));
     savePax({

@@ -34,14 +34,12 @@
 import { ageAtCheckIn } from './childDob';
 import { preferenceStorage } from './deviceStorage';
 import { reconcileTravellers } from './travellerStore';
+import { DEFAULT_CHILD_AGE } from '../config/travellers';
 
 const KEY = 'sunsky.pax';
 
 /** How long a stored party survives without being re-saved: 8 days (Levent, 2 Dec 2026). */
 export const PAX_TTL_MS = 8 * 24 * 60 * 60 * 1000;
-
-/** Matches CHILD_AGE_DEFAULT on the pages: HotelBeds rejects a child with no age at all. */
-const DEFAULT_CHILD_AGE = 8;
 
 const MAX_ADULTS = 30;    // generous ceilings; these only reject nonsense, not real parties
 const MAX_CHILDREN = 20;

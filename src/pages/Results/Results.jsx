@@ -16,7 +16,7 @@ import axiosInstance from '../../services/axiosInstance';
 import { withHolidayThemes, themeRulesOf } from '../../utils/holidayThemes';
 import { fetchFacets, fetchCountries, fetchDestinations, fetchZones, fetchArrivalAirports, fetchPackages, fetchHotelOrder, fetchDestinationCountries, fetchUndatedStay } from '../../api/filters';
 import {
-  packageBody, chunkDestinations, chunkSizeFor, mapPackage, mergePackages, groupsToExtend, unknownDestinations, mergeBoardFacets, mergePromoFacets, mergeAirportFacets, mergeDestinationCounts, PACKAGE_CONCURRENCY, isoAddDays,
+  packageBody, chunkDestinations, chunkSizeFor, mapPackage, mergePackages, groupsToExtend, unknownDestinations, mergeBoardFacets, mergePromoFacets, mergeAirportFacets, mergeDestinationCounts, PACKAGE_CONCURRENCY,
   packageTotal, cheapestPackage,
 } from './packageResults';
 import { readSearchState, writeSearchState } from './searchState';
@@ -57,10 +57,10 @@ import { useAirportClash, scopeDestinationCodes } from '../../hooks/useDestinati
 import AirportClashPanel from '../../components/AirportClashPanel/AirportClashPanel';
 import { usePackageDepartureDates, makeIsUnavailable, departureSummary } from '../../hooks/usePackageDepartureDates';
 
-// How far ahead the calendar asks about flyable departure dates. The endpoint takes 31 days per
-// request, so a quarter costs three; the full twelve-month horizon would cost twelve every time
-// the panel opens. Days beyond this are left selectable rather than greyed on no evidence.
-const DEPARTURE_LOOKAHEAD_DAYS = 92;
+import { CONTRACTS_API } from '../../config/env';
+import { DEFAULT_CHILD_AGE } from '../../config/travellers';
+import { DEPARTURE_LOOKAHEAD_DAYS, MANY_DESTINATIONS } from '../../config/search';
+import { isoAddDays, nightsBetween } from '../../utils/dates';
 import { fetchUnpricedHotels } from '../../api/unpricedHotels';
 import { roundHotelStay, perPersonFrom } from '../../utils/priceRounding';
 import { perPersonHeads } from '../../utils/fareTypes';
@@ -80,7 +80,6 @@ import { resultSeed } from '../../utils/resultSeed';
 import { priceScale, priceFloorOf } from './priceScale';
 import { permanentHotelHref, useHotelPaths } from '../../utils/hotelPaths';
 
-const CONTRACTS_API = import.meta.env.VITE_CACHE_API_URL || 'https://cache.holidaybooking.be';
 const PAGE_SIZE = 20;
 // Stable empty list: the on-request hotels feed a useMemo, and a fresh [] each render would
 // invalidate it on every pass.
@@ -103,13 +102,9 @@ function prefetchPhoto(url, size) {
   img.decoding = 'async';
   img.src = src;
 }
-// Default age used for a newly-added child until the traveller picks one. Hotelbeds requires
-// an age per child; without it a family search 400s, so we never send a childless-age.
-const CHILD_AGE_DEFAULT = 8;
 // Above these sizes the cheapest request goes as a POST (JSON body) instead of a GET, because a
 // whole-country content-filter set (thousands of hotelCodes) is far too long for a URL.
 const LARGE_CODES = 150;
-const MANY_DESTINATIONS = 8;
 // Stable empty geo lists — a fresh [] each render would re-run every memo that reads them.
 const NO_GEO = { key: '', list: [] };
 
@@ -842,7 +837,7 @@ function ResultsSearch({ baseQuery = null, seo = null }) {
   // below against the check-in actually being searched. A stored age would be the answer to a
   // departure date that has since moved.
   // An age of 18 or more is not a child's (an old or edited link): never priced as one.
-  const childAges    = cleanChildAges(keptFp ? keptFp.childAges : params.get('childAges'), CHILD_AGE_DEFAULT);
+  const childAges    = cleanChildAges(keptFp ? keptFp.childAges : params.get('childAges'), DEFAULT_CHILD_AGE);
   // The children's birthdays as typed in the search. The results page prices on the AGES —
   // that is all the supplier takes — and only carries the dates through to the hotel page and
   // the checkout, which book on the date. Handed on ONLY while the two still agree (see
@@ -879,11 +874,6 @@ function ResultsSearch({ baseQuery = null, seo = null }) {
   }, [params]);
   // The stay length currently searched (nights) — derived from the committed check-in/out so the
   // matching Travel-time option is highlighted.
-  const nightsBetween = (ci, co) => {
-    if (!ci || !co) return null;
-    const n = Math.round((new Date(co + 'T00:00:00Z') - new Date(ci + 'T00:00:00Z')) / 86400000);
-    return Number.isFinite(n) && n > 0 ? n : null;
-  };
   // Compute in UTC (parse as Z, add in UTC, format from UTC) so the result never shifts a day in
   // a positive-offset timezone — `new Date('..T00:00:00')` is LOCAL and toISOString() is UTC, which
   // silently lands the checkout a day early for e.g. Belgian users.
@@ -958,7 +948,7 @@ function ResultsSearch({ baseQuery = null, seo = null }) {
     const arranged = roomsFromOccupancy(initOccupancy, dobs.join(','));
     if (arranged && arranged.length <= 5) {
       let k = 0;
-      return arranged.map((r) => ({ ...r, ages: r.dobs.map(() => ages[k++] ?? CHILD_AGE_DEFAULT) }));
+      return arranged.map((r) => ({ ...r, ages: r.dobs.map(() => ages[k++] ?? DEFAULT_CHILD_AGE) }));
     }
     const rooms = Array.from({ length: nRooms }, () => ({ adults: 0, children: 0, dobs: [], ages: [] }));
     for (let i = 0; i < nAdults; i++) rooms[i % nRooms].adults++;
@@ -969,7 +959,7 @@ function ResultsSearch({ baseQuery = null, seo = null }) {
       r.dobs.push(dobs[ci] || '');
       // The age is a fallback for an older link that carried ages and no dates; once a date is
       // present it wins, because it is what the booking will be made on.
-      r.ages.push(ages[ci] ?? CHILD_AGE_DEFAULT);
+      r.ages.push(ages[ci] ?? DEFAULT_CHILD_AGE);
       ci++;
     }
     for (const r of rooms) if (r.adults < 1) r.adults = 1;   // every room needs ≥1 adult
@@ -986,7 +976,7 @@ function ResultsSearch({ baseQuery = null, seo = null }) {
   const allChildDobs       = roomsConfig.flatMap((r) => r.dobs);
   const allChildAges       = roomsConfig.flatMap((r, ri) => r.dobs.map((dob, ci) => {
     const fromDob = ageAtCheckIn(dob, localCheckIn);
-    return fromDob != null ? fromDob : (roomsConfig[ri].ages[ci] ?? CHILD_AGE_DEFAULT);
+    return fromDob != null ? fromDob : (roomsConfig[ri].ages[ci] ?? DEFAULT_CHILD_AGE);
   }));
   const maxAdultsPerRoom   = Math.max(1, ...roomsConfig.map((r) => r.adults));
   const maxChildrenPerRoom = Math.max(0, ...roomsConfig.map((r) => r.children));
@@ -999,7 +989,7 @@ function ResultsSearch({ baseQuery = null, seo = null }) {
       const n = Math.max(0, Math.min(4, r.children + delta));
       const ages = r.ages.slice(0, n);
       const dobs = r.dobs.slice(0, n);
-      while (ages.length < n) ages.push(CHILD_AGE_DEFAULT);
+      while (ages.length < n) ages.push(DEFAULT_CHILD_AGE);
       while (dobs.length < n) dobs.push('');
       return { ...r, children: n, ages, dobs };
     }));

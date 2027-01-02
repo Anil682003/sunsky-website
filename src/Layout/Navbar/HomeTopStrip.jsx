@@ -5,6 +5,7 @@ import styles from './HomeTopStrip.module.css';
 import { pick, headerLink, newTabProps, announcementKey } from '../../utils/siteHeader';
 import LanguageSwitch from '../../components/LanguageSwitch/LanguageSwitch';
 import { stripColourStyle } from './stripColour';
+import { PHONE_QUERY } from '../../hooks/useIsPhone';
 import { readDismissed, writeDismissed } from './dismissedAnnouncement';
 
 // The top strip of every page (the client's header design, Oct 2026): the CMS announcement in the
@@ -22,7 +23,6 @@ import { readDismissed, writeDismissed } from './dismissedAnnouncement';
 // a close button; closing hides the announcement only (remembered per announcement), the
 // language switch stays. On a phone it shrinks back to the plain announcement line (the language
 // switch is in the menu), so there closing removes the strip.
-const PHONE_QUERY = '(max-width: 900px)';
 const STRIP_H = 54;
 // Two lines of announcement on a phone (HomeTopStrip.module.css clamps it there), so the band
 // is taller than the single line it used to hold. Still a constant: the height never depends on

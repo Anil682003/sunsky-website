@@ -14,6 +14,7 @@
 // Pure helpers; Results.jsx does the requests.
 import { localCostOfPackage } from '../../utils/localCosts';
 import { extrasOf } from '../../utils/promoExtras';
+import { isoAddDays, nightsBetween } from '../../utils/dates';
 
 /** Destinations per request: small enough that the first hotels show quickly. */
 export const DEST_CHUNK = 4;
@@ -34,16 +35,6 @@ export const PRECALC_NIGHTS = '7';
 
 /** /packages accepts at most this many days in one departure window. */
 export const PACKAGE_WINDOW_DAYS = 31;
-
-export const isoAddDays = (iso, n) => {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-};
-const nightsOf = (ci, co) => {
-  const n = Math.round((Date.parse(`${co}T00:00:00Z`) - Date.parse(`${ci}T00:00:00Z`)) / 86400000);
-  return Number.isFinite(n) && n > 0 ? n : null;
-};
 
 /** PURE. Split destinations into request groups. */
 export function chunkDestinations(destinations, size = DEST_CHUNK) {
@@ -101,7 +92,7 @@ export function packageBody({ fp, childAges = '', filters = {}, origins = [], ho
     body.from = flex > 0 ? isoAddDays(fp.checkIn, -flex) : fp.checkIn;
     body.to = flex > 0 ? isoAddDays(fp.checkIn, flex) : fp.checkIn;
     // The trip length in days (N nights = N + 1 days); the flights decide the exact stay.
-    const n = nightsOf(fp.checkIn, fp.checkOut);
+    const n = nightsBetween(fp.checkIn, fp.checkOut);
     if (n) body.travelDays = String(n + 1);
   } else if (Array.isArray(bandNights) && bandNights.length) {
     body.nights = bandNights.includes(Number(PRECALC_NIGHTS)) ? PRECALC_NIGHTS : bandNights.join(',');

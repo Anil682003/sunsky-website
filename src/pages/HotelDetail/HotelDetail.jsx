@@ -98,13 +98,15 @@ import { usePackageAirports } from '../../hooks/usePackageAirports';
 import { usePackageDepartureDates, makeIsUnavailable, makeDurationUnavailable, departureSummary } from '../../hooks/usePackageDepartureDates';
 import { hotelGallery } from './hotelGallery';
 import { takeHotelRecord } from './hotelRecord';
+import { CONTRACTS_API } from '../../config/env';
+import { DEFAULT_CHILD_AGE } from '../../config/travellers';
+import { DEPARTURE_LOOKAHEAD_DAYS } from '../../config/search';
+import { addDaysISO, nightsBetween } from '../../utils/dates';
 import './HotelDetail.css';
 // SUNSKY Design 3.0 colour master: colour only, loaded after the page styles so it wins.
 import './HotelDetail.colours.css';
 // Hotel Detail V1.1 (30 Dec 2026): last, so it wins over the two above.
 import './HotelDetail.v11.css';
-
-const CONTRACTS_API = import.meta.env.VITE_CACHE_API_URL || 'https://cache.holidaybooking.be';
 
 /* Turn an availability STATE into something a traveller can act on.
  * axios reports its own internals — "timeout of 15000ms exceeded", "Network Error",
@@ -140,7 +142,6 @@ const friendlyError = (av, what) => {
   }
 };
 // Hotelbeds 400s on a child with no age, so a newly-added child gets this until asked.
-const CHILD_AGE_DEFAULT = 8;
 // Live flight quotes older than this are not re-used — a fare cached at page-open time
 // should not still be answering an airport switch made ten minutes later.
 const FLIGHT_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -499,34 +500,9 @@ const longDate = (iso) => {
   const d = new Date(iso + 'T00:00:00');
   return isNaN(d.getTime()) ? '' : `${String(d.getDate()).padStart(2, '0')} ${monthsLong()[d.getMonth()]} ${d.getFullYear()}`;
 };
-// NB: formatted from the LOCAL date parts, not toISOString(). The input is parsed at local
-// midnight, so serialising through UTC handed back the previous day for every traveller east
-// of Greenwich (IST: "20 Mar + 7 nights" → 26 Mar) — a whole night short in the availability
-// search, the checkout payload and the shared link.
-// How far ahead the departure calendar asks which days can be flown. /feasibility takes 31 days
-// per request, so a quarter costs three; the full twelve-month horizon would cost twelve. Days
-// past it were never judged and stay selectable rather than greyed on no evidence.
-const DEPARTURE_LOOKAHEAD_DAYS = 92;
+// nightsBetween (utils/dates) is the SOURCE OF TRUTH for the stay length: the searched dates
+// decide the nights, never a hardcoded default. N nights shows as N+1 days (see durations.js).
 
-const addDaysISO = (iso, n) => {
-  const d = new Date(iso + 'T00:00:00');
-  if (isNaN(d.getTime())) return iso;
-  d.setDate(d.getDate() + n);
-  const p = (v) => String(v).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-};
-// Nights between two ISO dates (checkout − checkin), or null if either is missing/invalid.
-// Parsed in UTC so an offset boundary can't shift the count. This is the SOURCE OF TRUTH for the
-// stay length — the searched dates decide the nights, never a hardcoded default. N nights shows
-// as N+1 days on the label (see durations.js).
-const nightsBetween = (ci, co) => {
-  if (!ci || !co) return null;
-  const a = Date.parse(`${ci}T00:00:00Z`);
-  const b = Date.parse(`${co}T00:00:00Z`);
-  if (Number.isNaN(a) || Number.isNaN(b)) return null;
-  const n = Math.round((b - a) / 86400000);
-  return n > 0 ? n : null;
-};
 // The trip length worded the way the traveller searched for it. The page counts a stay in
 // NIGHTS, but every filter, chip and heading on the site speaks DAYS ("7 days" = 6 nights),
 // so a raw nights figure printed under a "days" label reads back a day short — someone who
@@ -2161,13 +2137,13 @@ export default function HotelDetail() {
   // ones filed days ago: the stored figure was true for whatever departure was open then,
   // and a child who has had a birthday since is a year older to the hotel.
   const storedChildAges = storedPax ? agesForCheckIn(storedPax, baseCheckIn) : '';
-  const paramChildAges = String(ovr.childAges ?? state?.childAges ?? cleanChildAges(qp('childAges') || storedChildAges, CHILD_AGE_DEFAULT));
+  const paramChildAges = String(ovr.childAges ?? state?.childAges ?? cleanChildAges(qp('childAges') || storedChildAges, DEFAULT_CHILD_AGE));
   // Trim/pad the age list to the chosen child count — HB 400s on a child with no age.
   const sChildAges = (() => {
     const n = parseInt(sChildren, 10) || 0;
     if (!n) return '';
     const ages = paramChildAges.split(',').map((a) => a.trim()).filter(Boolean);
-    return Array.from({ length: n }, (_, i) => ages[i] || String(CHILD_AGE_DEFAULT)).join(',');
+    return Array.from({ length: n }, (_, i) => ages[i] || String(DEFAULT_CHILD_AGE)).join(',');
   })();
   // The birthdays behind those ages, as typed in the search bar. Nothing on this page prices
   // on them — the supplier takes the age — but the checkout books on the date, so they ride

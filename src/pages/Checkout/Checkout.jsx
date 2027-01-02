@@ -64,8 +64,9 @@ import './Checkout.css';
 import DateInput from '../../components/DateInput/DateInput';
 import SelectMenu from '../../components/SelectMenu/SelectMenu';
 import { fetchMargins, packageMarginOf, packageTransferPrice, hotelOnlyMarginOf } from '../../utils/margins';
+import { STRIPE_PK } from '../../config/env';
+import { COUNTRY_ISO } from '../../data/countries';
 
-const STRIPE_PK = import.meta.env.VITE_STRIPE_PUBLIC_KEY;
 const stripePromise = (STRIPE_PK && !STRIPE_PK.includes('REPLACE')) ? loadStripe(STRIPE_PK) : null;
 
 const STRIPE_ELEMENT_STYLE = {
@@ -179,12 +180,6 @@ const COUNTRIES = [
   'Portugal', 'Greece', 'Turkey', 'Austria', 'Switzerland', 'Poland', 'Sweden', 'Norway',
   'Denmark', 'Ireland', 'Luxembourg', 'United States', 'Canada', 'Australia', 'India', 'Other',
 ];
-const COUNTRY_ISO = {
-  Belgium: 'BE', Netherlands: 'NL', Germany: 'DE', France: 'FR', 'United Kingdom': 'GB',
-  Spain: 'ES', Italy: 'IT', Portugal: 'PT', Greece: 'GR', Turkey: 'TR', Austria: 'AT',
-  Switzerland: 'CH', Poland: 'PL', Sweden: 'SE', Norway: 'NO', Denmark: 'DK', Ireland: 'IE',
-  Luxembourg: 'LU', 'United States': 'US', Canada: 'CA', Australia: 'AU', India: 'IN',
-};
 const countryLabel = (c) => (c === 'Other' ? i18n.t('checkout:countries.other', 'Other') : countryName(COUNTRY_ISO[c], i18n.language, c));
 /**
  * Dialling code per country in COUNTRIES, used to start the phone field off once an address

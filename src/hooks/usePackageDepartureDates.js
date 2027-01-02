@@ -21,7 +21,7 @@ import { useEffect, useState } from 'react';
 import axiosInstance from '../services/axiosInstance';
 // One definition of ISO date arithmetic. packageResults.js is a pure module (no JSX, no React)
 // and already carries this, tested; a second copy here is how the two drift apart.
-import { isoAddDays } from '../pages/Results/packageResults';
+import { isoAddDays } from '../utils/dates';
 
 /**
  * The endpoint refuses more than this many destinations in one question.

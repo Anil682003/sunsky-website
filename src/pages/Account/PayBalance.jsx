@@ -8,6 +8,7 @@ import { useToast } from '../../context/ToastContext';
 import i18n from '../../i18n';
 import styles from './PayBalance.module.css';
 import { moneyFull } from '../../utils/money';
+import { STRIPE_PK } from '../../config/env';
 
 /**
  * "Pay balance" on a deposit booking (My Bookings → booking).
@@ -19,7 +20,6 @@ import { moneyFull } from '../../utils/money';
  * /checkout/return?purpose=balance, which records the payment without confirming the trip again.
  */
 
-const STRIPE_PK = import.meta.env.VITE_STRIPE_PUBLIC_KEY;
 const PAYMENT_MODE = import.meta.env.VITE_PAYMENT_MODE || 'test';
 // Loaded on first use, so My Bookings does not pull Stripe in for a customer with nothing to pay.
 let stripePromise;

@@ -12,18 +12,13 @@
 import { bandByLabel, bandForNights, daysToNights, stayNights, stayCheckOut, withinStayNightLimit, MAX_TRAVEL_DAYS } from './durations.js';
 import { defaultSearchContext } from './searchDefaults.js';
 import { singleDestination } from './scopeLeaves.js';
+import { isoAddDays, nightsBetween } from './dates.js';
+import { MANY_DESTINATIONS } from '../config/search.js';
 
 export const PAGE_SIZE = 20;          // Results.jsx PAGE_SIZE
 export const COUNT_PAGE_SIZE = 100;   // the Travel-time counts ask for 100 (Results.jsx)
-const MANY_DESTINATIONS = 8;          // Results.jsx: above this many, the request is a POST
 
 const csv = (s) => (s ? String(s).split(',').map((x) => x.trim()).filter(Boolean) : []);
-const addNights = (ci, n) => { const d = new Date(`${ci}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().split('T')[0]; };
-const nightsBetween = (ci, co) => {
-  if (!ci || !co) return null;
-  const n = Math.round((new Date(`${co}T00:00:00Z`) - new Date(`${ci}T00:00:00Z`)) / 86400000);
-  return Number.isFinite(n) && n > 0 ? n : null;
-};
 
 /** The scope a results link searches: its places, or — no place at all — every destination. */
 export function linkScope(params) {
@@ -115,6 +110,6 @@ export function cacheRequestsForLink(link, { baseUrl, destinations, now = new Da
   if (stay.packageSearch) return [];
   return [
     cheapestRequest(baseUrl, stay, destinations),
-    ...stay.lengths.map((n) => cheapestRequest(baseUrl, stay, destinations, { checkOut: addNights(stay.checkIn, n), pageSize: COUNT_PAGE_SIZE })),
+    ...stay.lengths.map((n) => cheapestRequest(baseUrl, stay, destinations, { checkOut: isoAddDays(stay.checkIn, n), pageSize: COUNT_PAGE_SIZE })),
   ];
 }

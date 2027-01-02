@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import styles from './AnnouncementBar.module.css';
 import { pick, headerLink, newTabProps, showOnClass, announcementKey } from '../../utils/siteHeader';
 import { stripColourStyle } from './stripColour';
+import { PHONE_QUERY } from '../../hooks/useIsPhone';   // showOn's line between 'desktop' and 'mobile'
 import { readDismissed, writeDismissed } from './dismissedAnnouncement';
 
 // The thin strip above the header bar (CMS -> Layout -> Header -> Announcement).
@@ -17,9 +18,6 @@ import { readDismissed, writeDismissed } from './dismissedAnnouncement';
 // height is the contract every page reads; the text ellipses instead, and the full sentence is
 // on the element's title for anyone who wants it.
 
-// The bar's own breakpoint: the burger appears at 900px, and that is where showOn draws the
-// line between 'desktop' and 'mobile'.
-const PHONE_QUERY = '(max-width: 900px)';
 const STRIP_H = 36;
 
 export default function AnnouncementBar({ announcement }) {

@@ -27,7 +27,7 @@ describe('savePax / loadPax', () => {
     // than the first child's date sliding into their place.
     savePax({ adults: '2', children: '2', rooms: '1', childAges: '9', childDobs: '2016-01-01' });
     expect(loadPax().childDobs).toBe('2016-01-01,');
-    expect(loadPax().childAges).toBe('9,8');   // 8 = the pages' CHILD_AGE_DEFAULT
+    expect(loadPax().childAges).toBe('9,8');   // 8 = the pages' DEFAULT_CHILD_AGE
   });
 
   it('drops the dates when there are no children', () => {

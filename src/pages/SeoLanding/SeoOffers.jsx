@@ -8,6 +8,7 @@ import { mainPrice, sellingEuros, PRODUCT } from '../../utils/tripPrice';
 import { moneyCompact } from '../../utils/money';
 import { formatReview } from '../../utils/reviewBadge';
 import { defaultSearchContext } from '../../utils/searchDefaults';
+import { CONTRACTS_API } from '../../config/env';
 import styles from './SeoOffers.module.css';
 
 /**
@@ -28,9 +29,6 @@ import styles from './SeoOffers.module.css';
  * renders. The visitor's SearchContext is created only when they click through, which the
  * Navigation Addendum §6 defines as the explicit commercial action.
  */
-
-/** Same constant, same default, as the results page. */
-const CONTRACTS_API = import.meta.env.VITE_CACHE_API_URL || 'https://cache.holidaybooking.be';
 
 /** Eight cards. A landing page is a shop window, not a result set. */
 const CARDS = 8;
