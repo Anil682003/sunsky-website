@@ -20,16 +20,20 @@ const EDGE = 8;
 
 /**
  * The given edge of a bar pinned at the point (x, y) (fixed or sticky, at most a third of the
- * screen high, not the calendar and not a pop-up holding the field itself); else null.
+ * screen high, not the calendar and not a pop-up holding the field itself); else null. What hangs
+ * out of the bar counts as the bar: on a phone the search row stands under the header's own box.
  */
 const fixedEdge = (x, y, pop, anchor, edge) => {
   const el = document.elementFromPoint?.(x, y); // not in every browser-like test setup
   if (!el || pop.contains(el)) return null;
+  const edges = [];
   for (let n = el; n && n !== document.body; n = n.parentElement) {
     const p = getComputedStyle(n).position;
+    const r = n.getBoundingClientRect();
+    edges.push(r[edge]);
     if (p === 'fixed' || p === 'sticky') {
-      const r = n.getBoundingClientRect();
-      return n.contains(anchor) || r.height > window.innerHeight / 3 ? null : r[edge];
+      if (n.contains(anchor) || r.height > window.innerHeight / 3) return null;
+      return edge === 'bottom' ? Math.max(...edges) : Math.min(...edges);
     }
   }
   return null;
@@ -46,7 +50,7 @@ export default function CalendarPopover({ anchorRef, open, onClose, value, onPic
       const anchor = anchorRef.current;
       const pop = popRef.current;
       if (!anchor || !pop) return;
-      const a = anchor.getBoundingClientRect();
+      let a = anchor.getBoundingClientRect();
       const w = pop.offsetWidth;
       const h = pop.offsetHeight;
       const vw = window.innerWidth;
@@ -59,14 +63,21 @@ export default function CalendarPopover({ anchorRef, open, onClose, value, onPic
       let hi = vh;
       for (let i = 0, e; i < 3 && (e = fixedEdge(vw / 2, hi - 2, pop, anchor, 'top')) != null && e < hi; i += 1) hi = e;
       let top = a.bottom + GAP;
-      const fitsBelow = top + h <= hi - EDGE;
+      let fitsBelow = top + h <= hi - EDGE;
       const fitsAbove = a.top - GAP - h >= lo + EDGE;
       // Fitting neither way on first opening: scroll the page up just enough for the calendar
       // to show whole under the field, keeping the field itself on screen.
       if (first && !fitsBelow && !fitsAbove) {
         first = false;
         const need = Math.min(top + h + EDGE - hi, a.top - lo - EDGE);
-        if (need > 0) { window.scrollBy(0, need); return; } // the scroll event places it again
+        // At once, then placed from where the field now is. Waiting for the scroll event left the
+        // calendar invisible whenever the page could not scroll (or not by a whole pixel).
+        if (need > 0) {
+          window.scrollBy({ top: need, behavior: 'instant' });
+          a = anchor.getBoundingClientRect();
+          top = a.bottom + GAP;
+          fitsBelow = top + h <= hi - EDGE;
+        }
       }
       first = false;
       // Above the field when it does not fit below but does fit above.

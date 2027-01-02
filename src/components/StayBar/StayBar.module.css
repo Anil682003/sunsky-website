@@ -60,9 +60,13 @@
 .chev { flex-shrink: 0; color: var(--ss-ink-2, #526987); transition: transform .25s var(--ease, ease); }
 .fieldOpen .chev { transform: rotate(180deg); color: var(--ss-azure, #0A97F3); }
 
-/* popover */
+/* popover. A FIXED width, as on the results page (.barPop_*): it does not grow or shrink while its
+   content changes (a child, a date of birth, a room, an airport ticked). Never wider than the screen. */
 .pop {
-  position: absolute; top: calc(100% + 8px); left: 0; min-width: 100%; width: max-content; max-width: 360px;
+  position: absolute; top: calc(100% + 8px); left: 0; box-sizing: border-box; width: 340px; max-width: calc(100vw - 32px);
+  /* Opened or grown past the edge of the screen it is scrolled into view: clear of the header, and
+     of the price bar at the bottom. */
+  scroll-margin: calc(var(--nav-h, 80px) + 12px) 0 92px;
   background: var(--ss-white, #FFFFFF); border: 1px solid var(--ss-border, #DCE7F0); border-radius: 16px;
   box-shadow: 0 18px 44px rgba(24, 52, 79, .14); padding: 14px; z-index: 30;
   animation: sbPop .18s var(--ease, ease);
@@ -146,10 +150,9 @@
 }
 .tick { flex-shrink: 0; color: var(--ss-azure, #0A97F3); }
 
-/* The departure date opens the site's own calendar in a .pop like every other field. A month
-   grid is wider than the 360px .pop caps at, which clips the last column. Only this popover
-   is widened; the others are lists and want the narrower box. */
-.popCal { max-width: 420px; padding: 10px; }
+/* The calendar, the travellers and the departure airports: 400px, as on the results page. */
+.popCal, .popPax, .popOrigin { width: 400px; }
+.popCal { padding: 10px; }
 
 /* child date-of-birth pickers */
 .dobSection {
@@ -292,7 +295,6 @@
   .aNights .trigger { border-radius: 0; }
   .aDate .trigger { border-radius: 20px 20px 0 0; }
   .aOrigin .trigger { border-radius: 0 0 20px 20px; }
-  .pop { max-width: min(330px, calc(100vw - 48px)); }
   .aOrigin .pop { left: 0; right: auto; }
 }
 
@@ -310,7 +312,8 @@
   /* 32px is under what a thumb reliably hits — give the chips a real target. */
   .chip { min-height: 40px; min-width: 34px; padding: 6px 7px; }
   .chips { gap: 5px; }
-  .pop { max-width: calc(100vw - 32px); }
+  /* A phone: as wide as the bar, whatever is in it. The duration shares its row, so it keeps its own width. */
+  .aDate .pop, .aPax .pop, .aBoard .pop, .aOrigin .pop { width: 100%; max-width: none; }
 }
 
 /* 360 px: the five lengths still fit on one row beside the duration. */

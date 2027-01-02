@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from './SelectMenu.module.css';
 
@@ -18,6 +18,8 @@ import styles from './SelectMenu.module.css';
  * bordered control box).
  */
 const SEARCH_FROM = 12;
+/** Space kept between an open list and the edge of the screen, in px. */
+const EDGE = 8;
 
 export default function SelectMenu({
   id,
@@ -84,6 +86,22 @@ export default function SelectMenu({
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
   }, [open, onBlur]);
+
+  // The list is as wide as its CSS says; where that would pass the edge of the screen it moves back in.
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const place = () => {
+      const panel = panelRef.current;
+      if (!panel) return;
+      panel.style.translate = '';
+      const r = panel.getBoundingClientRect();
+      const over = r.left < EDGE ? EDGE - r.left : Math.min(0, document.documentElement.clientWidth - EDGE - r.right);
+      if (r.width && over) panel.style.translate = `${over}px 0`;
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [open]);
 
   // Keep the highlighted row in view.
   useEffect(() => {

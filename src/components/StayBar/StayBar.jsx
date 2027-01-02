@@ -44,6 +44,18 @@ const Tick = () => (
 function Field({ id, icon, label, value, open, onToggle, children, area = '', popRight = false, popClass = '' }) {
   const popRef = useRef(null);
   useDialogFocus(popRef, open, { modal: false, enter: false, onClose: () => onToggle(id) });
+  // The whole panel in sight, its Save button too: when it opens, and when a child or room makes it taller.
+  useEffect(() => {
+    const pop = popRef.current;
+    if (!open || !pop || typeof ResizeObserver === 'undefined') return undefined;
+    let height = 0;
+    const seen = new ResizeObserver(() => {
+      if (pop.offsetHeight > height) pop.scrollIntoView({ block: 'nearest' });
+      height = pop.offsetHeight;
+    });
+    seen.observe(pop);
+    return () => seen.disconnect();
+  }, [open]);
   return (
     <div className={`${styles.field} ${area}${popRight ? ` ${styles.popRight}` : ''}${open ? ` ${styles.fieldOpen}` : ''}`}>
       <button type="button" className={styles.trigger} data-stay-field={id} onClick={() => onToggle(id)}
@@ -386,7 +398,7 @@ export default function StayBar({
         </div>
 
         <Field id="pax" icon={ICONS.users} label={t('stayBar.travellingCompany', 'Travelling company')} value={paxLabel}
-          open={openField === 'pax'} onToggle={toggle} area={styles.aPax}>
+          open={openField === 'pax'} onToggle={toggle} area={styles.aPax} popClass={styles.popPax}>
           <div className={styles.roomScroll}>
             {draft.map((room, ri) => {
               return (
@@ -455,7 +467,7 @@ export default function StayBar({
 
         {/* The field states the MODE, not just an airport — a hotel-only stay used to
             read "Brussels (BRU) → AYT" here, advertising a flight that was never searched. */}
-        <Field id="origin" icon={ICONS.plane} label={t('chips.transport', 'Transport')} open={openField === 'origin'} onToggle={toggle} area={styles.aOrigin} popRight
+        <Field id="origin" icon={ICONS.plane} label={t('chips.transport', 'Transport')} open={openField === 'origin'} onToggle={toggle} area={styles.aOrigin} popClass={styles.popOrigin} popRight
           value={transport === 'hotel_only'
             ? t('home:hero.hotelOnly', 'Hotel only')
             : airportsTicked.length > 1
